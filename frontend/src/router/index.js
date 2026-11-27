@@ -83,6 +83,18 @@ const routes = [
     meta: { requiresAuth: true, roles: ['super_admin'] }
   },
   {
+    path: '/admin/student-allocations',
+    name: 'admin-student-allocations',
+    component: () => import('@/views/admin/StudentAllocationsView.vue'),
+    meta: { requiresAuth: true, roles: ['super_admin'] }
+  },
+  {
+    path: '/admin/proctor-assignments',
+    name: 'admin-proctor-assignments',
+    component: () => import('@/views/admin/ProctorAssignmentsView.vue'),
+    meta: { requiresAuth: true, roles: ['super_admin'] }
+  },
+  {
     path: '/admin/exam-center/:id',
     name: 'admin-exam-center-detail',
     component: () => import('@/views/admin/ExamCenterDetailView.vue'),

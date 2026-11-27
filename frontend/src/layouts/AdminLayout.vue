@@ -25,7 +25,9 @@ import {
   Layers,
   Building2,
   Clock,
-  CalendarDays
+  CalendarDays,
+  UserCheck,
+  ShieldCheck
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -78,6 +80,8 @@ const assessmentNavItems = [
   { name: 'Bank Soal', to: '/admin/question-banks', icon: FileQuestion },
   { name: 'Pusat Ujian Sekolah', to: '/admin/exam-center', icon: CalendarCheck },
   { name: 'Jadwal Ujian', to: '/admin/exam-schedules', icon: CalendarDays },
+  { name: 'Plotting Siswa', to: '/admin/student-allocations', icon: UserCheck },
+  { name: 'Plotting Pengawas', to: '/admin/proctor-assignments', icon: ShieldCheck },
   { name: 'Monitoring Ujian', to: '/admin/exam-monitoring', icon: Activity },
   { name: 'Cetak Administrasi', to: '/admin/exam-print', icon: Printer },
 ]
