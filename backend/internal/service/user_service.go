@@ -183,6 +183,30 @@ func (s *UserService) UpdateUser(ctx context.Context, id uuid.UUID, req *models.
 		req.Email = nil
 	}
 
+	if req.EmployeeNumber != nil && strings.TrimSpace(*req.EmployeeNumber) != "" {
+		cleanNIP := strings.TrimSpace(*req.EmployeeNumber)
+		req.EmployeeNumber = &cleanNIP
+		existingTeacher, err := s.userRepo.FindByEmployeeNumber(ctx, cleanNIP)
+		if err != nil {
+			return nil, err
+		}
+		if existingTeacher != nil && existingTeacher.ID != id {
+			return nil, errors.New("NIP sudah digunakan oleh guru lain")
+		}
+	}
+
+	if req.StudentNumber != nil && strings.TrimSpace(*req.StudentNumber) != "" {
+		cleanNISN := strings.TrimSpace(*req.StudentNumber)
+		req.StudentNumber = &cleanNISN
+		existingStudent, err := s.userRepo.FindByStudentNumber(ctx, cleanNISN)
+		if err != nil {
+			return nil, err
+		}
+		if existingStudent != nil && existingStudent.ID != id {
+			return nil, errors.New("NISN sudah digunakan oleh siswa lain")
+		}
+	}
+
 	var newHash *string
 	if req.Password != nil && strings.TrimSpace(*req.Password) != "" {
 		if len(*req.Password) < 6 {
@@ -399,6 +423,10 @@ func (s *UserService) ParseAndValidateImportCSV(ctx context.Context, file io.Rea
 				item.Specialization = &spec
 			}
 
+			if username == "" && nip != "" {
+				cleanNip := strings.ReplaceAll(nip, " ", "")
+				username = fmt.Sprintf("guru.%s", cleanNip)
+			}
 			item.Username = username
 			if username != "" {
 				candidateUsernames = append(candidateUsernames, username)
@@ -491,8 +519,8 @@ func (s *UserService) ParseAndValidateImportCSV(ctx context.Context, file io.Rea
 				r.ValidationErrors = append(r.ValidationErrors, "NISN siswa wajib diisi")
 			} else {
 				nisn := *r.StudentNumber
-				if len(nisn) != 10 {
-					r.ValidationErrors = append(r.ValidationErrors, "NISN harus tepat 10 digit angka")
+				if len(nisn) < 6 || len(nisn) > 18 {
+					r.ValidationErrors = append(r.ValidationErrors, "NISN harus berupa 6 s/d 18 digit angka")
 				}
 				if seenNISNInFile[nisn] > 1 {
 					r.ValidationErrors = append(r.ValidationErrors, "NISN duplikat di dalam berkas CSV")

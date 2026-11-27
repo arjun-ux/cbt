@@ -11,7 +11,7 @@ PRAGMA foreign_keys = ON;
 -- 1. Table: users (Identitas Pengguna)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS users (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     username TEXT NOT NULL UNIQUE,
     email TEXT,
     password_hash TEXT NOT NULL,
@@ -57,12 +57,13 @@ CREATE INDEX IF NOT EXISTS idx_user_roles_role ON user_roles(role_id);
 -- 4. Table: teacher_profiles (Profil Guru / Pengawas Ruangan)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS teacher_profiles (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     employee_number TEXT UNIQUE, -- NIP
     specialization TEXT,
     bio TEXT,
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_teacher_profiles_user ON teacher_profiles(user_id);
@@ -71,14 +72,17 @@ CREATE INDEX IF NOT EXISTS idx_teacher_profiles_user ON teacher_profiles(user_id
 -- 5. Table: student_profiles (Profil Siswa Peserta Ujian)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS student_profiles (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     user_id TEXT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
     student_number TEXT UNIQUE, -- NISN
     gender TEXT CHECK (gender IN ('L', 'P')),
     birth_date TEXT,
     address TEXT,
     current_grade_level INTEGER NOT NULL DEFAULT 7, -- Fleksibel SD, SMP, SMA (1-13)
-    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
+    enrollment_status TEXT NOT NULL DEFAULT 'active' CHECK (enrollment_status IN ('active', 'graduated', 'transferred', 'dropped_out')),
+    graduation_date TEXT,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_student_profiles_user ON student_profiles(user_id);
@@ -136,7 +140,7 @@ CREATE INDEX IF NOT EXISTS idx_classes_grade ON classes(grade_level);
 -- 9. Table: class_students (Daftar Siswa dalam Rombel)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS class_students (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
     student_id TEXT NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
     academic_status TEXT NOT NULL DEFAULT 'active' CHECK (academic_status IN ('active', 'promoted', 'graduated', 'transferred')),

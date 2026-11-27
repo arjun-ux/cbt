@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"lms-backend/internal/database"
@@ -311,7 +310,7 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 			COALESCE(tp.employee_number, sp.student_number) AS identifier_number,
 			tp.specialization,
 			sp.current_grade_level,
-			u.status AS enrollment_status,
+			COALESCE(sp.enrollment_status, u.status) AS enrollment_status,
 			u.last_login_at, u.created_at,
 			COALESCE(
 				(SELECT GROUP_CONCAT(r.name) 
@@ -403,15 +402,17 @@ func (r *UserRepository) GetUserDetail(ctx context.Context, id uuid.UUID) (*mode
 	// Cek Student Profile
 	var sp models.StudentProfile
 	var spCreatedStr, spUpdatedStr string
+	var spGraduationStr *string
 	spQuery := `
 		SELECT id, user_id, student_number, gender, birth_date, address, current_grade_level, enrollment_status, graduation_date, created_at, updated_at
 		FROM student_profiles WHERE user_id = $1 LIMIT 1;
 	`
 	err = r.db.Pool.QueryRow(ctx, spQuery, id).Scan(
 		&sp.ID, &sp.UserID, &sp.StudentNumber, &sp.Gender, &sp.BirthDate, &sp.Address,
-		&sp.CurrentGradeLevel, &sp.EnrollmentStatus, &sp.GraduationDate, &spCreatedStr, &spUpdatedStr,
+		&sp.CurrentGradeLevel, &sp.EnrollmentStatus, &spGraduationStr, &spCreatedStr, &spUpdatedStr,
 	)
 	if err == nil {
+		sp.GraduationDate = parseSQLiteTime(spGraduationStr)
 		if t := parseSQLiteTime(&spCreatedStr); t != nil {
 			sp.CreatedAt = *t
 		}
@@ -438,13 +439,15 @@ func (r *UserRepository) CreateUser(ctx context.Context, req *models.CreateUserR
 	}
 
 	// 1. Simpan ke tabel users
-	var userID uuid.UUID
+	newUserID := uuid.New()
 	insertUserSQL := `
-		INSERT INTO users (username, email, password_hash, full_name, phone, status)
-		VALUES ($1, $2, $3, $4, $5, 'active')
+		INSERT INTO users (id, username, email, password_hash, full_name, phone, status)
+		VALUES ($1, $2, $3, $4, $5, $6, 'active')
 		RETURNING id;
 	`
+	var userID uuid.UUID
 	err = tx.QueryRow(ctx, insertUserSQL,
+		newUserID.String(),
 		strings.ToLower(strings.TrimSpace(req.Username)),
 		cleanEmail,
 		passwordHash,
@@ -470,11 +473,12 @@ func (r *UserRepository) CreateUser(ctx context.Context, req *models.CreateUserR
 
 	// 3. Simpan profil spesifik jika ada
 	if req.Role == "teacher" {
+		teacherProfileID := uuid.New().String()
 		tpSQL := `
-			INSERT INTO teacher_profiles (user_id, employee_number, specialization, bio)
-			VALUES ($1, $2, $3, $4);
+			INSERT INTO teacher_profiles (id, user_id, employee_number, specialization, bio)
+			VALUES ($1, $2, $3, $4, $5);
 		`
-		if _, err := tx.Exec(ctx, tpSQL, userID, req.EmployeeNumber, req.Specialization, req.Bio); err != nil {
+		if _, err := tx.Exec(ctx, tpSQL, teacherProfileID, userID, req.EmployeeNumber, req.Specialization, req.Bio); err != nil {
 			return nil, err
 		}
 	} else if req.Role == "student" {
@@ -482,21 +486,18 @@ func (r *UserRepository) CreateUser(ctx context.Context, req *models.CreateUserR
 		if grade == 0 {
 			grade = 7 // Default kelas 7 SMP
 		}
-		var birthDate *time.Time
-		if req.BirthDate != nil && *req.BirthDate != "" {
-			t, err := time.Parse("2006-01-02", *req.BirthDate)
-			if err == nil {
-				birthDate = &t
-			}
+		var birthDate *string
+		if req.BirthDate != nil && strings.TrimSpace(*req.BirthDate) != "" {
+			cleanBD := strings.TrimSpace(*req.BirthDate)
+			birthDate = &cleanBD
 		}
 
-		var studentProfileID uuid.UUID
+		studentProfileID := uuid.New().String()
 		spSQL := `
-			INSERT INTO student_profiles (user_id, student_number, gender, birth_date, address, current_grade_level, enrollment_status)
-			VALUES ($1, $2, $3, $4, $5, $6, 'active')
-			RETURNING id;
+			INSERT INTO student_profiles (id, user_id, student_number, gender, birth_date, address, current_grade_level, enrollment_status)
+			VALUES ($1, $2, $3, $4, $5, $6, $7, 'active');
 		`
-		if err := tx.QueryRow(ctx, spSQL, userID, req.StudentNumber, req.Gender, birthDate, req.Address, grade).Scan(&studentProfileID); err != nil {
+		if _, err := tx.Exec(ctx, spSQL, studentProfileID, userID, req.StudentNumber, req.Gender, birthDate, req.Address, grade); err != nil {
 			return nil, err
 		}
 
@@ -601,13 +602,11 @@ func (r *UserRepository) UpdateUser(ctx context.Context, id uuid.UUID, req *mode
 	}
 
 	// 3. Update profil siswa jika ada
-	if req.StudentNumber != nil || req.Gender != nil || req.Address != nil || req.CurrentGradeLevel != nil || req.EnrollmentStatus != nil {
-		var birthDate *time.Time
-		if req.BirthDate != nil && *req.BirthDate != "" {
-			t, err := time.Parse("2006-01-02", *req.BirthDate)
-			if err == nil {
-				birthDate = &t
-			}
+	if req.StudentNumber != nil || req.Gender != nil || req.Address != nil || req.CurrentGradeLevel != nil || req.EnrollmentStatus != nil || req.BirthDate != nil {
+		var birthDate *string
+		if req.BirthDate != nil && strings.TrimSpace(*req.BirthDate) != "" {
+			cleanBD := strings.TrimSpace(*req.BirthDate)
+			birthDate = &cleanBD
 		}
 
 		updateStudentSQL := `
@@ -635,7 +634,16 @@ func (r *UserRepository) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	query := `DELETE FROM users WHERE id = $1;`
 	res, err := r.db.Pool.Exec(ctx, query, id)
 	if err != nil {
-		return err
+		// Jika terjadi foreign key constraint (misal: terdapat riwayat ujian/asesmen), lakukan soft delete
+		softQuery := `UPDATE users SET status = 'inactive', deleted_at = CURRENT_TIMESTAMP, updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND deleted_at IS NULL;`
+		resSoft, errSoft := r.db.Pool.Exec(ctx, softQuery, id)
+		if errSoft != nil {
+			return err
+		}
+		if resSoft.RowsAffected() == 0 {
+			return errors.New("pengguna tidak ditemukan")
+		}
+		return nil
 	}
 	if res.RowsAffected() == 0 {
 		return errors.New("pengguna tidak ditemukan")
