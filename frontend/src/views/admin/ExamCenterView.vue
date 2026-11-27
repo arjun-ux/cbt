@@ -9,7 +9,6 @@ import { useConfirmStore } from '@/stores/confirm'
 import BaseModal from '@/components/common/BaseModal.vue'
 import {
   CalendarCheck,
-  CalendarDays,
   Plus,
   Search,
   Building2,
@@ -628,13 +627,6 @@ const handleDeleteEvent = async (event) => {
                 <!-- Kolom Aksi -->
                 <td class="p-3 text-right whitespace-nowrap">
                   <div class="inline-flex items-center justify-end gap-1">
-                    <router-link
-                      :to="`/admin/exam-schedules?event_id=${item.id}`"
-                      class="p-1.5 rounded hover:bg-brand-cream text-brand-primary transition-colors cursor-pointer"
-                      title="Lihat & Atur Jadwal Mapel"
-                    >
-                      <CalendarDays class="w-3.5 h-3.5" />
-                    </router-link>
                     <button
                       type="button"
                       @click="openEditEventModal(item)"
@@ -712,32 +704,23 @@ const handleDeleteEvent = async (event) => {
             </div>
 
             <!-- Aksi Kartu -->
-            <div class="mt-4 pt-3 border-t border-brand-border flex items-center justify-between">
-              <router-link
-                :to="`/admin/exam-schedules?event_id=${item.id}`"
-                class="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:text-brand-primaryDark cursor-pointer"
+            <div class="mt-4 pt-3 border-t border-brand-border flex items-center justify-end gap-1">
+              <button
+                type="button"
+                @click="openEditEventModal(item)"
+                class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
+                title="Ubah Event"
               >
-                <CalendarDays class="w-3.5 h-3.5" />
-                <span>Lihat Jadwal</span>
-              </router-link>
-              <div class="flex items-center gap-1">
-                <button
-                  type="button"
-                  @click="openEditEventModal(item)"
-                  class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
-                  title="Ubah Event"
-                >
-                  <Edit3 class="w-3.5 h-3.5" />
-                </button>
-                <button
-                  type="button"
-                  @click="handleDeleteEvent(item)"
-                  class="p-1.5 rounded hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
-                  title="Hapus Event"
-                >
-                  <Trash2 class="w-3.5 h-3.5" />
-                </button>
-              </div>
+                <Edit3 class="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                @click="handleDeleteEvent(item)"
+                class="p-1.5 rounded hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
+                title="Hapus Event"
+              >
+                <Trash2 class="w-3.5 h-3.5" />
+              </button>
             </div>
           </div>
         </div>
