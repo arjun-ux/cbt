@@ -193,20 +193,13 @@ const openDeleteSubjectModal = async (subj) => {
       </div>
 
       <!-- Ringkasan Statistik -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
         <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-semibold text-brand-muted">Total Mata Pelajaran</span>
             <BookOpen class="w-4 h-4 text-brand-primary" />
           </div>
           <p class="text-xl font-bold text-brand-dark mt-1">{{ subjects.length }} Mapel</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Kurikulum SMP</span>
-            <span class="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">Fase D</span>
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">Kelas 7, 8, 9</p>
         </div>
         <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
           <div class="flex items-center justify-between">
@@ -256,7 +249,7 @@ const openDeleteSubjectModal = async (subj) => {
                 <th class="p-3 w-12 text-center">No</th>
                 <th 
                   @click="handleSortSubjects('code')" 
-                  class="p-3 w-40 cursor-pointer hover:bg-brand-cream transition-colors select-none"
+                  class="p-3 w-48 cursor-pointer hover:bg-brand-cream transition-colors select-none"
                   title="Klik untuk mengurutkan kode mapel"
                 >
                   <div class="flex items-center gap-1">
@@ -274,18 +267,17 @@ const openDeleteSubjectModal = async (subj) => {
                     <ArrowUpDown class="w-3 h-3 text-brand-muted" />
                   </div>
                 </th>
-                <th class="p-3">Tingkat Kurikulum</th>
                 <th class="p-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-brand-border">
               <tr v-if="isLoading">
-                <td colspan="5" class="p-8 text-center text-brand-muted">
+                <td colspan="4" class="p-8 text-center text-brand-muted">
                   Memuat data mata pelajaran...
                 </td>
               </tr>
               <tr v-else-if="filteredSubjects.length === 0">
-                <td colspan="5" class="p-8 text-center text-brand-muted text-xs">
+                <td colspan="4" class="p-8 text-center text-brand-muted text-xs">
                   <span v-if="subjectsSearch">Tidak ada mata pelajaran yang cocok dengan pencarian "{{ subjectsSearch }}".</span>
                   <span v-else>Belum ada data mata pelajaran. Silakan tambahkan mata pelajaran baru.</span>
                 </td>
@@ -300,11 +292,6 @@ const openDeleteSubjectModal = async (subj) => {
                 </td>
                 <td class="p-3 font-mono font-bold text-brand-primary">{{ subj.code }}</td>
                 <td class="p-3 font-semibold text-brand-dark">{{ subj.name }}</td>
-                <td class="p-3">
-                  <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                    Fase D (SMP)
-                  </span>
-                </td>
                 <td class="p-3 text-right">
                   <div class="inline-flex items-center gap-1 justify-end">
                     <button 
