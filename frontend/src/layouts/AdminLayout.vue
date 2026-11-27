@@ -22,7 +22,9 @@ import {
   Printer,
   Activity,
   Award,
-  Layers
+  Layers,
+  Building2,
+  Clock
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -67,6 +69,8 @@ const navItems = [
   { name: 'Pengguna', to: '/admin/users', icon: Users },
   { name: 'Rombongan Belajar', to: '/admin/classes', icon: Layers },
   { name: 'Mata Pelajaran', to: '/admin/subjects', icon: BookOpen },
+  { name: 'Ruang Ujian', to: '/admin/rooms', icon: Building2 },
+  { name: 'Sesi Ujian', to: '/admin/sessions', icon: Clock },
 ]
 
 const assessmentNavItems = [

@@ -43,6 +43,18 @@ const routes = [
     meta: { requiresAuth: true, roles: ['super_admin'] }
   },
   {
+    path: '/admin/rooms',
+    name: 'admin-rooms',
+    component: () => import('@/views/admin/RoomsView.vue'),
+    meta: { requiresAuth: true, roles: ['super_admin'] }
+  },
+  {
+    path: '/admin/sessions',
+    name: 'admin-sessions',
+    component: () => import('@/views/admin/SessionsView.vue'),
+    meta: { requiresAuth: true, roles: ['super_admin'] }
+  },
+  {
     path: '/admin/academic',
     redirect: '/admin/classes'
   },

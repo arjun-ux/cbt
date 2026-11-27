@@ -37,8 +37,7 @@ const sessions = ref([])
 const academicYears = ref([])
 const allClasses = ref([])
 
-// Mode Tampilan & Tab Navigasi
-const activeTab = ref('events') // 'events' | 'rooms' | 'sessions'
+// Mode Tampilan
 const viewMode = ref('table') // 'table' | 'cards'
 
 // Filter, Pencarian, & Pagination Event
@@ -68,34 +67,7 @@ const eventForm = ref({
   class_ids: []
 })
 
-// State Modal Ruang Ujian
-const showRoomModal = ref(false)
-const isSavingRoom = ref(false)
-const roomModalMode = ref('create') // 'create' | 'edit'
-const roomForm = ref({
-  id: '',
-  name: '',
-  room_code: '',
-  capacity: 36,
-  location: '',
-  description: '',
-  is_active: true
-})
-
-// State Modal Sesi Waktu
-const showSessionModal = ref(false)
-const isSavingSession = ref(false)
-const sessionModalMode = ref('create') // 'create' | 'edit'
-const sessionForm = ref({
-  id: '',
-  name: '',
-  session_code: '',
-  start_time: '07:30',
-  end_time: '09:30',
-  description: ''
-})
-
-// Mengambil seluruh master data dari backend
+// Mengambil data awal dari backend
 const fetchInitialData = async () => {
   isLoading.value = true
   try {
@@ -134,7 +106,7 @@ onMounted(() => {
 })
 
 // Reset halaman saat filter berubah
-watch([searchQuery, selectedAcademicYear, selectedExamType, selectedStatus, pageSize, activeTab], () => {
+watch([searchQuery, selectedAcademicYear, selectedExamType, selectedStatus, pageSize], () => {
   currentPage.value = 1
 })
 
@@ -206,44 +178,6 @@ const handleSort = (col) => {
   }
 }
 
-// Penyaringan Master Ruang Ujian
-const filteredRooms = computed(() => {
-  const q = searchQuery.value.toLowerCase().trim()
-  if (!q) return rooms.value
-  return rooms.value.filter(r =>
-    r.name?.toLowerCase().includes(q) ||
-    r.room_code?.toLowerCase().includes(q) ||
-    r.location?.toLowerCase().includes(q)
-  )
-})
-
-const paginatedRooms = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value
-  return filteredRooms.value.slice(start, start + pageSize.value)
-})
-
-const totalRoomPages = computed(() => {
-  return Math.ceil(filteredRooms.value.length / pageSize.value) || 1
-})
-
-// Penyaringan Master Sesi Waktu
-const filteredSessions = computed(() => {
-  const q = searchQuery.value.toLowerCase().trim()
-  if (!q) return sessions.value
-  return sessions.value.filter(s =>
-    s.name?.toLowerCase().includes(q) ||
-    s.session_code?.toLowerCase().includes(q)
-  )
-})
-
-const paginatedSessions = computed(() => {
-  const start = (currentPage.value - 1) * pageSize.value
-  return filteredSessions.value.slice(start, start + pageSize.value)
-})
-
-const totalSessionPages = computed(() => {
-  return Math.ceil(filteredSessions.value.length / pageSize.value) || 1
-})
 
 // Helper Format
 const formatExamType = (type) => {
@@ -393,170 +327,7 @@ const handleDeleteEvent = async (event) => {
   }
 }
 
-// Modal Handlers: Ruang Ujian
-const openCreateRoomModal = () => {
-  roomModalMode.value = 'create'
-  roomForm.value = {
-    id: '',
-    name: '',
-    room_code: '',
-    capacity: 36,
-    location: '',
-    description: '',
-    is_active: true
-  }
-  showRoomModal.value = true
-}
 
-const openEditRoomModal = (room) => {
-  roomModalMode.value = 'edit'
-  roomForm.value = {
-    id: room.id,
-    name: room.name,
-    room_code: room.room_code,
-    capacity: room.capacity,
-    location: room.location || '',
-    description: room.description || '',
-    is_active: room.is_active
-  }
-  showRoomModal.value = true
-}
-
-const handleSaveRoom = async () => {
-  if (!roomForm.value.name.trim() || !roomForm.value.room_code.trim()) {
-    toastStore.warning('Validasi Gagal', 'Nama Ruang dan Kode Ruang wajib diisi.')
-    return
-  }
-
-  isSavingRoom.value = true
-  try {
-    const payload = {
-      name: roomForm.value.name.trim(),
-      room_code: roomForm.value.room_code.trim().toUpperCase(),
-      capacity: Number(roomForm.value.capacity),
-      location: roomForm.value.location.trim(),
-      description: roomForm.value.description.trim(),
-      is_active: roomForm.value.is_active
-    }
-
-    if (roomModalMode.value === 'create') {
-      await examCenterApi.createRoom(payload)
-      toastStore.success('Ruang Terdaftar', 'Ruang ujian baru berhasil ditambahkan.')
-    } else {
-      await examCenterApi.updateRoom(roomForm.value.id, payload)
-      toastStore.success('Ruang Diperbarui', 'Data ruang ujian berhasil diperbarui.')
-    }
-
-    showRoomModal.value = false
-    await fetchInitialData()
-  } catch (err) {
-    console.error('Gagal menyimpan ruang ujian:', err)
-    toastStore.error('Gagal Menyimpan', err.response?.data?.message || 'Terjadi kesalahan saat menyimpan data ruang.')
-  } finally {
-    isSavingRoom.value = false
-  }
-}
-
-const handleDeleteRoom = async (room) => {
-  const confirmed = await confirmStore.ask({
-    title: 'Hapus Ruang Ujian',
-    message: `Apakah Anda yakin ingin menghapus ruang "${room.name} (${room.room_code})"?`,
-    confirmText: 'Hapus Ruang',
-    confirmVariant: 'danger'
-  })
-
-  if (!confirmed) return
-
-  try {
-    await examCenterApi.deleteRoom(room.id)
-    toastStore.success('Ruang Terhapus', 'Ruang ujian berhasil dihapus.')
-    await fetchInitialData()
-  } catch (err) {
-    console.error('Gagal menghapus ruang ujian:', err)
-    toastStore.error('Gagal Menghapus', err.response?.data?.message || 'Ruang ini mungkin sedang digunakan dalam alokasi aktif.')
-  }
-}
-
-// Modal Handlers: Sesi Ujian
-const openCreateSessionModal = () => {
-  sessionModalMode.value = 'create'
-  sessionForm.value = {
-    id: '',
-    name: '',
-    session_code: '',
-    start_time: '07:30',
-    end_time: '09:30',
-    description: ''
-  }
-  showSessionModal.value = true
-}
-
-const openEditSessionModal = (session) => {
-  sessionModalMode.value = 'edit'
-  sessionForm.value = {
-    id: session.id,
-    name: session.name,
-    session_code: session.session_code,
-    start_time: session.start_time,
-    end_time: session.end_time,
-    description: session.description || ''
-  }
-  showSessionModal.value = true
-}
-
-const handleSaveSession = async () => {
-  if (!sessionForm.value.name.trim() || !sessionForm.value.session_code.trim()) {
-    toastStore.warning('Validasi Gagal', 'Nama Sesi dan Kode Sesi wajib diisi.')
-    return
-  }
-
-  isSavingSession.value = true
-  try {
-    const payload = {
-      name: sessionForm.value.name.trim(),
-      session_code: sessionForm.value.session_code.trim().toUpperCase(),
-      start_time: sessionForm.value.start_time,
-      end_time: sessionForm.value.end_time,
-      description: sessionForm.value.description.trim()
-    }
-
-    if (sessionModalMode.value === 'create') {
-      await examCenterApi.createSession(payload)
-      toastStore.success('Sesi Terdaftar', 'Sesi waktu ujian baru berhasil ditambahkan.')
-    } else {
-      await examCenterApi.updateSession(sessionForm.value.id, payload)
-      toastStore.success('Sesi Diperbarui', 'Data sesi waktu ujian berhasil diperbarui.')
-    }
-
-    showSessionModal.value = false
-    await fetchInitialData()
-  } catch (err) {
-    console.error('Gagal menyimpan sesi ujian:', err)
-    toastStore.error('Gagal Menyimpan', err.response?.data?.message || 'Terjadi kesalahan saat menyimpan data sesi.')
-  } finally {
-    isSavingSession.value = false
-  }
-}
-
-const handleDeleteSession = async (session) => {
-  const confirmed = await confirmStore.ask({
-    title: 'Hapus Sesi Ujian',
-    message: `Apakah Anda yakin ingin menghapus sesi "${session.name}"?`,
-    confirmText: 'Hapus Sesi',
-    confirmVariant: 'danger'
-  })
-
-  if (!confirmed) return
-
-  try {
-    await examCenterApi.deleteSession(session.id)
-    toastStore.success('Sesi Terhapus', 'Sesi waktu ujian berhasil dihapus.')
-    await fetchInitialData()
-  } catch (err) {
-    console.error('Gagal menghapus sesi ujian:', err)
-    toastStore.error('Gagal Menghapus', err.response?.data?.message || 'Sesi ini mungkin sedang digunakan dalam alokasi aktif.')
-  }
-}
 </script>
 
 <template>
@@ -571,30 +342,13 @@ const handleDeleteSession = async (session) => {
             Manajemen terpusat kegiatan PTS, PAS, ANBK, plotting meja peserta, dan pemantauan ujian.
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div>
           <button
-            v-if="activeTab === 'events'"
             @click="openCreateEventModal"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors shadow-xs cursor-pointer"
           >
             <Plus class="w-3.5 h-3.5" />
             <span>Buat Event Baru</span>
-          </button>
-          <button
-            v-else-if="activeTab === 'rooms'"
-            @click="openCreateRoomModal"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors shadow-xs cursor-pointer"
-          >
-            <Plus class="w-3.5 h-3.5" />
-            <span>Tambah Ruang</span>
-          </button>
-          <button
-            v-else-if="activeTab === 'sessions'"
-            @click="openCreateSessionModal"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors shadow-xs cursor-pointer"
-          >
-            <Plus class="w-3.5 h-3.5" />
-            <span>Tambah Sesi</span>
           </button>
         </div>
       </div>
@@ -606,66 +360,41 @@ const handleDeleteSession = async (session) => {
             <span class="text-[11px] font-semibold text-brand-muted">Total Event</span>
             <CalendarCheck class="w-4 h-4 text-brand-primary" />
           </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalEvents }}</p>
+          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalEvents }} Event</p>
         </div>
         <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
           <div class="flex items-center justify-between">
             <span class="text-[11px] font-semibold text-brand-muted">Siswa Terplot</span>
             <Users class="w-4 h-4 text-emerald-600" />
           </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalAllocated }}</p>
+          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalAllocated }} Peserta</p>
         </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
+        <router-link 
+          to="/admin/rooms" 
+          title="Kelola Master Ruang Ujian di Master Data"
+          class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs hover:border-brand-primary/50 transition-colors group cursor-pointer"
+        >
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Ruang Ujian</span>
+            <span class="text-[11px] font-semibold text-brand-muted group-hover:text-brand-primary">Master Ruang</span>
             <Building2 class="w-4 h-4 text-brand-goldDark" />
           </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalRooms }}</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
+          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalRooms }} Ruang</p>
+        </router-link>
+        <router-link 
+          to="/admin/sessions" 
+          title="Kelola Master Sesi Ujian di Master Data"
+          class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs hover:border-brand-primary/50 transition-colors group cursor-pointer"
+        >
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Sesi Waktu</span>
+            <span class="text-[11px] font-semibold text-brand-muted group-hover:text-brand-primary">Master Sesi</span>
             <Clock class="w-4 h-4 text-brand-primary" />
           </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalSessions }}</p>
-        </div>
+          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalSessions }} Sesi</p>
+        </router-link>
       </div>
 
-      <!-- Tab Navigasi Master Scope -->
-      <div class="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-brand-border text-xs">
-        <button
-          @click="activeTab = 'events'"
-          :class="[
-            'px-3 py-1.5 rounded-md transition-colors cursor-pointer shrink-0 font-semibold',
-            activeTab === 'events' ? 'bg-brand-primary text-white' : 'text-brand-muted hover:text-brand-dark hover:bg-brand-cream'
-          ]"
-        >
-          Event Ujian Sekolah ({{ events.length }})
-        </button>
-        <button
-          @click="activeTab = 'rooms'"
-          :class="[
-            'px-3 py-1.5 rounded-md transition-colors cursor-pointer shrink-0 font-semibold',
-            activeTab === 'rooms' ? 'bg-brand-primary text-white' : 'text-brand-muted hover:text-brand-dark hover:bg-brand-cream'
-          ]"
-        >
-          Master Ruang Ujian ({{ rooms.length }})
-        </button>
-        <button
-          @click="activeTab = 'sessions'"
-          :class="[
-            'px-3 py-1.5 rounded-md transition-colors cursor-pointer shrink-0 font-semibold',
-            activeTab === 'sessions' ? 'bg-brand-primary text-white' : 'text-brand-muted hover:text-brand-dark hover:bg-brand-cream'
-          ]"
-        >
-          Master Sesi Waktu ({{ sessions.length }})
-        </button>
-      </div>
-
-      <!-- ================================================================= -->
-      <!-- TAB 1: EVENT UJIAN SEKOLAH                                        -->
-      <!-- ================================================================= -->
-      <div v-if="activeTab === 'events'" class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
+      <!-- Container Tabel Event Ujian Sekolah -->
+      <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
 
         <!-- Toolbar Kontrol: Filter, Pencarian, Mode View -->
         <div class="p-3.5 border-b border-brand-border flex flex-col md:flex-row md:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
@@ -1096,255 +825,6 @@ const handleDeleteSession = async (session) => {
 
       </div>
 
-      <!-- ================================================================= -->
-      <!-- TAB 2: MASTER RUANG UJIAN (ROOMS)                                 -->
-      <!-- ================================================================= -->
-      <div v-else-if="activeTab === 'rooms'" class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
-
-        <!-- Toolbar Kontrol Ruang -->
-        <div class="p-3.5 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
-          <div class="flex items-center gap-1.5 text-brand-muted">
-            <span>Daftar laboratorium dan ruang ujian terdaftar di sistem</span>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <div class="relative w-full sm:w-64">
-              <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-brand-muted pointer-events-none">
-                <Search class="w-3.5 h-3.5" />
-              </span>
-              <input
-                type="text"
-                v-model="searchQuery"
-                @input="currentPage = 1"
-                placeholder="Cari ruang / kode lab..."
-                class="w-full pl-8 pr-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none placeholder:text-brand-muted/70"
-              />
-            </div>
-          </div>
-        </div>
-
-        <!-- Tabel Master Ruang -->
-        <div class="overflow-x-auto w-full">
-          <table class="min-w-[760px] w-full text-left text-xs border-collapse">
-            <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted text-[11px] font-bold">
-              <tr>
-                <th class="p-3">Nama Ruang</th>
-                <th class="p-3">Kode Ruang</th>
-                <th class="p-3 text-center">Kapasitas Kursi</th>
-                <th class="p-3">Lokasi / Gedung</th>
-                <th class="p-3">Keterangan</th>
-                <th class="p-3 text-center">Status</th>
-                <th class="p-3 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-brand-border">
-              <tr v-if="isLoading">
-                <td colspan="7" class="p-8 text-center text-brand-muted">Memuat data ruang ujian...</td>
-              </tr>
-              <tr v-else-if="paginatedRooms.length === 0">
-                <td colspan="7" class="p-8 text-center text-brand-muted">Tidak ada ruang yang sesuai pencarian.</td>
-              </tr>
-              <tr
-                v-for="r in paginatedRooms"
-                :key="r.id"
-                class="hover:bg-brand-cream/30 transition-colors"
-              >
-                <td class="p-3 font-bold text-brand-dark">{{ r.name }}</td>
-                <td class="p-3">
-                  <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-mono font-semibold text-[10px] border border-brand-border">
-                    {{ r.room_code }}
-                  </span>
-                </td>
-                <td class="p-3 text-center font-bold text-brand-dark">{{ r.capacity }} Siswa</td>
-                <td class="p-3 text-brand-muted">{{ r.location || '-' }}</td>
-                <td class="p-3 text-brand-muted truncate max-w-xs">{{ r.description || '-' }}</td>
-                <td class="p-3 text-center">
-                  <span
-                    class="px-2 py-0.5 rounded text-[10px] font-semibold border"
-                    :class="r.is_active ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-red-50 text-red-800 border-red-200'"
-                  >
-                    {{ r.is_active ? 'Aktif' : 'Non-Aktif' }}
-                  </span>
-                </td>
-                <td class="p-3 text-right whitespace-nowrap">
-                  <div class="inline-flex items-center justify-end gap-1">
-                    <button
-                      @click="openEditRoomModal(r)"
-                      class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
-                      title="Ubah Ruang"
-                    >
-                      <Edit3 class="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      @click="handleDeleteRoom(r)"
-                      class="p-1.5 rounded hover:bg-red-50 text-red-600 hover:text-red-700 transition-colors cursor-pointer"
-                      title="Hapus Ruang"
-                    >
-                      <Trash2 class="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Footer Pagination Ruang -->
-        <div class="p-3.5 border-t border-brand-border bg-brand-cream/30 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
-          <p class="text-brand-muted">
-            Menampilkan {{ filteredRooms.length === 0 ? 0 : (currentPage - 1) * pageSize + 1 }}
-            sampai {{ Math.min(currentPage * pageSize, filteredRooms.length) }}
-            dari {{ filteredRooms.length }} ruang
-          </p>
-          <div class="flex items-center gap-1">
-            <button
-              @click="currentPage--"
-              :disabled="currentPage === 1"
-              class="px-2.5 py-1 rounded border border-brand-border bg-white text-brand-muted hover:text-brand-dark disabled:opacity-40 cursor-pointer"
-            >
-              Sebelumnya
-            </button>
-            <template v-for="p in totalRoomPages" :key="p">
-              <button
-                @click="currentPage = p"
-                class="px-2.5 py-1 rounded cursor-pointer transition-colors"
-                :class="p === currentPage ? 'bg-brand-primary text-white font-bold' : 'border border-brand-border bg-white text-brand-dark hover:bg-brand-cream'"
-              >
-                {{ p }}
-              </button>
-            </template>
-            <button
-              @click="currentPage++"
-              :disabled="currentPage >= totalRoomPages"
-              class="px-2.5 py-1 rounded border border-brand-border bg-white text-brand-dark hover:bg-brand-cream disabled:opacity-40 cursor-pointer"
-            >
-              Selanjutnya
-            </button>
-          </div>
-        </div>
-
-      </div>
-
-      <!-- ================================================================= -->
-      <!-- TAB 3: MASTER SESI WAKTU (SESSIONS)                               -->
-      <!-- ================================================================= -->
-      <div v-else-if="activeTab === 'sessions'" class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
-
-        <!-- Toolbar Kontrol Sesi -->
-        <div class="p-3.5 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
-          <div class="flex items-center gap-1.5 text-brand-muted">
-            <span>Daftar shift dan rentang jam pelaksanaan ujian harian</span>
-          </div>
-
-          <div class="flex items-center gap-2">
-            <div class="relative w-full sm:w-64">
-              <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-brand-muted pointer-events-none">
-                <Search class="w-3.5 h-3.5" />
-              </span>
-              <input
-                type="text"
-                v-model="searchQuery"
-                @input="currentPage = 1"
-                placeholder="Cari nama sesi..."
-                class="w-full pl-8 pr-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none placeholder:text-brand-muted/70"
-              />
-            </div>
-          </div>
-        </div>
-
-        <!-- Tabel Master Sesi -->
-        <div class="overflow-x-auto w-full">
-          <table class="min-w-[760px] w-full text-left text-xs border-collapse">
-            <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted text-[11px] font-bold">
-              <tr>
-                <th class="p-3">Nama Sesi</th>
-                <th class="p-3">Kode Sesi</th>
-                <th class="p-3">Jam Mulai</th>
-                <th class="p-3">Jam Selesai</th>
-                <th class="p-3">Keterangan</th>
-                <th class="p-3 text-right">Aksi</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-brand-border">
-              <tr v-if="isLoading">
-                <td colspan="6" class="p-8 text-center text-brand-muted">Memuat data sesi waktu...</td>
-              </tr>
-              <tr v-else-if="paginatedSessions.length === 0">
-                <td colspan="6" class="p-8 text-center text-brand-muted">Tidak ada sesi yang sesuai pencarian.</td>
-              </tr>
-              <tr
-                v-for="s in paginatedSessions"
-                :key="s.id"
-                class="hover:bg-brand-cream/30 transition-colors"
-              >
-                <td class="p-3 font-bold text-brand-dark">{{ s.name }}</td>
-                <td class="p-3">
-                  <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-mono font-semibold text-[10px] border border-brand-border">
-                    {{ s.session_code }}
-                  </span>
-                </td>
-                <td class="p-3 font-semibold text-brand-dark">{{ s.start_time }} WIB</td>
-                <td class="p-3 font-semibold text-brand-dark">{{ s.end_time }} WIB</td>
-                <td class="p-3 text-brand-muted truncate max-w-xs">{{ s.description || '-' }}</td>
-                <td class="p-3 text-right whitespace-nowrap">
-                  <div class="inline-flex items-center justify-end gap-1">
-                    <button
-                      @click="openEditSessionModal(s)"
-                      class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
-                      title="Ubah Sesi"
-                    >
-                      <Edit3 class="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      @click="handleDeleteSession(s)"
-                      class="p-1.5 rounded hover:bg-red-50 text-red-600 hover:text-red-700 transition-colors cursor-pointer"
-                      title="Hapus Sesi"
-                    >
-                      <Trash2 class="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- Footer Pagination Sesi -->
-        <div class="p-3.5 border-t border-brand-border bg-brand-cream/30 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
-          <p class="text-brand-muted">
-            Menampilkan {{ filteredSessions.length === 0 ? 0 : (currentPage - 1) * pageSize + 1 }}
-            sampai {{ Math.min(currentPage * pageSize, filteredSessions.length) }}
-            dari {{ filteredSessions.length }} sesi
-          </p>
-          <div class="flex items-center gap-1">
-            <button
-              @click="currentPage--"
-              :disabled="currentPage === 1"
-              class="px-2.5 py-1 rounded border border-brand-border bg-white text-brand-muted hover:text-brand-dark disabled:opacity-40 cursor-pointer"
-            >
-              Sebelumnya
-            </button>
-            <template v-for="p in totalSessionPages" :key="p">
-              <button
-                @click="currentPage = p"
-                class="px-2.5 py-1 rounded cursor-pointer transition-colors"
-                :class="p === currentPage ? 'bg-brand-primary text-white font-bold' : 'border border-brand-border bg-white text-brand-dark hover:bg-brand-cream'"
-              >
-                {{ p }}
-              </button>
-            </template>
-            <button
-              @click="currentPage++"
-              :disabled="currentPage >= totalSessionPages"
-              class="px-2.5 py-1 rounded border border-brand-border bg-white text-brand-dark hover:bg-brand-cream disabled:opacity-40 cursor-pointer"
-            >
-              Selanjutnya
-            </button>
-          </div>
-        </div>
-
-      </div>
-
     </div>
 
     <!-- ================================================================= -->
@@ -1480,203 +960,6 @@ const handleDeleteSession = async (session) => {
           >
             <RefreshCw v-if="isSavingEvent" class="w-3.5 h-3.5 animate-spin" />
             <span>{{ isSavingEvent ? 'Menyimpan...' : 'Simpan Event' }}</span>
-          </button>
-        </div>
-      </template>
-    </BaseModal>
-
-    <!-- ================================================================= -->
-    <!-- MODAL 2: FORM RUANG UJIAN                                         -->
-    <!-- ================================================================= -->
-    <BaseModal
-      :isOpen="showRoomModal"
-      :title="roomModalMode === 'create' ? 'Tambah Ruang Ujian Baru' : 'Ubah Data Ruang Ujian'"
-      subtitle="Master laboratorium atau ruang kelas untuk penempatan meja peserta"
-      maxWidth="max-w-lg"
-      @close="showRoomModal = false"
-    >
-      <div class="space-y-3.5 text-xs">
-        <div>
-          <label class="block text-xs font-semibold text-brand-dark mb-1">
-            Nama Ruang <span class="text-red-500">*</span>
-          </label>
-          <input
-            v-model="roomForm.name"
-            type="text"
-            placeholder="Contoh: Laboratorium Komputer 1"
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none font-medium"
-          />
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-brand-dark mb-1">
-              Kode Ruang <span class="text-red-500">*</span>
-            </label>
-            <input
-              v-model="roomForm.room_code"
-              type="text"
-              placeholder="Contoh: LAB-01"
-              class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none font-mono uppercase"
-            />
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-brand-dark mb-1">
-              Kapasitas Kursi <span class="text-red-500">*</span>
-            </label>
-            <input
-              v-model.number="roomForm.capacity"
-              type="number"
-              min="1"
-              max="200"
-              class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-brand-dark mb-1">Lokasi / Gedung</label>
-          <input
-            v-model="roomForm.location"
-            type="text"
-            placeholder="Contoh: Gedung B Lantai 2"
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-brand-dark mb-1">Keterangan Tambahan</label>
-          <textarea
-            v-model="roomForm.description"
-            rows="2"
-            placeholder="Spesifikasi komputer atau kondisi ruangan..."
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-          ></textarea>
-        </div>
-
-        <div class="flex items-center gap-2 pt-1">
-          <input
-            type="checkbox"
-            id="roomIsActive"
-            v-model="roomForm.is_active"
-            class="rounded text-brand-primary focus:ring-0 cursor-pointer"
-          />
-          <label for="roomIsActive" class="font-medium text-brand-dark cursor-pointer select-none">
-            Ruangan Aktif (Dapat digunakan untuk plotting ujian)
-          </label>
-        </div>
-      </div>
-
-      <template #footer>
-        <div class="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            @click="showRoomModal = false"
-            class="px-3.5 py-2 text-xs font-semibold rounded-md border border-brand-border text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            @click="handleSaveRoom"
-            :disabled="isSavingRoom"
-            class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-md bg-brand-primary text-white hover:bg-brand-primaryDark transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw v-if="isSavingRoom" class="w-3.5 h-3.5 animate-spin" />
-            <span>{{ isSavingRoom ? 'Menyimpan...' : 'Simpan Ruang' }}</span>
-          </button>
-        </div>
-      </template>
-    </BaseModal>
-
-    <!-- ================================================================= -->
-    <!-- MODAL 3: FORM SESI UJIAN                                          -->
-    <!-- ================================================================= -->
-    <BaseModal
-      :isOpen="showSessionModal"
-      :title="sessionModalMode === 'create' ? 'Tambah Sesi Waktu Baru' : 'Ubah Data Sesi Waktu'"
-      subtitle="Master shift jam pelaksanaan ujian per hari"
-      maxWidth="max-w-lg"
-      @close="showSessionModal = false"
-    >
-      <div class="space-y-3.5 text-xs">
-        <div>
-          <label class="block text-xs font-semibold text-brand-dark mb-1">
-            Nama Sesi <span class="text-red-500">*</span>
-          </label>
-          <input
-            v-model="sessionForm.name"
-            type="text"
-            placeholder="Contoh: Sesi 1 (Pagi)"
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none font-medium"
-          />
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-brand-dark mb-1">
-            Kode Sesi <span class="text-red-500">*</span>
-          </label>
-          <input
-            v-model="sessionForm.session_code"
-            type="text"
-            placeholder="Contoh: SESI-1"
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none font-mono uppercase"
-          />
-        </div>
-
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block text-xs font-semibold text-brand-dark mb-1">
-              Jam Mulai <span class="text-red-500">*</span>
-            </label>
-            <input
-              v-model="sessionForm.start_time"
-              type="time"
-              class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-            />
-          </div>
-
-          <div>
-            <label class="block text-xs font-semibold text-brand-dark mb-1">
-              Jam Selesai <span class="text-red-500">*</span>
-            </label>
-            <input
-              v-model="sessionForm.end_time"
-              type="time"
-              class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-            />
-          </div>
-        </div>
-
-        <div>
-          <label class="block text-xs font-semibold text-brand-dark mb-1">Keterangan / Alur Shift</label>
-          <textarea
-            v-model="sessionForm.description"
-            rows="2"
-            placeholder="Keterangan alur shift sesi atau istirahat..."
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-          ></textarea>
-        </div>
-      </div>
-
-      <template #footer>
-        <div class="flex items-center justify-end gap-2">
-          <button
-            type="button"
-            @click="showSessionModal = false"
-            class="px-3.5 py-2 text-xs font-semibold rounded-md border border-brand-border text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="button"
-            @click="handleSaveSession"
-            :disabled="isSavingSession"
-            class="inline-flex items-center gap-1.5 px-4 py-2 text-xs font-semibold rounded-md bg-brand-primary text-white hover:bg-brand-primaryDark transition-colors cursor-pointer disabled:opacity-50"
-          >
-            <RefreshCw v-if="isSavingSession" class="w-3.5 h-3.5 animate-spin" />
-            <span>{{ isSavingSession ? 'Menyimpan...' : 'Simpan Sesi' }}</span>
           </button>
         </div>
       </template>
