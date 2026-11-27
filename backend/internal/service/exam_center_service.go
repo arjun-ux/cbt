@@ -362,6 +362,22 @@ func (s *ExamCenterService) ListTeacherProctorAssignments(ctx context.Context, t
 	return s.repo.ListTeacherProctorAssignments(ctx, teacherID, strings.TrimSpace(dateFilter))
 }
 
+func (s *ExamCenterService) IsTeacherAssignedProctor(ctx context.Context, scheduleRoomID string, teacherProfileID string) (bool, error) {
+	return s.repo.IsTeacherAssignedProctor(ctx, scheduleRoomID, teacherProfileID)
+}
+
+func (s *ExamCenterService) IsTeacherAssignedProctorForAttempt(ctx context.Context, attemptID string, teacherProfileID string) (bool, error) {
+	return s.repo.IsTeacherAssignedProctorForAttempt(ctx, attemptID, teacherProfileID)
+}
+
+func (s *ExamCenterService) IsTeacherScheduleOwner(ctx context.Context, scheduleID string, teacherProfileID string, userID string) (bool, error) {
+	return s.repo.IsTeacherScheduleOwner(ctx, scheduleID, teacherProfileID, userID)
+}
+
+func (s *ExamCenterService) IsTeacherAttemptScheduleOwner(ctx context.Context, attemptID string, teacherProfileID string, userID string) (bool, error) {
+	return s.repo.IsTeacherAttemptScheduleOwner(ctx, attemptID, teacherProfileID, userID)
+}
+
 func (s *ExamCenterService) GetProctorConsoleData(ctx context.Context, scheduleRoomID string) (*models.ProctorConsoleData, error) {
 	if strings.TrimSpace(scheduleRoomID) == "" {
 		return nil, errors.New("id ruang jadwal tidak valid")

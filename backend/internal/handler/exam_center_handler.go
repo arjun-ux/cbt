@@ -348,6 +348,19 @@ func (h *ExamCenterHandler) RecapScheduleGrades(w http.ResponseWriter, r *http.R
 		return
 	}
 
+	if !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isOwner, err := h.service.IsTeacherScheduleOwner(r.Context(), scheduleID, tpID, authUser.UserID.String())
+		if err != nil || !isOwner {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda hanya dapat merekap dan mengoreksi nilai untuk mata pelajaran/bank soal milik Anda sendiri", nil)
+			return
+		}
+	}
+
 	sched, err := h.service.RecapScheduleGrades(r.Context(), scheduleID, authUser.UserID.String())
 	if err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Gagal mengesahkan rekapitulasi nilai ujian", err.Error())
@@ -443,6 +456,20 @@ func (h *ExamCenterHandler) AssignProctor(w http.ResponseWriter, r *http.Request
 
 func (h *ExamCenterHandler) ReleaseRoomToken(w http.ResponseWriter, r *http.Request) {
 	scheduleRoomID := chi.URLParam(r, "scheduleRoomId")
+	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isAssigned, err := h.service.IsTeacherAssignedProctor(r.Context(), scheduleRoomID, tpID)
+		if err != nil || !isAssigned {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda bukan pengawas yang ditugaskan untuk ruangan ini", nil)
+			return
+		}
+	}
+
 	token, err := h.service.ReleaseRoomToken(r.Context(), scheduleRoomID)
 	if err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Gagal merilis token ruangan", err.Error())
@@ -481,6 +508,20 @@ func (h *ExamCenterHandler) ListTeacherProctorAssignments(w http.ResponseWriter,
 
 func (h *ExamCenterHandler) GetProctorConsoleData(w http.ResponseWriter, r *http.Request) {
 	scheduleRoomID := chi.URLParam(r, "scheduleRoomId")
+	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isAssigned, err := h.service.IsTeacherAssignedProctor(r.Context(), scheduleRoomID, tpID)
+		if err != nil || !isAssigned {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda bukan pengawas yang ditugaskan untuk ruangan ini", nil)
+			return
+		}
+	}
+
 	data, err := h.service.GetProctorConsoleData(r.Context(), scheduleRoomID)
 	if err != nil {
 		models.RespondError(w, http.StatusNotFound, "Ruang pengawasan tidak ditemukan", err.Error())
@@ -491,6 +532,20 @@ func (h *ExamCenterHandler) GetProctorConsoleData(w http.ResponseWriter, r *http
 
 func (h *ExamCenterHandler) UpdateStudentAttendance(w http.ResponseWriter, r *http.Request) {
 	attemptID := chi.URLParam(r, "attemptId")
+	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isAssigned, err := h.service.IsTeacherAssignedProctorForAttempt(r.Context(), attemptID, tpID)
+		if err != nil || !isAssigned {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda bukan pengawas yang ditugaskan untuk ruangan peserta ini", nil)
+			return
+		}
+	}
+
 	var req models.StudentAttendanceUpdateRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Format JSON tidak valid", err.Error())
@@ -506,6 +561,20 @@ func (h *ExamCenterHandler) UpdateStudentAttendance(w http.ResponseWriter, r *ht
 
 func (h *ExamCenterHandler) ProctorResetAction(w http.ResponseWriter, r *http.Request) {
 	attemptID := chi.URLParam(r, "attemptId")
+	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isAssigned, err := h.service.IsTeacherAssignedProctorForAttempt(r.Context(), attemptID, tpID)
+		if err != nil || !isAssigned {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda bukan pengawas yang ditugaskan untuk ruangan peserta ini", nil)
+			return
+		}
+	}
+
 	var req models.ProctorResetActionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Format JSON tidak valid", err.Error())
@@ -521,6 +590,20 @@ func (h *ExamCenterHandler) ProctorResetAction(w http.ResponseWriter, r *http.Re
 
 func (h *ExamCenterHandler) SubmitBAP(w http.ResponseWriter, r *http.Request) {
 	scheduleRoomID := chi.URLParam(r, "scheduleRoomId")
+	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isAssigned, err := h.service.IsTeacherAssignedProctor(r.Context(), scheduleRoomID, tpID)
+		if err != nil || !isAssigned {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda bukan pengawas yang ditugaskan untuk ruangan ini", nil)
+			return
+		}
+	}
+
 	var req models.SubmitBAPRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Format JSON tidak valid", err.Error())
@@ -646,6 +729,20 @@ func (h *ExamCenterHandler) GetPrintBAP(w http.ResponseWriter, r *http.Request) 
 
 func (h *ExamCenterHandler) GetGradingStudents(w http.ResponseWriter, r *http.Request) {
 	scheduleID := chi.URLParam(r, "scheduleId")
+	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isOwner, err := h.service.IsTeacherScheduleOwner(r.Context(), scheduleID, tpID, authUser.UserID.String())
+		if err != nil || !isOwner {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda hanya dapat merekap dan mengoreksi nilai untuk mata pelajaran/bank soal milik Anda sendiri", nil)
+			return
+		}
+	}
+
 	classIDParam := r.URL.Query().Get("class_id")
 	var classID *string
 	if classIDParam != "" && classIDParam != "all" {
@@ -662,6 +759,20 @@ func (h *ExamCenterHandler) GetGradingStudents(w http.ResponseWriter, r *http.Re
 
 func (h *ExamCenterHandler) GetStudentEssayDetail(w http.ResponseWriter, r *http.Request) {
 	attemptID := chi.URLParam(r, "attemptId")
+	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isOwner, err := h.service.IsTeacherAttemptScheduleOwner(r.Context(), attemptID, tpID, authUser.UserID.String())
+		if err != nil || !isOwner {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda hanya dapat merekap dan mengoreksi nilai untuk mata pelajaran/bank soal milik Anda sendiri", nil)
+			return
+		}
+	}
+
 	res, err := h.service.GetStudentEssayDetail(r.Context(), attemptID)
 	if err != nil {
 		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat lembar jawaban esai siswa", err.Error())
@@ -673,6 +784,19 @@ func (h *ExamCenterHandler) GetStudentEssayDetail(w http.ResponseWriter, r *http
 func (h *ExamCenterHandler) SaveStudentEssayGrade(w http.ResponseWriter, r *http.Request) {
 	attemptID := chi.URLParam(r, "attemptId")
 	authUser := middleware.GetAuthUser(r)
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		isOwner, err := h.service.IsTeacherAttemptScheduleOwner(r.Context(), attemptID, tpID, authUser.UserID.String())
+		if err != nil || !isOwner {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: Anda hanya dapat merekap dan mengoreksi nilai untuk mata pelajaran/bank soal milik Anda sendiri", nil)
+			return
+		}
+	}
+
 	graderName := "Admin Ujian"
 	if authUser != nil && authUser.Email != "" {
 		graderName = authUser.Email

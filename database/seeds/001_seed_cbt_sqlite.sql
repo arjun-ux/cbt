@@ -98,13 +98,16 @@ INSERT OR IGNORE INTO exam_sessions (id, name, session_code, start_time, end_tim
 
 -- 13. Question Banks
 INSERT OR IGNORE INTO question_banks (id, subject_id, class_id, teacher_id, created_by_user_id, title, description, status) VALUES
-('qb-mat-01', 'sub-mat', 'cls-7a', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', 'Bank Soal Asesmen Sumatif Matematika Kelas 7', 'Bank soal resmi PTS Matematika Kurikulum Merdeka', 'rilis');
+('qb-mat-01', 'sub-mat', 'cls-7a', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', 'Bank Soal Asesmen Sumatif Matematika Kelas 7', 'Bank soal resmi PTS Matematika Kurikulum Merdeka', 'rilis'),
+('qb-bind-01', 'sub-bind', 'cls-7a', '20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000003', 'Bank Soal PTS Bahasa Indonesia Kelas 7', 'Bank soal asesmen sumatif Bahasa Indonesia', 'rilis');
 
 -- 14. Questions
 INSERT OR IGNORE INTO questions (id, bank_id, type, prompt, options, explanation) VALUES
 ('q-mat-01', 'qb-mat-01', 'multiple_choice', 'Hasil dari $2^3 + 3^2$ adalah ...', '[{"key":"A","text":"17","is_correct":true},{"key":"B","text":"15","is_correct":false},{"key":"C","text":"12","is_correct":false},{"key":"D","text":"18","is_correct":false}]', '2^3 = 8 dan 3^2 = 9. 8 + 9 = 17.'),
 ('q-mat-02', 'qb-mat-01', 'multiple_choice', 'Nilai dari $x$ pada persamaan $2x + 6 = 14$ adalah ...', '[{"key":"A","text":"4","is_correct":true},{"key":"B","text":"3","is_correct":false},{"key":"C","text":"5","is_correct":false},{"key":"D","text":"6","is_correct":false}]', '2x = 8 => x = 4.'),
-('q-mat-03', 'qb-mat-01', 'multiple_choice', 'Bentuk paling sederhana dari pecahan $\frac{12}{18}$ adalah ...', '[{"key":"A","text":"\frac{2}{3}","is_correct":true},{"key":"B","text":"\frac{3}{4}","is_correct":false},{"key":"C","text":"\frac{1}{2}","is_correct":false},{"key":"D","text":"\frac{4}{6}","is_correct":false}]', 'Bagi pembilang dan penyebut dengan FPB(12, 18) = 6.');
+('q-mat-03', 'qb-mat-01', 'multiple_choice', 'Bentuk paling sederhana dari pecahan $\frac{12}{18}$ adalah ...', '[{"key":"A","text":"\\frac{2}{3}","is_correct":true},{"key":"B","text":"\\frac{3}{4}","is_correct":false},{"key":"C","text":"\\frac{1}{2}","is_correct":false},{"key":"D","text":"\\frac{4}{6}","is_correct":false}]', 'Bagi pembilang dan penyebut dengan FPB(12, 18) = 6.'),
+('q-bind-01', 'qb-bind-01', 'multiple_choice', 'Ide pokok paragraf pertama teks observasi di atas adalah ...', '[{"key":"A","text":"Pentingnya menjaga kebersihan lingkungan","is_correct":true},{"key":"B","text":"Jadwal piket mingguan","is_correct":false}]', 'Ide pokok terletak di awal kalimat utama paragraf.'),
+('q-bind-02', 'qb-bind-01', 'essay', 'Jelaskan tiga struktur utama dalam teks laporan hasil observasi!', '[]', 'Struktur: Pernyataan umum, Deskripsi bagian, Deskripsi manfaat.');
 
 -- 15. Exam Events
 INSERT OR IGNORE INTO exam_events (id, academic_year_id, semester_id, title, exam_type, start_date, end_date, status, description) VALUES
@@ -122,12 +125,15 @@ INSERT OR IGNORE INTO exam_event_allocations (id, event_id, student_id, room_id,
 
 -- 18. Exam Schedules
 INSERT OR IGNORE INTO exam_schedules (id, event_id, subject_id, bank_soal_id, exam_date, start_time, end_time, duration_minutes, min_duration_minutes, passing_grade, mc_weight, essay_weight, randomize_questions, randomize_options, status, instructions) VALUES
-('sch-mat-01', 'ev-pts-2026', 'sub-mat', 'qb-mat-01', date('now'), '07:30', '09:30', 90, 30, 75.0, 100.0, 0.0, 1, 1, 'ready', 'Bacalah basmalah sebelum memulai ujian. Kerjakan secara tertib dan mandiri.');
+('sch-mat-01', 'ev-pts-2026', 'sub-mat', 'qb-mat-01', date('now'), '07:30', '09:30', 90, 30, 75.0, 100.0, 0.0, 1, 1, 'ready', 'Bacalah basmalah sebelum memulai ujian. Kerjakan secara tertib dan mandiri.'),
+('sch-bind-01', 'ev-pts-2026', 'sub-bind', 'qb-bind-01', date('now'), '10:00', '11:30', 90, 30, 75.0, 70.0, 30.0, 1, 1, 'completed', 'Kerjakan soal esai dengan bahasa Indonesia baku dan terstruktur.');
 
 -- 19. Exam Schedule Classes
 INSERT OR IGNORE INTO exam_schedule_classes (schedule_id, class_id) VALUES
-('sch-mat-01', 'cls-7a');
+('sch-mat-01', 'cls-7a'),
+('sch-bind-01', 'cls-7a');
 
 -- 20. Exam Schedule Rooms (Kontrol Token & Pengawas Ruang)
 INSERT OR IGNORE INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, proctor_teacher_id, room_token, is_token_released, room_status) VALUES
-('esr-01', 'sch-mat-01', 'rm-lab1', 'ses-01', '20000000-0000-0000-0000-000000000001', 'MAT7A', 1, 'in_progress');
+('esr-01', 'sch-mat-01', 'rm-lab1', 'ses-01', '20000000-0000-0000-0000-000000000001', 'MAT7A', 1, 'in_progress'),
+('esr-02', 'sch-bind-01', 'rm-lab2', 'ses-02', '20000000-0000-0000-0000-000000000002', 'BIN7A', 1, 'completed');

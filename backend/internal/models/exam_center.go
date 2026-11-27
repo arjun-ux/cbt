@@ -239,6 +239,8 @@ type ExamScheduleItem struct {
 	SubjectCode           string                   `json:"subject_code"`
 	BankSoalID            *string                  `json:"bank_soal_id"`
 	BankSoalTitle         *string                  `json:"bank_soal_title"`
+	BankSoalTeacherID     *string                  `json:"bank_soal_teacher_id,omitempty"`
+	BankSoalTeacherName   *string                  `json:"bank_soal_teacher_name,omitempty"`
 	BankSoalTotalQuestions int                     `json:"bank_soal_total_questions"`
 	BankSoalEssayQuestions int                     `json:"bank_soal_essay_questions"`
 	ExamDate              string                   `json:"exam_date"` // YYYY-MM-DD

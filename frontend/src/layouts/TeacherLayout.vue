@@ -123,6 +123,7 @@ const navItems = [
 const assessmentNavItems = computed(() => {
   const items = [
     { name: 'Bank Soal', to: '/teacher/question-banks', icon: FileQuestion },
+    { name: 'Koreksi & Nilai', to: '/teacher/grading', icon: Award },
   ]
   if (hasProctorAssignments.value) {
     items.push({ name: 'Pengawasan Ujian', to: '/teacher/proctoring', icon: ShieldCheck })

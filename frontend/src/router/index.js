@@ -96,37 +96,43 @@ const routes = [
     path: '/teacher',
     name: 'teacher-dashboard',
     component: () => import('@/views/teacher/TeacherDashboardView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
+    meta: { requiresAuth: true, roles: ['teacher'] }
   },
   {
     path: '/teacher/question-banks',
     name: 'teacher-question-banks',
     component: () => import('@/views/admin/QuestionBanksView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
+    meta: { requiresAuth: true, roles: ['teacher'] }
   },
   {
     path: '/teacher/question-banks/:id',
     name: 'teacher-question-bank-detail',
     component: () => import('@/views/admin/QuestionBankDetailView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
+    meta: { requiresAuth: true, roles: ['teacher'] }
   },
   {
     path: '/teacher/proctoring',
     name: 'teacher-proctoring',
     component: () => import('@/views/teacher/ProctorConsoleView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
+    meta: { requiresAuth: true, roles: ['teacher'] }
+  },
+  {
+    path: '/teacher/grading',
+    name: 'teacher-exam-grading',
+    component: () => import('@/views/admin/ExamGradingView.vue'),
+    meta: { requiresAuth: true, roles: ['teacher'] }
   },
   {
     path: '/student',
     name: 'student-dashboard',
     component: () => import('@/views/student/StudentDashboardView.vue'),
-    meta: { requiresAuth: true, roles: ['student', 'super_admin'] }
+    meta: { requiresAuth: true, roles: ['student'] }
   },
   {
     path: '/student/exams/:attemptId/workspace',
     name: 'student-exam-workspace',
     component: () => import('@/views/student/StudentExamWorkspaceView.vue'),
-    meta: { requiresAuth: true, roles: ['student', 'super_admin'] }
+    meta: { requiresAuth: true, roles: ['student'] }
   },
   {
     path: '/guide',
@@ -152,7 +158,7 @@ const routes = [
   },
   {
     path: '/teacher/gradebook',
-    redirect: '/teacher/question-banks'
+    redirect: '/teacher/grading'
   },
   {
     path: '/:pathMatch(.*)*',
@@ -182,8 +188,14 @@ router.beforeEach(async (to) => {
   }
 
   if (to.meta.roles && !authStore.hasAnyRole(to.meta.roles)) {
-    if (to.name === 'dashboard') {
-      return true
+    if (authStore.isSuperAdmin) {
+      return { name: 'admin-dashboard' }
+    }
+    if (authStore.isTeacher) {
+      return { name: 'teacher-dashboard' }
+    }
+    if (authStore.isStudent) {
+      return { name: 'student-dashboard' }
     }
     return { name: 'dashboard' }
   }

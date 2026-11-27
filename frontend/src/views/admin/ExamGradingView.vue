@@ -1,7 +1,9 @@
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from '@/stores/auth'
 import AdminLayout from '@/layouts/AdminLayout.vue'
+import TeacherLayout from '@/layouts/TeacherLayout.vue'
 import BaseModal from '@/components/common/BaseModal.vue'
 import { examCenterApi } from '@/api/examCenter'
 import { useToastStore } from '@/stores/toast'
@@ -25,6 +27,10 @@ import {
 const route = useRoute()
 const router = useRouter()
 const toastStore = useToastStore()
+const authStore = useAuthStore()
+
+const isTeacherPortal = computed(() => authStore.isTeacher)
+const currentLayout = computed(() => (isTeacherPortal.value ? TeacherLayout : AdminLayout))
 
 // State Filter Utama
 const eventsList = ref([])
@@ -131,7 +137,18 @@ const loadEventMaster = async (eventId) => {
 // Jadwal yang Hanya Relevan untuk Kelas Terpilih dan Berstatus Selesai (Completed)
 const availableSchedulesForClass = computed(() => {
   // Sesuai alur bisnis sistem: data penilaian ujian hanya ditarik dari jadwal yang berstatus 'completed'
-  const completedList = schedulesList.value.filter(s => s.status === 'completed')
+  let completedList = schedulesList.value.filter(s => s.status === 'completed')
+
+  // Jika diakses oleh Guru, hanya tampilkan jadwal untuk mapel / bank soal miliknya
+  if (isTeacherPortal.value) {
+    const myTeacherId = authStore.user?.teacher_profile?.id
+    const myUserId = authStore.user?.id
+    completedList = completedList.filter(s =>
+      (myTeacherId && s.bank_soal_teacher_id === myTeacherId) ||
+      (myUserId && s.created_by_user_id === myUserId)
+    )
+  }
+
   if (completedList.length === 0) return []
 
   if (!selectedClassId.value) {
@@ -575,7 +592,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <AdminLayout>
+  <component :is="currentLayout">
     <div class="space-y-5">
 
       <!-- ============================================================= -->
@@ -1207,5 +1224,5 @@ onMounted(() => {
       </BaseModal>
 
     </div>
-  </AdminLayout>
+  </component>
 </template>

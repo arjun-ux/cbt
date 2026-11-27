@@ -1013,6 +1013,7 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 		SELECT es.id, es.event_id, ee.title AS event_title,
 		       es.subject_id, sub.name AS subject_name, sub.code AS subject_code,
 		       es.bank_soal_id, qb.title AS bank_soal_title,
+		       qb.teacher_id AS bank_soal_teacher_id, u_t.full_name AS bank_soal_teacher_name,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id), 0) AS bank_soal_total_questions,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id AND q.type = 'essay'), 0) AS bank_soal_essay_questions,
 		       es.exam_date, es.start_time, es.end_time, es.duration_minutes, es.min_duration_minutes,
@@ -1028,11 +1029,13 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 		JOIN exam_events ee ON es.event_id = ee.id
 		JOIN subjects sub ON es.subject_id = sub.id
 		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
+		LEFT JOIN teacher_profiles tp ON qb.teacher_id = tp.id
+		LEFT JOIN users u_t ON tp.user_id = u_t.id
 		LEFT JOIN exam_schedule_classes esc ON es.id = esc.schedule_id
 		LEFT JOIN classes c ON esc.class_id = c.id
 		LEFT JOIN users u_recap ON es.recapitulated_by_user_id = u_recap.id
 		WHERE es.event_id = $1
-		GROUP BY es.id, ee.title, sub.name, sub.code, qb.title, qb.id, u_recap.full_name
+		GROUP BY es.id, ee.title, sub.name, sub.code, qb.title, qb.id, qb.teacher_id, u_t.full_name, u_recap.full_name
 		ORDER BY es.exam_date ASC, es.created_at ASC
 	`
 	rows, err := r.db.Pool.Query(ctx, query, eventID)
@@ -1048,7 +1051,9 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 		if err := rows.Scan(
 			&item.ID, &item.EventID, &item.EventTitle,
 			&item.SubjectID, &item.SubjectName, &item.SubjectCode,
-			&item.BankSoalID, &item.BankSoalTitle, &item.BankSoalTotalQuestions, &item.BankSoalEssayQuestions,
+			&item.BankSoalID, &item.BankSoalTitle,
+			&item.BankSoalTeacherID, &item.BankSoalTeacherName,
+			&item.BankSoalTotalQuestions, &item.BankSoalEssayQuestions,
 			&item.ExamDate, &item.StartTime, &item.EndTime, &item.DurationMinutes, &item.MinDurationMinutes,
 			&item.PassingGrade, &item.MCWeight, &item.EssayWeight,
 			&item.RandomizeQuestions, &item.RandomizeOptions, &item.AllowStudentReview,
@@ -2898,6 +2903,84 @@ func (r *ExamCenterRepository) GetStudentProfileIDByUserID(ctx context.Context, 
 		return "", errors.New("profil siswa tidak ditemukan")
 	}
 	return id, nil
+}
+
+func (r *ExamCenterRepository) IsTeacherAssignedProctor(ctx context.Context, scheduleRoomID string, teacherProfileID string) (bool, error) {
+	query := `
+		SELECT 1
+		FROM exam_schedule_rooms
+		WHERE id = $1 AND proctor_teacher_id = $2
+		LIMIT 1;
+	`
+	var exists int
+	err := r.db.Pool.QueryRow(ctx, query, scheduleRoomID, teacherProfileID).Scan(&exists)
+	if err != nil {
+		if errors.Is(err, database.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *ExamCenterRepository) IsTeacherAssignedProctorForAttempt(ctx context.Context, attemptID string, teacherProfileID string) (bool, error) {
+	query := `
+		SELECT 1
+		FROM student_exam_attempts sea
+		JOIN exam_schedule_rooms esr ON sea.schedule_id = esr.schedule_id AND sea.room_id = esr.room_id AND sea.session_id = esr.session_id
+		WHERE sea.id = $1 AND esr.proctor_teacher_id = $2
+		LIMIT 1;
+	`
+	var exists int
+	err := r.db.Pool.QueryRow(ctx, query, attemptID, teacherProfileID).Scan(&exists)
+	if err != nil {
+		if errors.Is(err, database.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *ExamCenterRepository) IsTeacherScheduleOwner(ctx context.Context, scheduleID string, teacherProfileID string, userID string) (bool, error) {
+	query := `
+		SELECT 1
+		FROM exam_schedules es
+		JOIN question_banks qb ON es.bank_soal_id = qb.id
+		WHERE es.id = $1
+		  AND (qb.teacher_id = $2 OR qb.created_by_user_id = $3)
+		LIMIT 1;
+	`
+	var exists int
+	err := r.db.Pool.QueryRow(ctx, query, scheduleID, teacherProfileID, userID).Scan(&exists)
+	if err != nil {
+		if errors.Is(err, database.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
+}
+
+func (r *ExamCenterRepository) IsTeacherAttemptScheduleOwner(ctx context.Context, attemptID string, teacherProfileID string, userID string) (bool, error) {
+	query := `
+		SELECT 1
+		FROM student_exam_attempts sea
+		JOIN exam_schedules es ON sea.schedule_id = es.id
+		JOIN question_banks qb ON es.bank_soal_id = qb.id
+		WHERE sea.id = $1
+		  AND (qb.teacher_id = $2 OR qb.created_by_user_id = $3)
+		LIMIT 1;
+	`
+	var exists int
+	err := r.db.Pool.QueryRow(ctx, query, attemptID, teacherProfileID, userID).Scan(&exists)
+	if err != nil {
+		if errors.Is(err, database.ErrNoRows) {
+			return false, nil
+		}
+		return false, err
+	}
+	return true, nil
 }
 
 // ============================================================================
