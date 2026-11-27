@@ -100,11 +100,21 @@ export const examCenterApi = {
   // ==========================================
   // 5. JADWAL MATA PELAJARAN (EXAM SCHEDULES)
   // ==========================================
+  getAllSchedules(params = {}) {
+    return apiClient.get('/exam-center/schedules', { params })
+  },
+
   getSchedules(eventId) {
+    if (!eventId) {
+      return apiClient.get('/exam-center/schedules')
+    }
     return apiClient.get(`/exam-center/events/${eventId}/schedules`)
   },
 
   createSchedule(eventId, data) {
+    if (!eventId) {
+      return apiClient.post('/exam-center/schedules', data)
+    }
     return apiClient.post(`/exam-center/events/${eventId}/schedules`, data)
   },
 

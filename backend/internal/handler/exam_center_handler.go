@@ -279,6 +279,16 @@ func (h *ExamCenterHandler) DeleteStudentAllocation(w http.ResponseWriter, r *ht
 // 5. JADWAL MATA PELAJARAN (EXAM SCHEDULES)
 // ============================================================================
 
+func (h *ExamCenterHandler) ListAllSchedules(w http.ResponseWriter, r *http.Request) {
+	eventID := r.URL.Query().Get("event_id")
+	list, err := h.service.ListSchedules(r.Context(), eventID)
+	if err != nil {
+		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat jadwal mata pelajaran", err.Error())
+		return
+	}
+	models.RespondSuccess(w, "Daftar jadwal mata pelajaran berhasil dimuat", list)
+}
+
 func (h *ExamCenterHandler) ListSchedules(w http.ResponseWriter, r *http.Request) {
 	eventID := chi.URLParam(r, "id")
 	list, err := h.service.ListSchedules(r.Context(), eventID)
@@ -295,6 +305,9 @@ func (h *ExamCenterHandler) CreateSchedule(w http.ResponseWriter, r *http.Reques
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Format JSON tidak valid", err.Error())
 		return
+	}
+	if strings.TrimSpace(eventID) == "" {
+		eventID = strings.TrimSpace(req.EventID)
 	}
 
 	sched, err := h.service.CreateSchedule(r.Context(), eventID, &req)

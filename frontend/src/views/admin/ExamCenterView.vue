@@ -9,6 +9,7 @@ import { useConfirmStore } from '@/stores/confirm'
 import BaseModal from '@/components/common/BaseModal.vue'
 import {
   CalendarCheck,
+  CalendarDays,
   Plus,
   Search,
   Building2,
@@ -22,6 +23,7 @@ import {
   Table as TableIcon,
   LayoutGrid,
   Layers,
+  Activity,
   AlertCircle
 } from 'lucide-vue-next'
 
@@ -119,10 +121,10 @@ const availableSemesters = computed(() => {
 // Ringkasan Statistik Cepat
 const statsSummary = computed(() => {
   const totalEvents = events.value.length
-  const totalAllocated = events.value.reduce((acc, e) => acc + (e.allocations_count || e.allocated_students_count || 0), 0)
+  const activeEvents = events.value.filter(e => e.status === 'active' || e.status === 'ongoing').length
   const totalRooms = rooms.value.length
   const totalSessions = sessions.value.length
-  return { totalEvents, totalAllocated, totalRooms, totalSessions }
+  return { totalEvents, activeEvents, totalRooms, totalSessions }
 })
 
 // Penyaringan dan Pengurutan Data Event Ujian
@@ -310,7 +312,7 @@ const handleSaveEvent = async () => {
 const handleDeleteEvent = async (event) => {
   const confirmed = await confirmStore.ask({
     title: 'Hapus Event Ujian',
-    message: `Apakah Anda yakin ingin menghapus "${event.title}"? Seluruh alokasi meja peserta dan jadwal mapel di dalam event ini akan dihapus permanen.`,
+    message: `Apakah Anda yakin ingin menghapus "${event.title}"? Seluruh jadwal mapel di dalam event ini akan dihapus permanen.`,
     confirmText: 'Hapus Permanen',
     confirmVariant: 'danger'
   })
@@ -339,7 +341,7 @@ const handleDeleteEvent = async (event) => {
         <div>
           <h2 class="text-xl font-bold text-brand-dark">Pusat Ujian Sekolah</h2>
           <p class="text-xs text-brand-muted mt-0.5">
-            Manajemen terpusat kegiatan PTS, PAS, ANBK, plotting meja peserta, dan pemantauan ujian.
+            Manajemen terpusat kegiatan PTS, PAS, PAT, ANBK, dan pemantauan pelaksanaan ujian sekolah.
           </p>
         </div>
         <div>
@@ -364,10 +366,10 @@ const handleDeleteEvent = async (event) => {
         </div>
         <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Siswa Terplot</span>
-            <Users class="w-4 h-4 text-emerald-600" />
+            <span class="text-[11px] font-semibold text-brand-muted">Event Berlangsung</span>
+            <Activity class="w-4 h-4 text-emerald-600" />
           </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalAllocated }} Peserta</p>
+          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.activeEvents }} Aktif</p>
         </div>
         <router-link 
           to="/admin/rooms" 
@@ -532,48 +534,48 @@ const handleDeleteEvent = async (event) => {
           <table class="min-w-[760px] w-full text-left text-xs border-collapse">
             <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted text-[11px] font-bold">
               <tr>
+                <th class="p-3 w-12 text-center whitespace-nowrap">No</th>
                 <th @click="handleSort('title')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
                   <div class="flex items-center gap-1 whitespace-nowrap">
-                    <span>Nama Kegiatan Event</span>
+                    <span>Nama Kegiatan</span>
                     <ArrowUpDown class="w-3 h-3 text-brand-muted" />
                   </div>
                 </th>
                 <th class="p-3 whitespace-nowrap">Tipe Ujian</th>
                 <th class="p-3 whitespace-nowrap">T.A. / Semester</th>
                 <th class="p-3 whitespace-nowrap">Periode Pelaksanaan</th>
-                <th class="p-3 text-center whitespace-nowrap">Rombel Terdaftar</th>
-                <th class="p-3 text-center whitespace-nowrap">Alokasi Meja</th>
-                <th class="p-3 text-center whitespace-nowrap">Jadwal Mapel</th>
-                <th class="p-3 whitespace-nowrap">Status</th>
+                <th class="p-3 text-center whitespace-nowrap">Status</th>
                 <th class="p-3 text-right whitespace-nowrap">Aksi</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-brand-border">
               <tr v-if="isLoading">
-                <td colspan="9" class="p-8 text-center text-brand-muted">
-                  Memuat data event ujian...
+                <td colspan="7" class="p-8 text-center text-brand-muted">
+                  Memuat data kegiatan ujian...
                 </td>
               </tr>
               <tr v-else-if="paginatedEvents.length === 0">
-                <td colspan="9" class="p-8 text-center text-brand-muted">
+                <td colspan="7" class="p-8 text-center text-brand-muted">
                   Tidak ada event ujian yang sesuai dengan kriteria filter atau pencarian.
                 </td>
               </tr>
               <tr
-                v-for="item in paginatedEvents"
+                v-for="(item, idx) in paginatedEvents"
                 :key="item.id"
                 class="hover:bg-brand-cream/30 transition-colors"
               >
+                <!-- Kolom No -->
+                <td class="p-3 text-center font-mono text-brand-muted">
+                  {{ ((currentPage - 1) * pageSize) + idx + 1 }}
+                </td>
+
                 <!-- Kolom Judul Event -->
                 <td class="p-3">
-                  <p
-                    @click="navigateToEventDetail(item.id)"
-                    class="font-bold text-brand-dark hover:text-brand-primary transition-colors cursor-pointer text-xs"
-                  >
+                  <p class="font-bold text-brand-dark text-xs">
                     {{ item.title }}
                   </p>
                   <span class="text-[11px] text-brand-muted line-clamp-1">
-                    {{ item.description || 'Tidak ada deskripsi kegiatan.' }}
+                    {{ item.description || 'Tidak ada keterangan kegiatan.' }}
                   </span>
                 </td>
 
@@ -595,45 +597,10 @@ const handleDeleteEvent = async (event) => {
                   {{ item.start_date }} s.d. {{ item.end_date }}
                 </td>
 
-                <!-- Kolom Rombel Terdaftar -->
-                <td class="p-3 text-center whitespace-nowrap">
-                  <span class="px-2 py-0.5 rounded bg-brand-cream text-brand-dark font-semibold text-[11px] border border-brand-border">
-                    {{ item.classes_count || 0 }} Kelas
-                  </span>
-                </td>
-
-                <!-- Kolom Alokasi Meja -->
-                <td class="p-3 text-center whitespace-nowrap">
-                  <span
-                    class="px-2 py-0.5 rounded text-[11px] font-semibold border"
-                    :class="(item.allocated_students_count > 0 || item.allocations_count > 0) ? 'bg-emerald-50 text-emerald-800 border-emerald-200' : 'bg-stone-50 text-stone-600 border-stone-200'"
-                  >
-                    {{ item.allocated_students_count || item.allocations_count || 0 }} Siswa
-                  </span>
-                </td>
-
-                <!-- Kolom Jadwal Mapel -->
-                <td class="p-3 text-center whitespace-nowrap">
-                  <button
-                    @click="navigateToEventDetail(item.id)"
-                    class="inline-flex items-center gap-1 text-xs text-brand-primary hover:underline font-semibold cursor-pointer"
-                    title="Buka Jadwal Mapel"
-                  >
-                    <Layers class="w-3.5 h-3.5" />
-                    <span>{{ item.schedules_count || 0 }} Mapel</span>
-                  </button>
-                </td>
-
                 <!-- Kolom Status -->
-                <td class="p-3 whitespace-nowrap">
+                <td class="p-3 text-center whitespace-nowrap">
                   <span
-                    v-if="item.status === 'ready'"
-                    class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[10px] font-semibold border border-indigo-200"
-                  >
-                    Ready
-                  </span>
-                  <span
-                    v-else-if="item.status === 'active' || item.status === 'ongoing'"
+                    v-if="item.status === 'active' || item.status === 'ongoing'"
                     class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-semibold border border-emerald-200"
                   >
                     Berlangsung
@@ -645,7 +612,7 @@ const handleDeleteEvent = async (event) => {
                     Selesai
                   </span>
                   <span
-                    v-else-if="item.status === 'draft'"
+                    v-else-if="item.status === 'draft' || item.status === 'ready'"
                     class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold border border-amber-200"
                   >
                     Draft
@@ -661,14 +628,15 @@ const handleDeleteEvent = async (event) => {
                 <!-- Kolom Aksi -->
                 <td class="p-3 text-right whitespace-nowrap">
                   <div class="inline-flex items-center justify-end gap-1">
-                    <button
-                      @click="navigateToEventDetail(item.id)"
+                    <router-link
+                      :to="`/admin/exam-schedules?event_id=${item.id}`"
                       class="p-1.5 rounded hover:bg-brand-cream text-brand-primary transition-colors cursor-pointer"
-                      title="Kelola Pengaturan & Jadwal Mapel"
+                      title="Lihat & Atur Jadwal Mapel"
                     >
-                      <CalendarCheck class="w-3.5 h-3.5" />
-                    </button>
+                      <CalendarDays class="w-3.5 h-3.5" />
+                    </router-link>
                     <button
+                      type="button"
                       @click="openEditEventModal(item)"
                       class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
                       title="Ubah Data Event"
@@ -676,6 +644,7 @@ const handleDeleteEvent = async (event) => {
                       <Edit3 class="w-3.5 h-3.5" />
                     </button>
                     <button
+                      type="button"
                       @click="handleDeleteEvent(item)"
                       class="p-1.5 rounded hover:bg-red-50 text-red-600 hover:text-red-700 transition-colors cursor-pointer"
                       title="Hapus Event"
@@ -702,13 +671,7 @@ const handleDeleteEvent = async (event) => {
                   {{ formatExamType(item.exam_type) }}
                 </span>
                 <span
-                  v-if="item.status === 'ready'"
-                  class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[10px] font-semibold border border-indigo-200"
-                >
-                  Ready
-                </span>
-                <span
-                  v-else-if="item.status === 'active' || item.status === 'ongoing'"
+                  v-if="item.status === 'active' || item.status === 'ongoing'"
                   class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-semibold border border-emerald-200"
                 >
                   Berlangsung
@@ -720,7 +683,7 @@ const handleDeleteEvent = async (event) => {
                   Selesai
                 </span>
                 <span
-                  v-else-if="item.status === 'draft'"
+                  v-else-if="item.status === 'draft' || item.status === 'ready'"
                   class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold border border-amber-200"
                 >
                   Draft
@@ -740,37 +703,26 @@ const handleDeleteEvent = async (event) => {
                 {{ item.description || 'Tidak ada keterangan khusus untuk kegiatan ujian ini.' }}
               </p>
 
-              <div class="mt-3.5 pt-3 border-t border-brand-border/60 space-y-1.5 text-xs">
+              <div class="mt-3.5 pt-3 border-t border-brand-border/60 text-xs">
                 <div class="flex items-center justify-between text-brand-muted">
-                  <span>Periode:</span>
+                  <span>Periode Pelaksanaan:</span>
                   <span class="font-medium text-brand-dark">{{ item.start_date }} s.d. {{ item.end_date }}</span>
-                </div>
-                <div class="flex items-center justify-between text-brand-muted">
-                  <span>Rombel Terdaftar:</span>
-                  <span class="font-medium text-brand-dark">{{ item.classes_count || 0 }} Kelas</span>
-                </div>
-                <div class="flex items-center justify-between text-brand-muted">
-                  <span>Alokasi Meja:</span>
-                  <span class="font-bold text-brand-dark">{{ item.allocated_students_count || item.allocations_count || 0 }} Siswa</span>
-                </div>
-                <div class="flex items-center justify-between text-brand-muted">
-                  <span>Jadwal Mapel:</span>
-                  <span class="font-bold text-brand-dark">{{ item.schedules_count || 0 }} Mapel</span>
                 </div>
               </div>
             </div>
 
             <!-- Aksi Kartu -->
             <div class="mt-4 pt-3 border-t border-brand-border flex items-center justify-between">
-              <button
-                @click="navigateToEventDetail(item.id)"
+              <router-link
+                :to="`/admin/exam-schedules?event_id=${item.id}`"
                 class="inline-flex items-center gap-1 text-xs font-semibold text-brand-primary hover:text-brand-primaryDark cursor-pointer"
               >
-                <CalendarCheck class="w-3.5 h-3.5" />
-                <span>Kelola Event</span>
-              </button>
+                <CalendarDays class="w-3.5 h-3.5" />
+                <span>Lihat Jadwal</span>
+              </router-link>
               <div class="flex items-center gap-1">
                 <button
+                  type="button"
                   @click="openEditEventModal(item)"
                   class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
                   title="Ubah Event"
@@ -778,6 +730,7 @@ const handleDeleteEvent = async (event) => {
                   <Edit3 class="w-3.5 h-3.5" />
                 </button>
                 <button
+                  type="button"
                   @click="handleDeleteEvent(item)"
                   class="p-1.5 rounded hover:bg-red-50 text-red-600 transition-colors cursor-pointer"
                   title="Hapus Event"

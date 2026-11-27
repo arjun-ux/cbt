@@ -1034,7 +1034,7 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 		LEFT JOIN exam_schedule_classes esc ON es.id = esc.schedule_id
 		LEFT JOIN classes c ON esc.class_id = c.id
 		LEFT JOIN users u_recap ON es.recapitulated_by_user_id = u_recap.id
-		WHERE es.event_id = $1
+		WHERE ($1 = '' OR es.event_id = $1)
 		GROUP BY es.id, ee.title, sub.name, sub.code, qb.title, qb.id, qb.teacher_id, u_t.full_name, u_recap.full_name
 		ORDER BY es.exam_date ASC, es.created_at ASC
 	`

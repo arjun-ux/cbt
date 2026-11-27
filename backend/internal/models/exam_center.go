@@ -269,6 +269,7 @@ type ExamScheduleItem struct {
 }
 
 type CreateExamScheduleRequest struct {
+	EventID            string   `json:"event_id"`
 	SubjectID          string   `json:"subject_id"`
 	ClassIDs           []string `json:"class_ids"`
 	BankSoalID         *string  `json:"bank_soal_id"`

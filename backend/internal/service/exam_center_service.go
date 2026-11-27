@@ -222,10 +222,7 @@ func (s *ExamCenterService) DeleteStudentAllocation(ctx context.Context, eventID
 // ============================================================================
 
 func (s *ExamCenterService) ListSchedules(ctx context.Context, eventID string) ([]models.ExamScheduleItem, error) {
-	if strings.TrimSpace(eventID) == "" {
-		return nil, errors.New("id event ujian wajib disertakan")
-	}
-	return s.repo.ListSchedules(ctx, eventID)
+	return s.repo.ListSchedules(ctx, strings.TrimSpace(eventID))
 }
 
 func (s *ExamCenterService) CreateSchedule(ctx context.Context, eventID string, req *models.CreateExamScheduleRequest) (*models.ExamScheduleItem, error) {

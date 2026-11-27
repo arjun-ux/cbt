@@ -77,6 +77,12 @@ const routes = [
     meta: { requiresAuth: true, roles: ['super_admin'] }
   },
   {
+    path: '/admin/exam-schedules',
+    name: 'admin-exam-schedules',
+    component: () => import('@/views/admin/ExamSchedulesView.vue'),
+    meta: { requiresAuth: true, roles: ['super_admin'] }
+  },
+  {
     path: '/admin/exam-center/:id',
     name: 'admin-exam-center-detail',
     component: () => import('@/views/admin/ExamCenterDetailView.vue'),

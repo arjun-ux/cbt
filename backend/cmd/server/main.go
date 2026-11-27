@@ -271,7 +271,9 @@ func main() {
 			r.With(middleware.RequireRole("super_admin", "academic_admin")).Put("/events/{id}/allocations/{allocationId}", examCenterHandler.UpdateStudentAllocation)
 			r.With(middleware.RequireRole("super_admin", "academic_admin")).Delete("/events/{id}/allocations/{allocationId}", examCenterHandler.DeleteStudentAllocation)
 
-			// Jadwal Mata Pelajaran (Exam Schedules) di dalam Event
+			// Jadwal Mata Pelajaran (Exam Schedules)
+			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Get("/schedules", examCenterHandler.ListAllSchedules)
+			r.With(middleware.RequireRole("super_admin", "academic_admin")).Post("/schedules", examCenterHandler.CreateSchedule)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Get("/events/{id}/schedules", examCenterHandler.ListSchedules)
 			r.With(middleware.RequireRole("super_admin", "academic_admin")).Post("/events/{id}/schedules", examCenterHandler.CreateSchedule)
 			r.With(middleware.RequireRole("super_admin", "academic_admin")).Put("/schedules/{scheduleId}", examCenterHandler.UpdateSchedule)
