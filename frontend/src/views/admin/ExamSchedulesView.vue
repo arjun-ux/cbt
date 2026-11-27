@@ -481,7 +481,7 @@ const handleDeleteSchedule = async (sched) => {
 
         <!-- Tabel Data Jadwal Ujian -->
         <div class="overflow-x-auto w-full">
-          <table class="min-w-[850px] w-full text-left text-xs border-collapse">
+          <table class="min-w-[760px] w-full text-left text-xs border-collapse">
             <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted text-[11px] font-bold whitespace-nowrap">
               <tr>
                 <th class="p-3 w-12 text-center">No</th>
@@ -497,7 +497,6 @@ const handleDeleteSchedule = async (sched) => {
                     <ArrowUpDown class="w-3 h-3 text-brand-muted" />
                   </div>
                 </th>
-                <th class="p-3">Kegiatan Event</th>
                 <th class="p-3">Naskah Bank Soal</th>
                 <th class="p-3 text-center">KKM & Durasi</th>
                 <th class="p-3 text-center">Status</th>
@@ -506,12 +505,12 @@ const handleDeleteSchedule = async (sched) => {
             </thead>
             <tbody class="divide-y divide-brand-border">
               <tr v-if="isLoading">
-                <td colspan="8" class="p-8 text-center text-brand-muted">
+                <td colspan="7" class="p-8 text-center text-brand-muted">
                   Memuat data jadwal ujian...
                 </td>
               </tr>
               <tr v-else-if="filteredSchedules.length === 0">
-                <td colspan="8" class="p-8 text-center text-brand-muted text-xs">
+                <td colspan="7" class="p-8 text-center text-brand-muted text-xs">
                   <span v-if="searchQuery || selectedEventFilter !== 'all' || selectedSubjectFilter !== 'all' || selectedDateFilter">
                     Tidak ada jadwal ujian yang cocok dengan kriteria filter atau pencarian.
                   </span>
@@ -546,13 +545,6 @@ const handleDeleteSchedule = async (sched) => {
                   <div class="font-semibold text-brand-dark">{{ sched.subject_name }}</div>
                   <span class="font-mono text-[10px] text-brand-primary bg-brand-cream px-1.5 py-0.2 rounded border border-brand-border">
                     {{ sched.subject_code }}
-                  </span>
-                </td>
-
-                <!-- Kegiatan Event -->
-                <td class="p-3 text-brand-dark">
-                  <span class="font-medium text-xs block max-w-xs truncate" :title="sched.event_title">
-                    {{ sched.event_title }}
                   </span>
                 </td>
 
