@@ -21,7 +21,8 @@ import {
   Compass,
   Printer,
   Activity,
-  Award
+  Award,
+  Layers
 } from 'lucide-vue-next'
 
 const router = useRouter()
@@ -64,7 +65,8 @@ onMounted(() => {
 const navItems = [
   { name: 'Dashboard', to: '/admin', icon: LayoutDashboard },
   { name: 'Pengguna', to: '/admin/users', icon: Users },
-  { name: 'Struktur Akademik', to: '/admin/academic', icon: BookMarked },
+  { name: 'Rombongan Belajar', to: '/admin/classes', icon: Layers },
+  { name: 'Mata Pelajaran', to: '/admin/subjects', icon: BookOpen },
 ]
 
 const assessmentNavItems = [

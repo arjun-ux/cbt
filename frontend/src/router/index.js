@@ -31,10 +31,20 @@ const routes = [
     meta: { requiresAuth: true, roles: ['super_admin'] }
   },
   {
-    path: '/admin/academic',
-    name: 'admin-academic',
-    component: () => import('@/views/admin/AcademicView.vue'),
+    path: '/admin/classes',
+    name: 'admin-classes',
+    component: () => import('@/views/admin/ClassesView.vue'),
     meta: { requiresAuth: true, roles: ['super_admin'] }
+  },
+  {
+    path: '/admin/subjects',
+    name: 'admin-subjects',
+    component: () => import('@/views/admin/SubjectsView.vue'),
+    meta: { requiresAuth: true, roles: ['super_admin'] }
+  },
+  {
+    path: '/admin/academic',
+    redirect: '/admin/classes'
   },
   {
     path: '/admin/question-banks',

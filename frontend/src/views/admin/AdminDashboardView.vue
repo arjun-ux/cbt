@@ -80,14 +80,14 @@ const stats = computed(() => [
     value: `${dashboardData.value.total_classes} Rombel Aktif`,
     change: dashboardData.value.classes_summary || 'Rombel',
     icon: Layers,
-    to: '/admin/academic'
+    to: '/admin/classes'
   },
   {
     title: 'Tahun Ajaran & Semester',
     value: dashboardData.value.active_academic_year?.name ? `T.A. ${dashboardData.value.active_academic_year.name}` : 'T.A. Belum Diatur',
     change: dashboardData.value.active_semester?.name ? `Semester ${dashboardData.value.active_semester.name} (Aktif)` : 'Semester Non-Aktif',
     icon: Calendar,
-    to: '/admin/academic'
+    to: '/admin/classes'
   }
 ])
 
@@ -226,7 +226,7 @@ onMounted(() => {
 
           <div class="px-5 py-3 border-t border-brand-border bg-brand-cream/10 flex items-center justify-between text-xs text-brand-muted">
             <span>Total Siswa Terdaftar di Rombel: <strong>{{ dashboardData.total_students }} Siswa</strong></span>
-            <router-link to="/admin/academic" class="font-semibold text-brand-primary hover:underline">
+            <router-link to="/admin/classes" class="font-semibold text-brand-primary hover:underline">
               Lihat Detail Lengkap Rombel &rarr;
             </router-link>
           </div>
@@ -251,7 +251,7 @@ onMounted(() => {
               </router-link>
 
               <router-link 
-                to="/admin/academic" 
+                to="/admin/classes" 
                 class="flex items-center justify-between p-2.5 rounded-md border border-brand-border bg-white hover:bg-brand-cream/50 transition-colors group cursor-pointer"
               >
                 <div class="flex items-center gap-2">
@@ -262,12 +262,12 @@ onMounted(() => {
               </router-link>
 
               <router-link 
-                to="/admin/academic" 
+                to="/admin/subjects" 
                 class="flex items-center justify-between p-2.5 rounded-md border border-brand-border bg-white hover:bg-brand-cream/50 transition-colors group cursor-pointer"
               >
                 <div class="flex items-center gap-2">
                   <BookOpen class="w-4 h-4 text-brand-goldDark" />
-                  <span class="font-semibold text-brand-dark">Struktur Akademik & Mapel</span>
+                  <span class="font-semibold text-brand-dark">Master Mata Pelajaran</span>
                 </div>
                 <ArrowRight class="w-3.5 h-3.5 text-brand-muted group-hover:text-brand-goldDark transition-colors" />
               </router-link>

@@ -64,9 +64,9 @@ const systemModules = [
     number: '02',
     roleTag: 'Administrator',
     roleBadgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
-    title: 'Struktur Akademik & Rombel',
-    route: '/admin/academic',
-    summary: 'Pengaturan pondasi waktu sekolah: Tahun Ajaran, Semester, Departemen, dan Rombongan Belajar.',
+    title: 'Rombongan Belajar (Rombel)',
+    route: '/admin/classes',
+    summary: 'Pengaturan kelompok rombel kelas tempat siswa terdaftar dan penyelenggaraan kenaikan kelas.',
     purpose: 'Menentukan wadah kalender aktif dan kelompok rombel kelas tempat siswa belajar serta guru mengajar.',
     prerequisites: 'Tahun Ajaran aktif telah dibuat, dan akun guru wali kelas telah didaftarkan di modul Pengguna.',
     workflowSteps: [
@@ -310,8 +310,8 @@ const pipelineStages = [
     name: 'Fondasi Akademik',
     subtext: 'Tahun Ajaran & Semester Aktif',
     desc: 'Wadah waktu utama sistem. Tanpa tahun ajaran aktif, rombel tidak dapat dibentuk.',
-    module: 'Struktur Akademik',
-    link: '/admin/academic'
+    module: 'Rombel',
+    link: '/admin/classes'
   },
   {
     step: '2',
@@ -326,8 +326,8 @@ const pipelineStages = [
     name: 'Rombongan Belajar',
     subtext: 'Kelas Rombel & Wali Kelas',
     desc: 'Pengelompokan siswa ke dalam rombel (VII-A, VIII-B) dengan penunjukan guru wali kelas.',
-    module: 'Struktur Akademik',
-    link: '/admin/academic'
+    module: 'Rombongan Belajar',
+    link: '/admin/classes'
   },
   {
     step: '4',
@@ -367,10 +367,10 @@ const pipelineStages = [
 const adminChecklist = [
   {
     step: 1,
-    title: 'Konfigurasi Periode Akademik Berjalan',
-    desc: 'Masuk ke menu Struktur Akademik, pastikan Tahun Ajaran (contoh: 2026/2027) dan Semester (Ganjil) berstatus aktif.',
-    actionLabel: 'Buka Struktur Akademik',
-    to: '/admin/academic'
+    title: 'Konfigurasi Periode Akademik & Rombel',
+    desc: 'Masuk ke menu Rombongan Belajar, pastikan Tahun Ajaran (contoh: 2026/2027) dan Semester (Ganjil) berstatus aktif.',
+    actionLabel: 'Buka Rombongan Belajar',
+    to: '/admin/classes'
   },
   {
     step: 2,
@@ -384,7 +384,7 @@ const adminChecklist = [
     title: 'Bentuk Rombel Kelas & Tunjuk Wali Kelas',
     desc: 'Buat kelas rombel sesuai tingkatan (Kelas VII, VIII, IX) dan pilih guru wali kelas untuk setiap rombel.',
     actionLabel: 'Buka Rombel',
-    to: '/admin/academic'
+    to: '/admin/classes'
   },
   {
     step: 4,
