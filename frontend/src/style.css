@@ -1,0 +1,116 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  font-family: 'Lexend', 'Plus Jakarta Sans', 'Amiri', 'Traditional Arabic', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  color-scheme: light;
+
+  /* Institutional Color Tokens */
+  --brand-dark: #123F36;
+  --brand-primary: #2A6B5C;
+  --brand-primary-dark: #123F36;
+  --brand-gold: #C49A45;
+  --brand-gold-dark: #9E782F;
+  --brand-sand: #E8DCC4;
+  --brand-cream: #F9F6F0;
+  --brand-border: #DDD4C0;
+  --brand-surface: #FFFFFF;
+  --brand-muted: #52665F;
+}
+
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--brand-cream);
+  color: var(--brand-dark);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom Scrollbar for Clean UI */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: var(--brand-cream);
+}
+::-webkit-scrollbar-thumb {
+  background: var(--brand-border);
+  border-radius: 3px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: var(--brand-muted);
+}
+
+/* PRD Institutional Loaders */
+.loader {
+  width: 18px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 2px;
+  background: 
+    radial-gradient(farthest-side, #C49A45 95%, #0000) 50% 0/4px 4px no-repeat,
+    radial-gradient(farthest-side, #0000 calc(100% - 2px), #C49A45 calc(100% - 1.5px)) content-box;
+  animation: lms-spin 1.8s infinite linear;
+  display: inline-block;
+}
+
+.loader-md {
+  width: 32px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 2.5px;
+  background: 
+    radial-gradient(farthest-side, #C49A45 95%, #0000) 50% 0/8px 8px no-repeat,
+    radial-gradient(farthest-side, #0000 calc(100% - 3px), #C49A45 calc(100% - 2.5px)) content-box;
+  animation: lms-spin 2s infinite linear;
+  display: inline-block;
+}
+
+.loader-pine {
+  width: 36px;
+  aspect-ratio: 1;
+  border-radius: 50%;
+  padding: 3px;
+  background: 
+    radial-gradient(farthest-side, #2A6B5C 95%, #0000) 50% 0/8px 8px no-repeat,
+    radial-gradient(farthest-side, #0000 calc(100% - 3px), #2A6B5C calc(100% - 2.5px)) content-box;
+  animation: lms-spin 2s infinite linear;
+  display: inline-block;
+}
+
+@keyframes lms-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ==========================================================================
+   Dukungan Tipografi Aksara Arab (Arabic Typography Support)
+   ========================================================================== */
+
+.font-arabic {
+  font-family: 'Amiri', 'Traditional Arabic', 'Noto Naskh Arabic', 'Scheherazade New', serif;
+}
+
+.text-arabic {
+  font-family: 'Amiri', 'Traditional Arabic', 'Noto Naskh Arabic', 'Scheherazade New', serif;
+  font-size: 1.25em;
+  line-height: 2;
+  direction: rtl;
+  unicode-bidi: isolate;
+  letter-spacing: 0;
+  vertical-align: -0.05em;
+}
+
+.block-arabic {
+  font-family: 'Amiri', 'Traditional Arabic', 'Noto Naskh Arabic', 'Scheherazade New', serif;
+  font-size: 1.35em;
+  line-height: 2.2;
+  text-align: right;
+  direction: rtl;
+  unicode-bidi: isolate;
+  letter-spacing: 0;
+}

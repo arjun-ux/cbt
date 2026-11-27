@@ -1,0 +1,40 @@
+# Binaries & Executables
+*.exe
+*.exe~
+server.exe
+seed.exe
+backend/server.exe
+backend/seed.exe
+backend/server.exe~
+
+# Dependencies
+node_modules/
+vendor/
+
+# Environments & Local Configs
+.env
+!.env.example
+
+# Local Database Files
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+
+# Temporary & Upload files
+uploads/tmp_*
+uploads/lessons/*
+uploads/assignments/*
+backend/uploads/tmp_*
+backend/backend/uploads/tmp_*
+
+# Python caches
+__pycache__/
+*.pyc
+
+# IDE & OS caches
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
