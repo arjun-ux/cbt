@@ -347,17 +347,21 @@ func (s *UserService) ParseAndValidateImportCSV(ctx context.Context, file io.Rea
 			}
 
 			if password == "" {
-				password = "Siswa2026!"
+				if nisn != "" {
+					password = "Siswa@" + nisn
+				} else {
+					password = "Siswa@" + time.Now().Format("2006")
+				}
 			}
 			item.Password = password
 
 			gradeStr := getColVal(row, "tingkat_kelas", "kelas", "grade_level")
 			grade, err := strconv.Atoi(gradeStr)
-			if err != nil || (grade != 7 && grade != 8 && grade != 9) {
-				grade = 7
+			if err != nil || grade < 1 || grade > 13 {
 				if gradeStr != "" {
-					item.ValidationErrors = append(item.ValidationErrors, "Tingkat kelas harus 7, 8, atau 9 (disesuaikan ke Kelas 7)")
+					item.ValidationErrors = append(item.ValidationErrors, "Tingkat kelas harus berada dalam rentang 1 s/d 13 (disesuaikan ke Kelas 7)")
 				}
+				grade = 7
 			}
 			item.CurrentGradeLevel = grade
 
@@ -402,7 +406,11 @@ func (s *UserService) ParseAndValidateImportCSV(ctx context.Context, file io.Rea
 			}
 
 			if password == "" {
-				password = "Guru2026!"
+				if nip != "" {
+					password = "Guru@" + nip
+				} else {
+					password = "Guru@" + time.Now().Format("2006")
+				}
 			}
 			item.Password = password
 		}

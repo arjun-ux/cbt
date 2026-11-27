@@ -20,7 +20,7 @@ func NewAssessmentService(repo *repository.AssessmentRepository) *AssessmentServ
 }
 
 // ============================================================================
-// 1. BANK SOAL
+// 1. BANK SOAL (QUESTION BANKS)
 // ============================================================================
 
 func (s *AssessmentService) GetQuestionBanks(ctx context.Context, subjectID string, search string, status string, teacherID string) ([]models.QuestionBankListItem, error) {
@@ -76,7 +76,7 @@ func (s *AssessmentService) DeleteQuestionBank(ctx context.Context, id string) e
 }
 
 // ============================================================================
-// 2. BUTIR PERTANYAAN
+// 2. BUTIR PERTANYAAN (QUESTIONS)
 // ============================================================================
 
 func (s *AssessmentService) GetQuestionByID(ctx context.Context, id string) (*models.QuestionDetail, error) {
@@ -195,163 +195,4 @@ func (s *AssessmentService) DeleteQuestion(ctx context.Context, id string) error
 		return errors.New("id butir soal tidak valid")
 	}
 	return s.repo.DeleteQuestion(ctx, id)
-}
-
-// ============================================================================
-// 3. TUGAS (ASSIGNMENTS) & PENGUMPULAN
-// ============================================================================
-
-func (s *AssessmentService) GetAssignmentsByCourse(ctx context.Context, courseID string) ([]models.AssignmentListItem, error) {
-	if strings.TrimSpace(courseID) == "" {
-		return nil, errors.New("id kursus wajib disertakan")
-	}
-	return s.repo.GetAssignmentsByCourse(ctx, courseID)
-}
-
-func (s *AssessmentService) GetAssignmentByID(ctx context.Context, id string) (*models.AssignmentListItem, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, errors.New("id tugas tidak valid")
-	}
-	return s.repo.GetAssignmentByID(ctx, id)
-}
-
-func (s *AssessmentService) CreateAssignment(ctx context.Context, req *models.CreateAssignmentRequest) (*models.AssignmentListItem, error) {
-	req.Title = strings.TrimSpace(req.Title)
-	if req.Title == "" {
-		return nil, errors.New("judul tugas wajib diisi")
-	}
-	if strings.TrimSpace(req.CourseID) == "" {
-		return nil, errors.New("id kursus wajib disertakan")
-	}
-	if req.DueDate.IsZero() {
-		return nil, errors.New("batas waktu pengumpulan (due date) wajib diatur")
-	}
-	if req.MaxScore <= 0 {
-		req.MaxScore = 100.00
-	}
-
-	return s.repo.CreateAssignment(ctx, req)
-}
-
-func (s *AssessmentService) UpdateAssignment(ctx context.Context, id string, req *models.UpdateAssignmentRequest) (*models.AssignmentListItem, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, errors.New("id tugas tidak valid")
-	}
-	req.Title = strings.TrimSpace(req.Title)
-	if req.Title == "" {
-		return nil, errors.New("judul tugas wajib diisi")
-	}
-	if req.DueDate.IsZero() {
-		return nil, errors.New("batas waktu pengumpulan (due date) wajib diatur")
-	}
-	if req.MaxScore <= 0 {
-		req.MaxScore = 100.00
-	}
-
-	return s.repo.UpdateAssignment(ctx, id, req)
-}
-
-func (s *AssessmentService) DeleteAssignment(ctx context.Context, id string) error {
-	if strings.TrimSpace(id) == "" {
-		return errors.New("id tugas tidak valid")
-	}
-	return s.repo.DeleteAssignment(ctx, id)
-}
-
-func (s *AssessmentService) GetSubmissions(ctx context.Context, assignmentID string) ([]models.AssignmentSubmissionListItem, error) {
-	if strings.TrimSpace(assignmentID) == "" {
-		return nil, errors.New("id tugas tidak valid")
-	}
-	return s.repo.GetSubmissions(ctx, assignmentID)
-}
-
-func (s *AssessmentService) GradeSubmission(ctx context.Context, submissionID string, req *models.GradeSubmissionRequest) error {
-	if strings.TrimSpace(submissionID) == "" {
-		return errors.New("id pengumpulan tugas tidak valid")
-	}
-	if req.Score < 0 || req.Score > 100 {
-		return errors.New("nilai tugas harus berada dalam rentang 0 s/d 100")
-	}
-	return s.repo.GradeSubmission(ctx, submissionID, req)
-}
-
-// ============================================================================
-// 4. KUIS (QUIZZES) & BUTIR KUIS
-// ============================================================================
-
-func (s *AssessmentService) GetQuizzesByCourse(ctx context.Context, courseID string) ([]models.QuizListItem, error) {
-	if strings.TrimSpace(courseID) == "" {
-		return nil, errors.New("id kursus wajib disertakan")
-	}
-	return s.repo.GetQuizzesByCourse(ctx, courseID)
-}
-
-func (s *AssessmentService) GetQuizByID(ctx context.Context, id string) (*models.QuizDetail, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, errors.New("id kuis tidak valid")
-	}
-	return s.repo.GetQuizByID(ctx, id)
-}
-
-func (s *AssessmentService) CreateQuiz(ctx context.Context, req *models.CreateQuizRequest) (*models.QuizListItem, error) {
-	req.Title = strings.TrimSpace(req.Title)
-	if req.Title == "" {
-		return nil, errors.New("judul kuis wajib diisi")
-	}
-	if strings.TrimSpace(req.CourseID) == "" {
-		return nil, errors.New("id kursus wajib disertakan")
-	}
-	if req.DurationMinutes <= 0 {
-		req.DurationMinutes = 60
-	}
-	if !req.StartTime.IsZero() && !req.EndTime.IsZero() && req.EndTime.Before(req.StartTime) {
-		return nil, errors.New("waktu selesai kuis tidak boleh lebih awal dari waktu mulai")
-	}
-
-	return s.repo.CreateQuiz(ctx, req)
-}
-
-func (s *AssessmentService) UpdateQuiz(ctx context.Context, id string, req *models.UpdateQuizRequest) (*models.QuizListItem, error) {
-	if strings.TrimSpace(id) == "" {
-		return nil, errors.New("id kuis tidak valid")
-	}
-	req.Title = strings.TrimSpace(req.Title)
-	if req.Title == "" {
-		return nil, errors.New("judul kuis wajib diisi")
-	}
-	if req.DurationMinutes <= 0 {
-		req.DurationMinutes = 60
-	}
-	if !req.StartTime.IsZero() && !req.EndTime.IsZero() && req.EndTime.Before(req.StartTime) {
-		return nil, errors.New("waktu selesai kuis tidak boleh lebih awal dari waktu mulai")
-	}
-
-	return s.repo.UpdateQuiz(ctx, id, req)
-}
-
-func (s *AssessmentService) DeleteQuiz(ctx context.Context, id string) error {
-	if strings.TrimSpace(id) == "" {
-		return errors.New("id kuis tidak valid")
-	}
-	return s.repo.DeleteQuiz(ctx, id)
-}
-
-func (s *AssessmentService) AddQuestionToQuiz(ctx context.Context, quizID string, req *models.AddQuizQuestionRequest) error {
-	if strings.TrimSpace(quizID) == "" {
-		return errors.New("id kuis tidak valid")
-	}
-	if strings.TrimSpace(req.QuestionID) == "" {
-		return errors.New("butir pertanyaan wajib dipilih")
-	}
-	if req.Points <= 0 {
-		req.Points = 10.00
-	}
-	return s.repo.AddQuestionToQuiz(ctx, quizID, req)
-}
-
-func (s *AssessmentService) RemoveQuestionFromQuiz(ctx context.Context, quizID string, questionID string) error {
-	if strings.TrimSpace(quizID) == "" || strings.TrimSpace(questionID) == "" {
-		return errors.New("parameter quizID dan questionID wajib disertakan")
-	}
-	return s.repo.RemoveQuestionFromQuiz(ctx, quizID, questionID)
 }

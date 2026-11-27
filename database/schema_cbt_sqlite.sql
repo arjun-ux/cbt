@@ -19,9 +19,11 @@ CREATE TABLE IF NOT EXISTS users (
     phone TEXT,
     avatar_url TEXT,
     status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'inactive', 'suspended')),
-    last_login_at TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    email_verified_at DATETIME,
+    last_login_at DATETIME,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    deleted_at DATETIME
 );
 
 CREATE INDEX IF NOT EXISTS idx_users_username ON users(username);
@@ -35,7 +37,7 @@ CREATE TABLE IF NOT EXISTS roles (
     name TEXT NOT NULL UNIQUE, -- 'super_admin', 'teacher', 'student'
     display_name TEXT NOT NULL,
     description TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- -----------------------------------------------------------------------------
@@ -44,7 +46,7 @@ CREATE TABLE IF NOT EXISTS roles (
 CREATE TABLE IF NOT EXISTS user_roles (
     user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     role_id TEXT NOT NULL REFERENCES roles(id) ON DELETE CASCADE,
-    assigned_at TEXT NOT NULL DEFAULT (datetime('now')),
+    assigned_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (user_id, role_id)
 );
 
@@ -60,7 +62,7 @@ CREATE TABLE IF NOT EXISTS teacher_profiles (
     employee_number TEXT UNIQUE, -- NIP
     specialization TEXT,
     bio TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_teacher_profiles_user ON teacher_profiles(user_id);
@@ -76,7 +78,7 @@ CREATE TABLE IF NOT EXISTS student_profiles (
     birth_date TEXT,
     address TEXT,
     current_grade_level INTEGER NOT NULL DEFAULT 7, -- Fleksibel SD, SMP, SMA (1-13)
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_student_profiles_user ON student_profiles(user_id);
@@ -92,7 +94,8 @@ CREATE TABLE IF NOT EXISTS academic_years (
     start_date TEXT NOT NULL,
     end_date TEXT NOT NULL,
     is_active INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- -----------------------------------------------------------------------------
@@ -105,7 +108,8 @@ CREATE TABLE IF NOT EXISTS semesters (
     start_date TEXT NOT NULL,
     end_date TEXT NOT NULL,
     is_active INTEGER NOT NULL DEFAULT 0,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (academic_year_id, name)
 );
 
@@ -120,7 +124,8 @@ CREATE TABLE IF NOT EXISTS classes (
     homeroom_teacher_id TEXT REFERENCES teacher_profiles(id) ON DELETE SET NULL,
     grade_level INTEGER NOT NULL,
     name TEXT NOT NULL, -- e.g. "7A", "10-MIPA-1"
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (semester_id, name)
 );
 
@@ -135,7 +140,7 @@ CREATE TABLE IF NOT EXISTS class_students (
     class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
     student_id TEXT NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
     academic_status TEXT NOT NULL DEFAULT 'active' CHECK (academic_status IN ('active', 'promoted', 'graduated', 'transferred')),
-    enrolled_at TEXT NOT NULL DEFAULT (datetime('now')),
+    enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (class_id, student_id)
 );
 
@@ -150,7 +155,8 @@ CREATE TABLE IF NOT EXISTS subjects (
     code TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
     description TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_subjects_code ON subjects(code);
@@ -167,8 +173,8 @@ CREATE TABLE IF NOT EXISTS question_banks (
     title TEXT NOT NULL,
     description TEXT,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'rilis', 'archived')),
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_qb_subject ON question_banks(subject_id);
@@ -187,8 +193,8 @@ CREATE TABLE IF NOT EXISTS questions (
     media_type TEXT NOT NULL DEFAULT 'none' CHECK (media_type IN ('none', 'image', 'audio')),
     media_url TEXT,
     media_settings TEXT, -- JSON String
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_questions_bank ON questions(bank_id);
@@ -204,7 +210,8 @@ CREATE TABLE IF NOT EXISTS exam_rooms (
     location TEXT,
     description TEXT,
     is_active INTEGER NOT NULL DEFAULT 1,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- -----------------------------------------------------------------------------
@@ -217,7 +224,8 @@ CREATE TABLE IF NOT EXISTS exam_sessions (
     start_time TEXT NOT NULL, -- e.g. "07:30"
     end_time TEXT NOT NULL,   -- e.g. "09:30"
     description TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 -- -----------------------------------------------------------------------------
@@ -233,8 +241,8 @@ CREATE TABLE IF NOT EXISTS exam_events (
     end_date TEXT NOT NULL,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'ready', 'active', 'ongoing', 'completed', 'archived')),
     description TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_ee_ay_sem ON exam_events(academic_year_id, semester_id);
@@ -246,7 +254,7 @@ CREATE INDEX IF NOT EXISTS idx_ee_status ON exam_events(status);
 CREATE TABLE IF NOT EXISTS exam_event_classes (
     event_id TEXT NOT NULL REFERENCES exam_events(id) ON DELETE CASCADE,
     class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (event_id, class_id)
 );
 
@@ -264,8 +272,8 @@ CREATE TABLE IF NOT EXISTS exam_event_allocations (
     session_id TEXT NOT NULL REFERENCES exam_sessions(id) ON DELETE CASCADE,
     seat_number INTEGER NOT NULL,
     notes TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (event_id, student_id),
     UNIQUE (event_id, room_id, session_id, seat_number)
 );
@@ -296,10 +304,10 @@ CREATE TABLE IF NOT EXISTS exam_schedules (
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'scheduled', 'ready', 'ongoing', 'completed', 'archived')),
     instructions TEXT,
     is_grades_recapitulated INTEGER NOT NULL DEFAULT 0,
-    grades_recapitulated_at TEXT,
+    grades_recapitulated_at DATETIME,
     recapitulated_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_es_event ON exam_schedules(event_id);
@@ -312,7 +320,7 @@ CREATE INDEX IF NOT EXISTS idx_es_date ON exam_schedules(exam_date);
 CREATE TABLE IF NOT EXISTS exam_schedule_classes (
     schedule_id TEXT NOT NULL REFERENCES exam_schedules(id) ON DELETE CASCADE,
     class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (schedule_id, class_id)
 );
 
@@ -330,12 +338,12 @@ CREATE TABLE IF NOT EXISTS exam_schedule_rooms (
     proctor_teacher_id TEXT REFERENCES teacher_profiles(id) ON DELETE SET NULL,
     room_token TEXT NOT NULL,
     is_token_released INTEGER NOT NULL DEFAULT 0,
-    token_released_at TEXT,
+    token_released_at DATETIME,
     room_status TEXT NOT NULL DEFAULT 'standby' CHECK (room_status IN ('standby', 'in_progress', 'completed', 'closed')),
     bap_notes TEXT,
-    bap_signed_at TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    bap_signed_at DATETIME,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (schedule_id, room_id, session_id)
 );
 
@@ -366,9 +374,9 @@ CREATE TABLE IF NOT EXISTS student_exam_attempts (
     raw_score REAL NOT NULL DEFAULT 0.0,
     final_score REAL NOT NULL DEFAULT 0.0,
     is_passed INTEGER NOT NULL DEFAULT 0,
-    started_at TEXT,
-    finished_at TEXT,
-    submitted_at TEXT,
+    started_at DATETIME,
+    finished_at DATETIME,
+    submitted_at DATETIME,
     student_answers TEXT, -- JSON Array [{question_id, selected_key, student_answer, is_doubtful, answered_at}]
     ip_address TEXT,
     user_agent TEXT,
@@ -376,8 +384,8 @@ CREATE TABLE IF NOT EXISTS student_exam_attempts (
     device_fingerprint TEXT,
     notes TEXT,
     proctor_action_notes TEXT,
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now')),
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (schedule_id, student_id)
 );
 
@@ -411,6 +419,6 @@ CREATE TABLE IF NOT EXISTS system_settings (
     app_name TEXT DEFAULT 'CBT Exam Center',
     app_slogan TEXT DEFAULT 'Sistem Ujian Berbasis Komputer Modern',
     extra_config TEXT DEFAULT '{}',
-    created_at TEXT NOT NULL DEFAULT (datetime('now')),
-    updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

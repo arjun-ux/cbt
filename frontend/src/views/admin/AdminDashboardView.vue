@@ -37,7 +37,7 @@ const dashboardData = ref({
   active_semester: null,
   classes: [],
   system_status: {
-    database: 'PostgreSQL 18',
+    database: 'SQLite 3 (WAL Dual-Pool)',
     backend: 'Go Chi v5',
     server_status: 'Optimal 100%',
     jwt_status: 'Aktif (HMAC-SHA256)'

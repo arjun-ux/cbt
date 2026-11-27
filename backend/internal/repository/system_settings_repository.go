@@ -30,7 +30,7 @@ func (r *SystemSettingsRepository) GetSettings(ctx context.Context) (*models.Sys
 		SELECT id, school_name, parent_entity, npsn, accreditation, address, subdistrict,
 		       city, province, postal_code, phone, email, website, logo_url,
 		       principal_name, principal_nip, exam_committee_name, exam_committee_nip, city_sign,
-		       app_name, app_slogan, COALESCE(extra_config, '{}'::jsonb), created_at, updated_at
+		       app_name, app_slogan, COALESCE(extra_config, '{}'), created_at, updated_at
 		FROM system_settings
 		WHERE id = 'default'
 		LIMIT 1;
@@ -65,7 +65,7 @@ func (r *SystemSettingsRepository) UpdateSettings(ctx context.Context, req *mode
 			'default', $1, $2, $3, $4, $5, $6,
 			$7, $8, $9, $10, $11, $12, $13,
 			$14, $15, $16, $17, $18,
-			$19, $20, COALESCE($21, '{}'::jsonb), $22
+			$19, $20, COALESCE($21, '{}'), $22
 		)
 		ON CONFLICT (id) DO UPDATE SET
 			school_name = EXCLUDED.school_name,
@@ -93,7 +93,7 @@ func (r *SystemSettingsRepository) UpdateSettings(ctx context.Context, req *mode
 		RETURNING id, school_name, parent_entity, npsn, accreditation, address, subdistrict,
 		          city, province, postal_code, phone, email, website, logo_url,
 		          principal_name, principal_nip, exam_committee_name, exam_committee_nip, city_sign,
-		          app_name, app_slogan, COALESCE(extra_config, '{}'::jsonb), created_at, updated_at;
+		          app_name, app_slogan, COALESCE(extra_config, '{}'), created_at, updated_at;
 	`
 
 	extraCfg := req.ExtraConfig

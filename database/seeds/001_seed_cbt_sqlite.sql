@@ -20,41 +20,41 @@ INSERT OR IGNORE INTO system_settings (
 
 -- 2. Roles
 INSERT OR IGNORE INTO roles (id, name, display_name, description) VALUES
-('role-001', 'super_admin', 'Super Administrator', 'Akses penuh ke seluruh konfigurasi sistem CBT'),
-('role-002', 'teacher', 'Guru / Pengawas Ruang', 'Mengelola bank soal, mengawasi ruang ujian, dan menilai esai'),
-('role-003', 'student', 'Siswa / Peserta Ujian', 'Mengakses lembar pengerjaan ujian dan melihat kartu peserta');
+('00000000-0000-0000-0000-000000000001', 'super_admin', 'Super Administrator', 'Akses penuh ke seluruh konfigurasi sistem CBT'),
+('00000000-0000-0000-0000-000000000002', 'teacher', 'Guru / Pengawas Ruang', 'Mengelola bank soal, mengawasi ruang ujian, dan menilai esai'),
+('00000000-0000-0000-0000-000000000003', 'student', 'Siswa / Peserta Ujian', 'Mengakses lembar pengerjaan ujian dan melihat kartu peserta');
 
 -- 3. Users (Hash password 'Admin123!')
-INSERT OR IGNORE INTO users (id, username, email, password_hash, full_name, phone, status) VALUES
-('usr-000', 'superadmin', 'admin@cbtplatform.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Super Administrator', '081234567890', 'active'),
-('usr-001', 'budi.santoso', 'budi.santoso@smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Drs. Budi Santoso, M.Pd.', '081234567891', 'active'),
-('usr-002', 'siti.aminah', 'siti.aminah@smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Siti Aminah, S.Pd.', '081234567892', 'active'),
-('usr-011', 'ahmad.rizki', 'ahmad.rizki@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Ahmad Rizki Pratama', '085700000001', 'active'),
-('usr-012', 'aisyah.putri', 'aisyah.putri@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Aisyah Putri Maharani', '085700000002', 'active'),
-('usr-013', 'bagas.saputra', 'bagas.saputra@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Bagas Saputra', '085700000003', 'active'),
-('usr-014', 'dina.lestari', 'dina.lestari@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Dina Lestari', '085700000004', 'active');
+INSERT OR IGNORE INTO users (id, username, email, password_hash, full_name, phone, status, email_verified_at) VALUES
+('10000000-0000-0000-0000-000000000001', 'superadmin', 'admin@cbtplatform.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Super Administrator', '081234567890', 'active', datetime('now')),
+('10000000-0000-0000-0000-000000000002', 'budi.santoso', 'budi.santoso@smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Drs. Budi Santoso, M.Pd.', '081234567891', 'active', datetime('now')),
+('10000000-0000-0000-0000-000000000003', 'siti.aminah', 'siti.aminah@smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Siti Aminah, S.Pd.', '081234567892', 'active', datetime('now')),
+('10000000-0000-0000-0000-000000000011', 'ahmad.rizki', 'ahmad.rizki@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Ahmad Rizki Pratama', '085700000001', 'active', datetime('now')),
+('10000000-0000-0000-0000-000000000012', 'aisyah.putri', 'aisyah.putri@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Aisyah Putri Maharani', '085700000002', 'active', datetime('now')),
+('10000000-0000-0000-0000-000000000013', 'bagas.saputra', 'bagas.saputra@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Bagas Saputra', '085700000003', 'active', datetime('now')),
+('10000000-0000-0000-0000-000000000014', 'dina.lestari', 'dina.lestari@siswa.smp.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Dina Lestari', '085700000004', 'active', datetime('now'));
 
 -- 4. User Roles
 INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES
-('usr-000', 'role-001'),
-('usr-001', 'role-002'),
-('usr-002', 'role-002'),
-('usr-011', 'role-003'),
-('usr-012', 'role-003'),
-('usr-013', 'role-003'),
-('usr-014', 'role-003');
+('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001'),
+('10000000-0000-0000-0000-000000000002', '00000000-0000-0000-0000-000000000002'),
+('10000000-0000-0000-0000-000000000003', '00000000-0000-0000-0000-000000000002'),
+('10000000-0000-0000-0000-000000000011', '00000000-0000-0000-0000-000000000003'),
+('10000000-0000-0000-0000-000000000012', '00000000-0000-0000-0000-000000000003'),
+('10000000-0000-0000-0000-000000000013', '00000000-0000-0000-0000-000000000003'),
+('10000000-0000-0000-0000-000000000014', '00000000-0000-0000-0000-000000000003');
 
 -- 5. Teacher Profiles
 INSERT OR IGNORE INTO teacher_profiles (id, user_id, employee_number, specialization, bio) VALUES
-('tp-001', 'usr-001', '19820412 200801 1 015', 'Matematika', 'Guru Matematika & Ketua Panitia Ujian'),
-('tp-002', 'usr-002', '19850620 201001 2 022', 'Bahasa Indonesia', 'Guru Bahasa Indonesia & Pengawas Lab');
+('20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', '19820412 200801 1 015', 'Matematika', 'Guru Matematika & Ketua Panitia Ujian'),
+('20000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000003', '19850620 201001 2 022', 'Bahasa Indonesia', 'Guru Bahasa Indonesia & Pengawas Lab');
 
 -- 6. Student Profiles
 INSERT OR IGNORE INTO student_profiles (id, user_id, student_number, gender, birth_date, current_grade_level) VALUES
-('sp-001', 'usr-011', '0081234001', 'L', '2012-05-14', 7),
-('sp-002', 'usr-012', '0081234002', 'P', '2012-08-22', 7),
-('sp-003', 'usr-013', '0081234003', 'L', '2012-02-10', 7),
-('sp-004', 'usr-014', '0081234004', 'P', '2012-11-05', 7);
+('30000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000011', '0081234001', 'L', '2012-05-14', 7),
+('30000000-0000-0000-0000-000000000002', '10000000-0000-0000-0000-000000000012', '0081234002', 'P', '2012-08-22', 7),
+('30000000-0000-0000-0000-000000000003', '10000000-0000-0000-0000-000000000013', '0081234003', 'L', '2012-02-10', 7),
+('30000000-0000-0000-0000-000000000004', '10000000-0000-0000-0000-000000000014', '0081234004', 'P', '2012-11-05', 7);
 
 -- 7. Academic Years & Semesters
 INSERT OR IGNORE INTO academic_years (id, name, start_date, end_date, is_active) VALUES
@@ -66,17 +66,17 @@ INSERT OR IGNORE INTO semesters (id, academic_year_id, name, start_date, end_dat
 
 -- 8. Classes (Rombel)
 INSERT OR IGNORE INTO classes (id, semester_id, homeroom_teacher_id, grade_level, name) VALUES
-('cls-7a', 'sem-2026-1', 'tp-001', 7, '7A'),
-('cls-7b', 'sem-2026-1', 'tp-002', 7, '7B'),
+('cls-7a', 'sem-2026-1', '20000000-0000-0000-0000-000000000001', 7, '7A'),
+('cls-7b', 'sem-2026-1', '20000000-0000-0000-0000-000000000002', 7, '7B'),
 ('cls-8a', 'sem-2026-1', NULL, 8, '8A'),
 ('cls-9a', 'sem-2026-1', NULL, 9, '9A');
 
 -- 9. Class Students
 INSERT OR IGNORE INTO class_students (id, class_id, student_id, academic_status) VALUES
-('cs-001', 'cls-7a', 'sp-001', 'active'),
-('cs-002', 'cls-7a', 'sp-002', 'active'),
-('cs-003', 'cls-7b', 'sp-003', 'active'),
-('cs-004', 'cls-7b', 'sp-004', 'active');
+('cs-001', 'cls-7a', '30000000-0000-0000-0000-000000000001', 'active'),
+('cs-002', 'cls-7a', '30000000-0000-0000-0000-000000000002', 'active'),
+('cs-003', 'cls-7b', '30000000-0000-0000-0000-000000000003', 'active'),
+('cs-004', 'cls-7b', '30000000-0000-0000-0000-000000000004', 'active');
 
 -- 10. Subjects
 INSERT OR IGNORE INTO subjects (id, code, name, description) VALUES
@@ -95,3 +95,39 @@ INSERT OR IGNORE INTO exam_rooms (id, name, room_code, capacity, location, is_ac
 INSERT OR IGNORE INTO exam_sessions (id, name, session_code, start_time, end_time, description) VALUES
 ('ses-01', 'Sesi 1 (Pagi)', 'SESI-1', '07:30', '09:30', 'Sesi Utama Pagi Hari'),
 ('ses-02', 'Sesi 2 (Siang)', 'SESI-2', '10:00', '12:00', 'Sesi Kedua Menjelang Siang');
+
+-- 13. Question Banks
+INSERT OR IGNORE INTO question_banks (id, subject_id, class_id, teacher_id, created_by_user_id, title, description, status) VALUES
+('qb-mat-01', 'sub-mat', 'cls-7a', '20000000-0000-0000-0000-000000000001', '10000000-0000-0000-0000-000000000002', 'Bank Soal Asesmen Sumatif Matematika Kelas 7', 'Bank soal resmi PTS Matematika Kurikulum Merdeka', 'rilis');
+
+-- 14. Questions
+INSERT OR IGNORE INTO questions (id, bank_id, type, prompt, options, explanation) VALUES
+('q-mat-01', 'qb-mat-01', 'multiple_choice', 'Hasil dari $2^3 + 3^2$ adalah ...', '[{"key":"A","text":"17","is_correct":true},{"key":"B","text":"15","is_correct":false},{"key":"C","text":"12","is_correct":false},{"key":"D","text":"18","is_correct":false}]', '2^3 = 8 dan 3^2 = 9. 8 + 9 = 17.'),
+('q-mat-02', 'qb-mat-01', 'multiple_choice', 'Nilai dari $x$ pada persamaan $2x + 6 = 14$ adalah ...', '[{"key":"A","text":"4","is_correct":true},{"key":"B","text":"3","is_correct":false},{"key":"C","text":"5","is_correct":false},{"key":"D","text":"6","is_correct":false}]', '2x = 8 => x = 4.'),
+('q-mat-03', 'qb-mat-01', 'multiple_choice', 'Bentuk paling sederhana dari pecahan $\frac{12}{18}$ adalah ...', '[{"key":"A","text":"\frac{2}{3}","is_correct":true},{"key":"B","text":"\frac{3}{4}","is_correct":false},{"key":"C","text":"\frac{1}{2}","is_correct":false},{"key":"D","text":"\frac{4}{6}","is_correct":false}]', 'Bagi pembilang dan penyebut dengan FPB(12, 18) = 6.');
+
+-- 15. Exam Events
+INSERT OR IGNORE INTO exam_events (id, academic_year_id, semester_id, title, exam_type, start_date, end_date, status, description) VALUES
+('ev-pts-2026', 'ay-2026', 'sem-2026-1', 'Penilaian Tengah Semester (PTS) Ganjil 2026/2027', 'pts', '2026-09-15', '2026-09-22', 'active', 'Ujian Tengah Semester Terstandar CBT Sekolah');
+
+-- 16. Exam Event Classes
+INSERT OR IGNORE INTO exam_event_classes (event_id, class_id) VALUES
+('ev-pts-2026', 'cls-7a'),
+('ev-pts-2026', 'cls-7b');
+
+-- 17. Exam Event Allocations (Plotting Meja Siswa)
+INSERT OR IGNORE INTO exam_event_allocations (id, event_id, student_id, room_id, session_id, seat_number) VALUES
+('alloc-s1', 'ev-pts-2026', '30000000-0000-0000-0000-000000000001', 'rm-lab1', 'ses-01', 1),
+('alloc-s2', 'ev-pts-2026', '30000000-0000-0000-0000-000000000002', 'rm-lab1', 'ses-01', 2);
+
+-- 18. Exam Schedules
+INSERT OR IGNORE INTO exam_schedules (id, event_id, subject_id, bank_soal_id, exam_date, start_time, end_time, duration_minutes, min_duration_minutes, passing_grade, mc_weight, essay_weight, randomize_questions, randomize_options, status, instructions) VALUES
+('sch-mat-01', 'ev-pts-2026', 'sub-mat', 'qb-mat-01', date('now'), '07:30', '09:30', 90, 30, 75.0, 100.0, 0.0, 1, 1, 'ready', 'Bacalah basmalah sebelum memulai ujian. Kerjakan secara tertib dan mandiri.');
+
+-- 19. Exam Schedule Classes
+INSERT OR IGNORE INTO exam_schedule_classes (schedule_id, class_id) VALUES
+('sch-mat-01', 'cls-7a');
+
+-- 20. Exam Schedule Rooms (Kontrol Token & Pengawas Ruang)
+INSERT OR IGNORE INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, proctor_teacher_id, room_token, is_token_released, room_status) VALUES
+('esr-01', 'sch-mat-01', 'rm-lab1', 'ses-01', '20000000-0000-0000-0000-000000000001', 'MAT7A', 1, 'in_progress');

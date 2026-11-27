@@ -1,7 +1,6 @@
 package config
 
 import (
-	"fmt"
 	"os"
 	"path/filepath"
 
@@ -9,19 +8,13 @@ import (
 )
 
 type Config struct {
-	AppEnv         string
-	AppPort        string
-	AppSecret      string
-	DBDriver       string
-	DBPath         string
-	DBHost         string
-	DBPort         string
-	DBName         string
-	DBUser         string
-	DBPassword     string
-	DBSSLMode      string
-	StorageDriver  string
-	StoragePath    string
+	AppEnv        string
+	AppPort       string
+	AppSecret     string
+	DBDriver      string
+	DBPath        string
+	StorageDriver string
+	StoragePath   string
 }
 
 func LoadConfig() (*Config, error) {
@@ -57,12 +50,6 @@ func LoadConfig() (*Config, error) {
 		AppSecret:     getEnv("APP_SECRET", "default_secret_lms_super_secure_key_2026"),
 		DBDriver:      getEnv("DB_DRIVER", "sqlite"),
 		DBPath:        resolvedDBPath,
-		DBHost:        getEnv("DB_HOST", "127.0.0.1"),
-		DBPort:        getEnv("DB_PORT", "5432"),
-		DBName:        getEnv("DB_NAME", "cbt_db"),
-		DBUser:        getEnv("DB_USER", "postgres"),
-		DBPassword:    getEnv("DB_PASSWORD", "postgres"),
-		DBSSLMode:     getEnv("DB_SSLMODE", "disable"),
 		StorageDriver: getEnv("STORAGE_DRIVER", "local"),
 		StoragePath:   getEnv("STORAGE_LOCAL_PATH", "./uploads"),
 	}
@@ -89,11 +76,7 @@ func resolveProjectRelativePath(rel string) string {
 }
 
 func (c *Config) GetDSN() string {
-	if c.DBDriver == "sqlite" {
-		return c.DBPath
-	}
-	return fmt.Sprintf("postgres://%s:%s@%s:%s/%s?sslmode=%s",
-		c.DBUser, c.DBPassword, c.DBHost, c.DBPort, c.DBName, c.DBSSLMode)
+	return c.DBPath
 }
 
 func getEnv(key, defaultVal string) string {

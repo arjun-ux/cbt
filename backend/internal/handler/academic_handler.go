@@ -6,7 +6,6 @@ import (
 	"strconv"
 
 	"github.com/go-chi/chi/v5"
-	"lms-backend/internal/middleware"
 	"lms-backend/internal/models"
 	"lms-backend/internal/service"
 )
@@ -66,59 +65,14 @@ func (h *AcademicHandler) SetActiveSemester(w http.ResponseWriter, r *http.Reque
 }
 
 // ============================================================================
-// 2. PROGRAM SEKOLAH / DEPARTEMEN
-// ============================================================================
-
-func (h *AcademicHandler) GetDepartments(w http.ResponseWriter, r *http.Request) {
-	deps, err := h.academicService.GetDepartments(r.Context())
-	if err != nil {
-		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat program sekolah", err.Error())
-		return
-	}
-	models.RespondSuccess(w, "Daftar program sekolah berhasil dimuat", deps)
-}
-
-func (h *AcademicHandler) CreateDepartment(w http.ResponseWriter, r *http.Request) {
-	var req models.CreateDepartmentRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Format data tidak valid", err.Error())
-		return
-	}
-
-	dep, err := h.academicService.CreateDepartment(r.Context(), &req)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondCreated(w, "Program sekolah berhasil dibuat", dep)
-}
-
-func (h *AcademicHandler) UpdateDepartment(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	var req models.UpdateDepartmentRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Format data tidak valid", err.Error())
-		return
-	}
-
-	dep, err := h.academicService.UpdateDepartment(r.Context(), id, &req)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Program sekolah berhasil diperbarui", dep)
-}
-
-// ============================================================================
-// 3. ROMBONGAN BELAJAR (CLASSES)
+// 2. ROMBONGAN BELAJAR (CLASSES)
 // ============================================================================
 
 func (h *AcademicHandler) GetClasses(w http.ResponseWriter, r *http.Request) {
 	semesterID := r.URL.Query().Get("semester_id")
-	departmentID := r.URL.Query().Get("department_id")
 	gradeLevel, _ := strconv.Atoi(r.URL.Query().Get("grade_level"))
 
-	classes, err := h.academicService.GetClasses(r.Context(), semesterID, departmentID, gradeLevel)
+	classes, err := h.academicService.GetClasses(r.Context(), semesterID, gradeLevel)
 	if err != nil {
 		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat rombel kelas", err.Error())
 		return
@@ -235,7 +189,7 @@ func (h *AcademicHandler) RemoveStudentFromClass(w http.ResponseWriter, r *http.
 }
 
 // ============================================================================
-// 4. MATA PELAJARAN (SUBJECTS)
+// 3. MATA PELAJARAN (SUBJECTS)
 // ============================================================================
 
 func (h *AcademicHandler) GetSubjects(w http.ResponseWriter, r *http.Request) {
@@ -285,51 +239,4 @@ func (h *AcademicHandler) DeleteSubject(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	models.RespondSuccess(w, "Mata pelajaran berhasil dihapus", nil)
-}
-
-// ============================================================================
-// 5. MESIN KENAIKAN KELAS & KELULUSAN SMP (PROMOTION ENGINE)
-// ============================================================================
-
-func (h *AcademicHandler) GetPromotionCandidates(w http.ResponseWriter, r *http.Request) {
-	classID := r.URL.Query().Get("class_id")
-	candidates, err := h.academicService.GetPromotionCandidates(r.Context(), classID)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Daftar kandidat promosi berhasil dimuat", candidates)
-}
-
-func (h *AcademicHandler) ExecutePromotion(w http.ResponseWriter, r *http.Request) {
-	var req models.ExecutePromotionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Format data tidak valid", err.Error())
-		return
-	}
-
-	var authUserID string
-	if authUser := middleware.GetAuthUser(r); authUser != nil {
-		authUserID = authUser.UserID.String()
-	}
-
-	result, err := h.academicService.ExecutePromotion(r.Context(), &req, authUserID)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Eksekusi kenaikan kelas / kelulusan berhasil diproses", result)
-}
-
-func (h *AcademicHandler) GetPromotionHistory(w http.ResponseWriter, r *http.Request) {
-	academicYearID := r.URL.Query().Get("academic_year_id")
-	fromClassID := r.URL.Query().Get("from_class_id")
-	limit, _ := strconv.Atoi(r.URL.Query().Get("limit"))
-
-	history, err := h.academicService.GetPromotionHistory(r.Context(), academicYearID, fromClassID, limit)
-	if err != nil {
-		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat riwayat kenaikan kelas", err.Error())
-		return
-	}
-	models.RespondSuccess(w, "Riwayat kenaikan kelas berhasil dimuat", history)
 }

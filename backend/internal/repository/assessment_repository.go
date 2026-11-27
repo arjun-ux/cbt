@@ -12,7 +12,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/jackc/pgx/v5"
 	"lms-backend/internal/database"
 	"lms-backend/internal/models"
 )
@@ -85,19 +84,12 @@ func (r *AssessmentRepository) cleanupOrphanMedia(ctx context.Context, items []m
 			SELECT COUNT(*) 
 			FROM questions 
 			WHERE media_url LIKE '%' || $1 || '%' 
-			   OR options::text LIKE '%' || $1 || '%' 
+			   OR options LIKE '%' || $1 || '%' 
 			   OR prompt LIKE '%' || $1 || '%' 
 			   OR explanation LIKE '%' || $1 || '%'
 		`
 		err := r.db.Pool.QueryRow(ctx, queryQ, item.filename).Scan(&qCount)
 		if err != nil || qCount > 0 {
-			continue
-		}
-
-		var lCount int
-		queryL := `SELECT COUNT(*) FROM lessons WHERE content LIKE '%' || $1 || '%'`
-		errL := r.db.Pool.QueryRow(ctx, queryL, item.filename).Scan(&lCount)
-		if errL != nil || lCount > 0 {
 			continue
 		}
 
@@ -168,7 +160,7 @@ func (r *AssessmentRepository) GetQuestionBanks(ctx context.Context, subjectID s
 	}
 
 	if teacherID != "" {
-		query += fmt.Sprintf(" AND (qb.teacher_id::text = $%d OR tp.user_id::text = $%d OR qb.created_by_user_id::text = $%d)", argIdx, argIdx, argIdx)
+		query += fmt.Sprintf(" AND (qb.teacher_id = $%d OR tp.user_id = $%d OR qb.created_by_user_id = $%d)", argIdx, argIdx, argIdx)
 		args = append(args, teacherID)
 		argIdx++
 	}
@@ -250,14 +242,13 @@ func (r *AssessmentRepository) GetQuestionBankByID(ctx context.Context, id strin
 		&detail.CreatedAt, &detail.UpdatedAt,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("bank soal tidak ditemukan")
 		}
 		return nil, fmt.Errorf("query question_bank detail: %w", err)
 	}
 	detail.TotalQuestions = detail.QuestionCount
 
-	// Ambil daftar butir pertanyaan di dalam bank soal
 	questions, err := r.GetQuestionsByBankID(ctx, id)
 	if err != nil {
 		return nil, err
@@ -285,7 +276,7 @@ func (r *AssessmentRepository) CreateQuestionBank(ctx context.Context, req *mode
 
 	if teacherIDParam == nil && createdByUserID != "" {
 		var tpID string
-		_ = r.db.Pool.QueryRow(ctx, "SELECT id::text FROM teacher_profiles WHERE user_id = $1::uuid", createdByUserID).Scan(&tpID)
+		_ = r.db.Pool.QueryRow(ctx, "SELECT id FROM teacher_profiles WHERE user_id = $1", createdByUserID).Scan(&tpID)
 		if tpID != "" {
 			teacherIDParam = &tpID
 		}
@@ -399,9 +390,8 @@ func (r *AssessmentRepository) DeleteQuestionBank(ctx context.Context, id string
 		return errors.New("bank soal tidak dapat dihapus karena sedang digunakan pada jadwal ujian aktif atau selesai")
 	}
 
-	// 1. Kumpulkan seluruh rujukan media dari butir soal di dalam bank soal ini sebelum dihapus
 	queryCollect := `
-		SELECT COALESCE(media_url, ''), COALESCE(options::text, ''), prompt, COALESCE(explanation, '')
+		SELECT COALESCE(media_url, ''), COALESCE(options, ''), prompt, COALESCE(explanation, '')
 		FROM questions
 		WHERE bank_id = $1
 	`
@@ -420,7 +410,6 @@ func (r *AssessmentRepository) DeleteQuestionBank(ctx context.Context, id string
 		rows.Close()
 	}
 
-	// 2. Hapus bank soal dari database (cascade akan menghapus butir soal)
 	cmd, err := r.db.Pool.Exec(ctx, "DELETE FROM question_banks WHERE id = $1", id)
 	if err != nil {
 		return fmt.Errorf("delete question_bank: %w", err)
@@ -429,7 +418,6 @@ func (r *AssessmentRepository) DeleteQuestionBank(ctx context.Context, id string
 		return errors.New("bank soal tidak ditemukan")
 	}
 
-	// 3. Bersihkan berkas fisik yang menjadi orphan
 	if len(toCleanup) > 0 {
 		go r.cleanupOrphanMedia(context.Background(), toCleanup)
 	}
@@ -504,7 +492,7 @@ func (r *AssessmentRepository) GetQuestionByID(ctx context.Context, id string) (
 		&q.CreatedAt, &q.UpdatedAt,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("butir soal tidak ditemukan")
 		}
 		return nil, fmt.Errorf("query question by id: %w", err)
@@ -590,9 +578,8 @@ func (r *AssessmentRepository) CreateQuestionsBatch(ctx context.Context, bankID 
 
 	var oldMedia []mediaTarget
 	if replaceExisting {
-		// Kumpulkan seluruh rujukan berkas media lama di bank soal ini
 		queryCollect := `
-			SELECT COALESCE(media_url, ''), COALESCE(options::text, ''), prompt, COALESCE(explanation, '')
+			SELECT COALESCE(media_url, ''), COALESCE(options, ''), prompt, COALESCE(explanation, '')
 			FROM questions
 			WHERE bank_id = $1
 		`
@@ -610,7 +597,6 @@ func (r *AssessmentRepository) CreateQuestionsBatch(ctx context.Context, bankID 
 			rows.Close()
 		}
 
-		// Hapus butir soal lama di bank soal bersangkutan
 		_, err = tx.Exec(ctx, "DELETE FROM questions WHERE bank_id = $1", bankID)
 		if err != nil {
 			return 0, fmt.Errorf("hapus butir soal lama sebelum timpa: %w", err)
@@ -675,10 +661,9 @@ func (r *AssessmentRepository) UpdateQuestion(ctx context.Context, id string, re
 		return nil, errors.New("butir soal tidak dapat diubah karena bank soal sedang digunakan pada jadwal ujian aktif atau selesai")
 	}
 
-	// Kumpulkan media lama sebelum pembaruan
 	var oldMediaURL, oldOptionsText, oldPrompt, oldExplanation string
 	queryCollect := `
-		SELECT COALESCE(media_url, ''), COALESCE(options::text, ''), prompt, COALESCE(explanation, '')
+		SELECT COALESCE(media_url, ''), COALESCE(options, ''), prompt, COALESCE(explanation, '')
 		FROM questions
 		WHERE id = $1
 	`
@@ -745,7 +730,7 @@ func (r *AssessmentRepository) DeleteQuestion(ctx context.Context, id string) er
 
 	var mediaURL, optionsText, prompt, explanation string
 	queryCollect := `
-		SELECT COALESCE(media_url, ''), COALESCE(options::text, ''), prompt, COALESCE(explanation, '')
+		SELECT COALESCE(media_url, ''), COALESCE(options, ''), prompt, COALESCE(explanation, '')
 		FROM questions
 		WHERE id = $1
 	`
@@ -769,421 +754,5 @@ func (r *AssessmentRepository) DeleteQuestion(ctx context.Context, id string) er
 		go r.cleanupOrphanMedia(context.Background(), toCleanup)
 	}
 
-	return nil
-}
-
-// ============================================================================
-// 3. TUGAS (ASSIGNMENTS) & PENGUMPULAN (SUBMISSIONS)
-// ============================================================================
-
-func (r *AssessmentRepository) GetAssignmentsByCourse(ctx context.Context, courseID string) ([]models.AssignmentListItem, error) {
-	query := `
-		SELECT 
-			a.id, a.course_id, a.section_id, a.title, a.instructions, a.max_score, a.due_date,
-			(SELECT COUNT(*) FROM assignment_submissions WHERE assignment_id = a.id),
-			(SELECT COUNT(*) FROM enrollments WHERE course_id = a.course_id),
-			a.created_at, a.updated_at
-		FROM assignments a
-		WHERE a.course_id = $1
-		ORDER BY a.created_at ASC
-	`
-	rows, err := r.db.Pool.Query(ctx, query, courseID)
-	if err != nil {
-		return nil, fmt.Errorf("query assignments by course: %w", err)
-	}
-	defer rows.Close()
-
-	list := make([]models.AssignmentListItem, 0)
-	for rows.Next() {
-		var item models.AssignmentListItem
-		if err := rows.Scan(
-			&item.ID, &item.CourseID, &item.SectionID, &item.Title, &item.Instructions, &item.MaxScore, &item.DueDate,
-			&item.SubmissionsCount, &item.TotalStudents, &item.CreatedAt, &item.UpdatedAt,
-		); err != nil {
-			return nil, fmt.Errorf("scan assignment row: %w", err)
-		}
-		list = append(list, item)
-	}
-	return list, nil
-}
-
-func (r *AssessmentRepository) GetAssignmentByID(ctx context.Context, id string) (*models.AssignmentListItem, error) {
-	query := `
-		SELECT 
-			a.id, a.course_id, a.section_id, a.title, a.instructions, a.max_score, a.due_date,
-			(SELECT COUNT(*) FROM assignment_submissions WHERE assignment_id = a.id),
-			(SELECT COUNT(*) FROM enrollments WHERE course_id = a.course_id),
-			a.created_at, a.updated_at
-		FROM assignments a
-		WHERE a.id = $1
-	`
-	var item models.AssignmentListItem
-	err := r.db.Pool.QueryRow(ctx, query, id).Scan(
-		&item.ID, &item.CourseID, &item.SectionID, &item.Title, &item.Instructions, &item.MaxScore, &item.DueDate,
-		&item.SubmissionsCount, &item.TotalStudents, &item.CreatedAt, &item.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, errors.New("tugas tidak ditemukan")
-		}
-		return nil, fmt.Errorf("query assignment by id: %w", err)
-	}
-	return &item, nil
-}
-
-func (r *AssessmentRepository) CreateAssignment(ctx context.Context, req *models.CreateAssignmentRequest) (*models.AssignmentListItem, error) {
-	var sectionIDParam *string = req.SectionID
-	if sectionIDParam != nil && *sectionIDParam == "" {
-		sectionIDParam = nil
-	}
-
-	maxScore := req.MaxScore
-	if maxScore <= 0 {
-		maxScore = 100.00
-	}
-
-	query := `
-		INSERT INTO assignments (course_id, section_id, title, instructions, max_score, due_date)
-		VALUES ($1, $2, $3, $4, $5, $6)
-		RETURNING id
-	`
-	var id string
-	err := r.db.Pool.QueryRow(ctx, query,
-		req.CourseID, sectionIDParam, req.Title, req.Instructions, maxScore, req.DueDate,
-	).Scan(&id)
-	if err != nil {
-		return nil, fmt.Errorf("insert assignment: %w", err)
-	}
-
-	return r.GetAssignmentByID(ctx, id)
-}
-
-func (r *AssessmentRepository) UpdateAssignment(ctx context.Context, id string, req *models.UpdateAssignmentRequest) (*models.AssignmentListItem, error) {
-	var sectionIDParam *string = req.SectionID
-	if sectionIDParam != nil && *sectionIDParam == "" {
-		sectionIDParam = nil
-	}
-
-	maxScore := req.MaxScore
-	if maxScore <= 0 {
-		maxScore = 100.00
-	}
-
-	query := `
-		UPDATE assignments
-		SET section_id = $1, title = $2, instructions = $3, max_score = $4, due_date = $5, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $6
-	`
-	cmd, err := r.db.Pool.Exec(ctx, query,
-		sectionIDParam, req.Title, req.Instructions, maxScore, req.DueDate, id,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("update assignment: %w", err)
-	}
-	if cmd.RowsAffected() == 0 {
-		return nil, errors.New("tugas tidak ditemukan")
-	}
-
-	return r.GetAssignmentByID(ctx, id)
-}
-
-func (r *AssessmentRepository) DeleteAssignment(ctx context.Context, id string) error {
-	cmd, err := r.db.Pool.Exec(ctx, "DELETE FROM assignments WHERE id = $1", id)
-	if err != nil {
-		return fmt.Errorf("delete assignment: %w", err)
-	}
-	if cmd.RowsAffected() == 0 {
-		return errors.New("tugas tidak ditemukan")
-	}
-	return nil
-}
-
-func (r *AssessmentRepository) GetSubmissions(ctx context.Context, assignmentID string) ([]models.AssignmentSubmissionListItem, error) {
-	// Ambil semua siswa terdaftar di kursus dan status pengumpulan mereka
-	query := `
-		SELECT 
-			COALESCE(sub.id, '00000000-0000-0000-0000-000000000000'::uuid) AS submission_id,
-			a.id AS assignment_id,
-			sp.id AS student_id,
-			u.full_name AS student_name,
-			sp.student_number AS student_nisn,
-			sub.submission_text,
-			sub.file_url,
-			sub.submitted_at,
-			sub.score,
-			sub.feedback,
-			sub.graded_at,
-			CASE 
-				WHEN sub.id IS NULL THEN 'not_submitted'
-				WHEN sub.score IS NOT NULL THEN 'graded'
-				ELSE 'submitted'
-			END AS status
-		FROM assignments a
-		JOIN enrollments e ON e.course_id = a.course_id
-		JOIN student_profiles sp ON sp.id = e.student_id
-		JOIN users u ON u.id = sp.user_id
-		LEFT JOIN assignment_submissions sub ON sub.assignment_id = a.id AND sub.student_id = sp.id
-		WHERE a.id = $1
-		ORDER BY u.full_name ASC
-	`
-	rows, err := r.db.Pool.Query(ctx, query, assignmentID)
-	if err != nil {
-		return nil, fmt.Errorf("query submissions: %w", err)
-	}
-	defer rows.Close()
-
-	list := make([]models.AssignmentSubmissionListItem, 0)
-	for rows.Next() {
-		var item models.AssignmentSubmissionListItem
-		if err := rows.Scan(
-			&item.ID, &item.AssignmentID, &item.StudentID, &item.StudentName, &item.StudentNISN,
-			&item.SubmissionText, &item.FileURL, &item.SubmittedAt, &item.Score, &item.Feedback, &item.GradedAt,
-			&item.Status,
-		); err != nil {
-			return nil, fmt.Errorf("scan submission row: %w", err)
-		}
-		list = append(list, item)
-	}
-	return list, nil
-}
-
-func (r *AssessmentRepository) GradeSubmission(ctx context.Context, submissionID string, req *models.GradeSubmissionRequest) error {
-	query := `
-		UPDATE assignment_submissions
-		SET score = $1, feedback = $2, graded_at = CURRENT_TIMESTAMP
-		WHERE id = $3
-	`
-	cmd, err := r.db.Pool.Exec(ctx, query, req.Score, req.Feedback, submissionID)
-	if err != nil {
-		return fmt.Errorf("grade submission: %w", err)
-	}
-	if cmd.RowsAffected() == 0 {
-		return errors.New("pengumpulan tugas tidak ditemukan")
-	}
-	return nil
-}
-
-// ============================================================================
-// 4. KUIS (QUIZZES) & PERTANYAAN KUIS (QUIZ QUESTIONS)
-// ============================================================================
-
-func (r *AssessmentRepository) GetQuizzesByCourse(ctx context.Context, courseID string) ([]models.QuizListItem, error) {
-	query := `
-		SELECT 
-			q.id, q.course_id, q.section_id, q.title, q.description, q.duration_minutes, q.start_time, q.end_time, q.shuffle_questions,
-			(SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = q.id) AS question_count,
-			COALESCE((SELECT SUM(points) FROM quiz_questions WHERE quiz_id = q.id), 0) AS total_points,
-			(SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = q.id) AS attempts_count,
-			q.created_at, q.updated_at
-		FROM quizzes q
-		WHERE q.course_id = $1
-		ORDER BY q.created_at ASC
-	`
-	rows, err := r.db.Pool.Query(ctx, query, courseID)
-	if err != nil {
-		return nil, fmt.Errorf("query quizzes by course: %w", err)
-	}
-	defer rows.Close()
-
-	list := make([]models.QuizListItem, 0)
-	for rows.Next() {
-		var item models.QuizListItem
-		if err := rows.Scan(
-			&item.ID, &item.CourseID, &item.SectionID, &item.Title, &item.Description,
-			&item.DurationMinutes, &item.StartTime, &item.EndTime, &item.ShuffleQuestions,
-			&item.QuestionCount, &item.TotalPoints, &item.AttemptsCount,
-			&item.CreatedAt, &item.UpdatedAt,
-		); err != nil {
-			return nil, fmt.Errorf("scan quiz row: %w", err)
-		}
-		list = append(list, item)
-	}
-	return list, nil
-}
-
-func (r *AssessmentRepository) GetQuizByID(ctx context.Context, id string) (*models.QuizDetail, error) {
-	query := `
-		SELECT 
-			q.id, q.course_id, q.section_id, q.title, q.description, q.duration_minutes, q.start_time, q.end_time, q.shuffle_questions,
-			(SELECT COUNT(*) FROM quiz_questions WHERE quiz_id = q.id) AS question_count,
-			COALESCE((SELECT SUM(points) FROM quiz_questions WHERE quiz_id = q.id), 0) AS total_points,
-			(SELECT COUNT(*) FROM quiz_attempts WHERE quiz_id = q.id) AS attempts_count,
-			q.created_at, q.updated_at
-		FROM quizzes q
-		WHERE q.id = $1
-	`
-	var detail models.QuizDetail
-	err := r.db.Pool.QueryRow(ctx, query, id).Scan(
-		&detail.ID, &detail.CourseID, &detail.SectionID, &detail.Title, &detail.Description,
-		&detail.DurationMinutes, &detail.StartTime, &detail.EndTime, &detail.ShuffleQuestions,
-		&detail.QuestionCount, &detail.TotalPoints, &detail.AttemptsCount,
-		&detail.CreatedAt, &detail.UpdatedAt,
-	)
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, errors.New("kuis tidak ditemukan")
-		}
-		return nil, fmt.Errorf("query quiz by id: %w", err)
-	}
-
-	// Ambil butir pertanyaan yang ditautkan ke kuis
-	qQuery := `
-		SELECT 
-			qq.quiz_id, qq.question_id, qq.points, qq.order_index,
-			q.bank_id, q.type, q.prompt, q.media_type, q.media_url, q.media_settings, q.options, q.explanation, q.created_at, q.updated_at
-		FROM quiz_questions qq
-		JOIN questions q ON q.id = qq.question_id
-		WHERE qq.quiz_id = $1
-		ORDER BY qq.order_index ASC, qq.question_id ASC
-	`
-	qRows, err := r.db.Pool.Query(ctx, qQuery, id)
-	if err != nil {
-		return nil, fmt.Errorf("query quiz questions: %w", err)
-	}
-	defer qRows.Close()
-
-	detail.Questions = make([]models.QuizQuestionDetail, 0)
-	for qRows.Next() {
-		var qq models.QuizQuestionDetail
-		var optionsJSON []byte
-		var mediaSettingsJSON []byte
-
-		if err := qRows.Scan(
-			&qq.QuizID, &qq.QuestionID, &qq.Points, &qq.OrderIndex,
-			&qq.Question.BankID, &qq.Question.Type, &qq.Question.Prompt,
-			&qq.Question.MediaType, &qq.Question.MediaURL, &mediaSettingsJSON,
-			&optionsJSON, &qq.Question.Explanation, &qq.Question.CreatedAt, &qq.Question.UpdatedAt,
-		); err != nil {
-			return nil, fmt.Errorf("scan quiz question row: %w", err)
-		}
-		qq.Question.ID = qq.QuestionID
-
-		if len(optionsJSON) > 0 {
-			_ = json.Unmarshal(optionsJSON, &qq.Question.Options)
-		} else {
-			qq.Question.Options = []models.QuestionOption{}
-		}
-
-		if len(mediaSettingsJSON) > 0 {
-			qq.Question.MediaSettings = mediaSettingsJSON
-		} else {
-			qq.Question.MediaSettings = json.RawMessage("{}")
-		}
-
-		detail.Questions = append(detail.Questions, qq)
-	}
-
-	return &detail, nil
-}
-
-func (r *AssessmentRepository) CreateQuiz(ctx context.Context, req *models.CreateQuizRequest) (*models.QuizListItem, error) {
-	var sectionIDParam *string = req.SectionID
-	if sectionIDParam != nil && *sectionIDParam == "" {
-		sectionIDParam = nil
-	}
-
-	duration := req.DurationMinutes
-	if duration <= 0 {
-		duration = 60
-	}
-
-	query := `
-		INSERT INTO quizzes (course_id, section_id, title, description, duration_minutes, start_time, end_time, shuffle_questions)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-		RETURNING id
-	`
-	var id string
-	err := r.db.Pool.QueryRow(ctx, query,
-		req.CourseID, sectionIDParam, req.Title, req.Description, duration, req.StartTime, req.EndTime, req.ShuffleQuestions,
-	).Scan(&id)
-	if err != nil {
-		return nil, fmt.Errorf("insert quiz: %w", err)
-	}
-
-	detail, err := r.GetQuizByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return &detail.QuizListItem, nil
-}
-
-func (r *AssessmentRepository) UpdateQuiz(ctx context.Context, id string, req *models.UpdateQuizRequest) (*models.QuizListItem, error) {
-	var sectionIDParam *string = req.SectionID
-	if sectionIDParam != nil && *sectionIDParam == "" {
-		sectionIDParam = nil
-	}
-
-	duration := req.DurationMinutes
-	if duration <= 0 {
-		duration = 60
-	}
-
-	query := `
-		UPDATE quizzes
-		SET section_id = $1, title = $2, description = $3, duration_minutes = $4, start_time = $5, end_time = $6, shuffle_questions = $7, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $8
-	`
-	cmd, err := r.db.Pool.Exec(ctx, query,
-		sectionIDParam, req.Title, req.Description, duration, req.StartTime, req.EndTime, req.ShuffleQuestions, id,
-	)
-	if err != nil {
-		return nil, fmt.Errorf("update quiz: %w", err)
-	}
-	if cmd.RowsAffected() == 0 {
-		return nil, errors.New("kuis tidak ditemukan")
-	}
-
-	detail, err := r.GetQuizByID(ctx, id)
-	if err != nil {
-		return nil, err
-	}
-	return &detail.QuizListItem, nil
-}
-
-func (r *AssessmentRepository) DeleteQuiz(ctx context.Context, id string) error {
-	cmd, err := r.db.Pool.Exec(ctx, "DELETE FROM quizzes WHERE id = $1", id)
-	if err != nil {
-		return fmt.Errorf("delete quiz: %w", err)
-	}
-	if cmd.RowsAffected() == 0 {
-		return errors.New("kuis tidak ditemukan")
-	}
-	return nil
-}
-
-func (r *AssessmentRepository) AddQuestionToQuiz(ctx context.Context, quizID string, req *models.AddQuizQuestionRequest) error {
-	points := req.Points
-	if points <= 0 {
-		points = 10.00
-	}
-	orderIndex := req.OrderIndex
-	if orderIndex <= 0 {
-		// Dapatkan index tertinggi saat ini
-		var maxOrder int
-		_ = r.db.Pool.QueryRow(ctx, "SELECT COALESCE(MAX(order_index), 0) FROM quiz_questions WHERE quiz_id = $1", quizID).Scan(&maxOrder)
-		orderIndex = maxOrder + 1
-	}
-
-	query := `
-		INSERT INTO quiz_questions (quiz_id, question_id, points, order_index)
-		VALUES ($1, $2, $3, $4)
-		ON CONFLICT (quiz_id, question_id) 
-		DO UPDATE SET points = EXCLUDED.points, order_index = EXCLUDED.order_index
-	`
-	_, err := r.db.Pool.Exec(ctx, query, quizID, req.QuestionID, points, orderIndex)
-	if err != nil {
-		return fmt.Errorf("add question to quiz: %w", err)
-	}
-	return nil
-}
-
-func (r *AssessmentRepository) RemoveQuestionFromQuiz(ctx context.Context, quizID string, questionID string) error {
-	cmd, err := r.db.Pool.Exec(ctx, "DELETE FROM quiz_questions WHERE quiz_id = $1 AND question_id = $2", quizID, questionID)
-	if err != nil {
-		return fmt.Errorf("remove question from quiz: %w", err)
-	}
-	if cmd.RowsAffected() == 0 {
-		return errors.New("pertanyaan kuis tidak ditemukan")
-	}
 	return nil
 }

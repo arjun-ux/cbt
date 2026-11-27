@@ -37,30 +37,6 @@ const routes = [
     meta: { requiresAuth: true, roles: ['super_admin'] }
   },
   {
-    path: '/admin/courses',
-    name: 'admin-courses',
-    component: () => import('@/views/admin/CoursesView.vue'),
-    meta: { requiresAuth: true, roles: ['super_admin'] }
-  },
-  {
-    path: '/admin/courses/:id',
-    name: 'admin-course-detail',
-    component: () => import('@/views/admin/CourseDetailView.vue'),
-    meta: { requiresAuth: true, roles: ['super_admin'] }
-  },
-  {
-    path: '/admin/courses/:id/lessons/create',
-    name: 'admin-lesson-create',
-    component: () => import('@/views/admin/LessonEditorView.vue'),
-    meta: { requiresAuth: true, roles: ['super_admin'] }
-  },
-  {
-    path: '/admin/courses/:id/lessons/:lessonId/edit',
-    name: 'admin-lesson-edit',
-    component: () => import('@/views/admin/LessonEditorView.vue'),
-    meta: { requiresAuth: true, roles: ['super_admin'] }
-  },
-  {
     path: '/admin/question-banks',
     name: 'admin-question-banks',
     component: () => import('@/views/admin/QuestionBanksView.vue'),
@@ -111,12 +87,6 @@ const routes = [
     meta: { requiresAuth: true, roles: ['super_admin'] }
   },
   {
-    path: '/admin/gradebook',
-    name: 'admin-gradebook',
-    component: () => import('@/views/admin/GradebookView.vue'),
-    meta: { requiresAuth: true, roles: ['super_admin'] }
-  },
-  {
     path: '/admin/settings',
     name: 'admin-settings',
     component: () => import('@/views/admin/SettingsView.vue'),
@@ -129,30 +99,6 @@ const routes = [
     meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
   },
   {
-    path: '/teacher/courses',
-    name: 'teacher-courses',
-    component: () => import('@/views/admin/CoursesView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
-  },
-  {
-    path: '/teacher/courses/:id',
-    name: 'teacher-course-detail',
-    component: () => import('@/views/admin/CourseDetailView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
-  },
-  {
-    path: '/teacher/courses/:id/lessons/create',
-    name: 'teacher-lesson-create',
-    component: () => import('@/views/admin/LessonEditorView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
-  },
-  {
-    path: '/teacher/courses/:id/lessons/:lessonId/edit',
-    name: 'teacher-lesson-edit',
-    component: () => import('@/views/admin/LessonEditorView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
-  },
-  {
     path: '/teacher/question-banks',
     name: 'teacher-question-banks',
     component: () => import('@/views/admin/QuestionBanksView.vue'),
@@ -162,12 +108,6 @@ const routes = [
     path: '/teacher/question-banks/:id',
     name: 'teacher-question-bank-detail',
     component: () => import('@/views/admin/QuestionBankDetailView.vue'),
-    meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
-  },
-  {
-    path: '/teacher/gradebook',
-    name: 'teacher-gradebook',
-    component: () => import('@/views/admin/GradebookView.vue'),
     meta: { requiresAuth: true, roles: ['teacher', 'super_admin'] }
   },
   {
@@ -197,6 +137,22 @@ const routes = [
   {
     path: '/admin/guide',
     redirect: '/guide'
+  },
+  {
+    path: '/admin/courses',
+    redirect: '/admin/exam-center'
+  },
+  {
+    path: '/teacher/courses',
+    redirect: '/teacher/question-banks'
+  },
+  {
+    path: '/admin/gradebook',
+    redirect: '/admin/exam-grading'
+  },
+  {
+    path: '/teacher/gradebook',
+    redirect: '/teacher/question-banks'
   },
   {
     path: '/:pathMatch(.*)*',

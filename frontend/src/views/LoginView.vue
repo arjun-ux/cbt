@@ -73,21 +73,21 @@ const handleSubmit = async () => {
               <GraduationCap class="w-5 h-5" />
             </div>
             <div>
-              <h1 class="text-sm font-bold tracking-tight text-brand-dark">LMSchool</h1>
-              <p class="text-[11px] text-brand-muted">Sistem Manajemen Pembelajaran</p>
+              <h1 class="text-sm font-bold tracking-tight text-brand-dark">CBT Exam Center</h1>
+              <p class="text-[11px] text-brand-muted">Sistem Asesmen Sekolah Mandiri</p>
             </div>
           </div>
 
           <div class="mt-8 space-y-2.5">
             <div class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded bg-white border border-brand-border text-brand-dark text-xs font-semibold">
               <span class="w-1.5 h-1.5 rounded-full bg-brand-gold"></span>
-              Tahun Ajaran 2026/2027
+              School Exam Center 2.0
             </div>
             <h2 class="text-lg md:text-xl font-bold text-brand-dark leading-snug">
-              Portal Pembelajaran dan Administrasi Akademik
+              Portal Ujian Berbasis Komputer & Bank Soal
             </h2>
             <p class="text-xs text-brand-muted leading-relaxed">
-              Akses silabus kursus, pengumpulan tugas, pengerjaan evaluasi, rekap presensi, dan buku nilai dalam satu sistem terpusat.
+              Pelaksanaan ujian sekolah terstandar, pengacakan opsi deterministik, pengawasan ruang ujian, dan sinkronisasi lembar jawaban mandiri.
             </p>
           </div>
         </div>
@@ -98,8 +98,8 @@ const handleSubmit = async () => {
               <FileCheck class="w-4 h-4 text-brand-gold" />
             </div>
             <div>
-              <p class="font-bold text-brand-dark">Evaluasi dan Rekap Nilai</p>
-              <p class="text-[10px] text-brand-muted">Tugas, kuis online, dan nilai akhir</p>
+              <p class="font-bold text-brand-dark">CBT & Bank Soal Mandiri</p>
+              <p class="text-[10px] text-brand-muted">Import DOCX OMML, token dinamis, & berita acara</p>
             </div>
           </div>
         </div>

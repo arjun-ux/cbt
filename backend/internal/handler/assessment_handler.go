@@ -32,6 +32,15 @@ func getUserIDFromContext(r *http.Request) string {
 	return ""
 }
 
+func isSuperOrAcademicAdmin(roles []string) bool {
+	for _, r := range roles {
+		if r == "super_admin" || r == "academic_admin" {
+			return true
+		}
+	}
+	return false
+}
+
 // ============================================================================
 // 1. BANK SOAL (QUESTION BANKS)
 // ============================================================================
@@ -141,7 +150,6 @@ func (h *AssessmentHandler) DownloadQuestionImportTemplate(w http.ResponseWriter
 func (h *AssessmentHandler) ValidateQuestionImport(w http.ResponseWriter, r *http.Request) {
 	bankID := chi.URLParam(r, "id")
 
-	// Batas pembacaan 50 MB
 	if err := r.ParseMultipartForm(50 << 20); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Ukuran form unggahan terlalu besar atau tidak valid", err.Error())
 		return
@@ -258,187 +266,4 @@ func (h *AssessmentHandler) DeleteQuestion(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	models.RespondSuccess(w, "Butir soal berhasil dihapus permanen", nil)
-}
-
-// ============================================================================
-// 3. TUGAS (ASSIGNMENTS) & PENGUMPULAN
-// ============================================================================
-
-func (h *AssessmentHandler) ListAssignmentsByCourse(w http.ResponseWriter, r *http.Request) {
-	courseID := chi.URLParam(r, "courseId")
-	list, err := h.service.GetAssignmentsByCourse(r.Context(), courseID)
-	if err != nil {
-		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat daftar tugas", err.Error())
-		return
-	}
-	models.RespondSuccess(w, "Daftar tugas kursus berhasil dimuat", list)
-}
-
-func (h *AssessmentHandler) GetAssignment(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	detail, err := h.service.GetAssignmentByID(r.Context(), id)
-	if err != nil {
-		models.RespondError(w, http.StatusNotFound, "Tugas tidak ditemukan", err.Error())
-		return
-	}
-	models.RespondSuccess(w, "Detail tugas berhasil dimuat", detail)
-}
-
-func (h *AssessmentHandler) CreateAssignment(w http.ResponseWriter, r *http.Request) {
-	courseID := chi.URLParam(r, "courseId")
-	var req models.CreateAssignmentRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
-		return
-	}
-	req.CourseID = courseID
-
-	created, err := h.service.CreateAssignment(r.Context(), &req)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondCreated(w, "Tugas berhasil dibuat", created)
-}
-
-func (h *AssessmentHandler) UpdateAssignment(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	var req models.UpdateAssignmentRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
-		return
-	}
-
-	updated, err := h.service.UpdateAssignment(r.Context(), id, &req)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Tugas berhasil diperbarui", updated)
-}
-
-func (h *AssessmentHandler) DeleteAssignment(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if err := h.service.DeleteAssignment(r.Context(), id); err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Tugas berhasil dihapus permanen", nil)
-}
-
-func (h *AssessmentHandler) GetSubmissions(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	submissions, err := h.service.GetSubmissions(r.Context(), id)
-	if err != nil {
-		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat rekap pengumpulan tugas", err.Error())
-		return
-	}
-	models.RespondSuccess(w, "Daftar pengumpulan tugas berhasil dimuat", submissions)
-}
-
-func (h *AssessmentHandler) GradeSubmission(w http.ResponseWriter, r *http.Request) {
-	submissionID := chi.URLParam(r, "submissionId")
-	var req models.GradeSubmissionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
-		return
-	}
-
-	if err := h.service.GradeSubmission(r.Context(), submissionID, &req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Nilai tugas berhasil disimpan", nil)
-}
-
-// ============================================================================
-// 4. KUIS (QUIZZES) & PERTANYAAN KUIS
-// ============================================================================
-
-func (h *AssessmentHandler) ListQuizzesByCourse(w http.ResponseWriter, r *http.Request) {
-	courseID := chi.URLParam(r, "courseId")
-	list, err := h.service.GetQuizzesByCourse(r.Context(), courseID)
-	if err != nil {
-		models.RespondError(w, http.StatusInternalServerError, "Gagal memuat daftar kuis", err.Error())
-		return
-	}
-	models.RespondSuccess(w, "Daftar kuis kursus berhasil dimuat", list)
-}
-
-func (h *AssessmentHandler) GetQuiz(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	detail, err := h.service.GetQuizByID(r.Context(), id)
-	if err != nil {
-		models.RespondError(w, http.StatusNotFound, "Kuis tidak ditemukan", err.Error())
-		return
-	}
-	models.RespondSuccess(w, "Detail kuis berhasil dimuat", detail)
-}
-
-func (h *AssessmentHandler) CreateQuiz(w http.ResponseWriter, r *http.Request) {
-	courseID := chi.URLParam(r, "courseId")
-	var req models.CreateQuizRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
-		return
-	}
-	req.CourseID = courseID
-
-	created, err := h.service.CreateQuiz(r.Context(), &req)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondCreated(w, "Kuis berhasil dibuat", created)
-}
-
-func (h *AssessmentHandler) UpdateQuiz(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	var req models.UpdateQuizRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
-		return
-	}
-
-	updated, err := h.service.UpdateQuiz(r.Context(), id, &req)
-	if err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Kuis berhasil diperbarui", updated)
-}
-
-func (h *AssessmentHandler) DeleteQuiz(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if err := h.service.DeleteQuiz(r.Context(), id); err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Kuis berhasil dihapus permanen", nil)
-}
-
-func (h *AssessmentHandler) AddQuestionToQuiz(w http.ResponseWriter, r *http.Request) {
-	quizID := chi.URLParam(r, "id")
-	var req models.AddQuizQuestionRequest
-	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
-		return
-	}
-
-	if err := h.service.AddQuestionToQuiz(r.Context(), quizID, &req); err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Pertanyaan berhasil ditautkan ke kuis", nil)
-}
-
-func (h *AssessmentHandler) RemoveQuestionFromQuiz(w http.ResponseWriter, r *http.Request) {
-	quizID := chi.URLParam(r, "id")
-	questionID := chi.URLParam(r, "questionId")
-
-	if err := h.service.RemoveQuestionFromQuiz(r.Context(), quizID, questionID); err != nil {
-		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
-		return
-	}
-	models.RespondSuccess(w, "Pertanyaan berhasil dilepas dari kuis", nil)
 }

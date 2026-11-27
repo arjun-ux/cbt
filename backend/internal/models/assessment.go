@@ -163,20 +163,20 @@ type GradeSubmissionRequest struct {
 
 // QuizListItem represents a quiz in a course syllabus or list
 type QuizListItem struct {
-	ID                string    `json:"id"`
-	CourseID          string    `json:"course_id"`
-	SectionID         *string   `json:"section_id"`
-	Title             string    `json:"title"`
-	Description       *string   `json:"description"`
-	DurationMinutes   int       `json:"duration_minutes"`
-	StartTime         time.Time `json:"start_time"`
-	EndTime           time.Time `json:"end_time"`
-	ShuffleQuestions  bool      `json:"shuffle_questions"`
-	QuestionCount     int       `json:"question_count"`
-	TotalPoints       float64   `json:"total_points"`
-	AttemptsCount     int       `json:"attempts_count"`
-	CreatedAt         time.Time `json:"created_at"`
-	UpdatedAt         time.Time `json:"updated_at"`
+	ID               string    `json:"id"`
+	CourseID         string    `json:"course_id"`
+	SectionID        *string   `json:"section_id"`
+	Title            string    `json:"title"`
+	Description      *string   `json:"description"`
+	DurationMinutes  int       `json:"duration_minutes"`
+	StartTime        time.Time `json:"start_time"`
+	EndTime          time.Time `json:"end_time"`
+	ShuffleQuestions bool      `json:"shuffle_questions"`
+	QuestionCount    int       `json:"question_count"`
+	TotalPoints      float64   `json:"total_points"`
+	AttemptsCount    int       `json:"attempts_count"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
 // QuizDetail represents a quiz with attached questions
@@ -225,6 +225,7 @@ type AddQuizQuestionRequest struct {
 }
 
 // QuestionImportRow represents a single question row parsed from Excel during import
+// QuestionImportRow represents a single question row parsed from DOCX/Excel during import
 type QuestionImportRow struct {
 	RowNumber    int      `json:"row_number"`
 	Type         string   `json:"type"` // "multiple_choice" or "essay"

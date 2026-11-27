@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 	"lms-backend/internal/database"
 	"lms-backend/internal/models"
 )
@@ -19,6 +18,40 @@ type UserRepository struct {
 
 func NewUserRepository(db *database.DB) *UserRepository {
 	return &UserRepository{db: db}
+}
+
+type scannable interface {
+	Scan(dest ...interface{}) error
+}
+
+func scanUserRow(row scannable) (*models.User, error) {
+	var u models.User
+	var emailVerifiedStr, lastLoginStr, deletedAtStr *string
+	var createdAtStr, updatedAtStr string
+
+	err := row.Scan(
+		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone,
+		&u.AvatarURL, &u.Status, &emailVerifiedStr, &lastLoginStr,
+		&createdAtStr, &updatedAtStr, &deletedAtStr,
+	)
+	if err != nil {
+		if errors.Is(err, database.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+
+	u.EmailVerifiedAt = parseSQLiteTime(emailVerifiedStr)
+	u.LastLoginAt = parseSQLiteTime(lastLoginStr)
+	u.DeletedAt = parseSQLiteTime(deletedAtStr)
+	if t := parseSQLiteTime(&createdAtStr); t != nil {
+		u.CreatedAt = *t
+	}
+	if t := parseSQLiteTime(&updatedAtStr); t != nil {
+		u.UpdatedAt = *t
+	}
+
+	return &u, nil
 }
 
 func (r *UserRepository) FindByEmailOrUsername(ctx context.Context, identifier string) (*models.User, error) {
@@ -36,22 +69,7 @@ func (r *UserRepository) FindByEmailOrUsername(ctx context.Context, identifier s
 		  AND u.deleted_at IS NULL
 		LIMIT 1;
 	`
-
-	var u models.User
-	err := r.db.Pool.QueryRow(ctx, query, cleanIdentifier).Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone,
-		&u.AvatarURL, &u.Status, &u.EmailVerifiedAt, &u.LastLoginAt,
-		&u.CreatedAt, &u.UpdatedAt, &u.DeletedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil // Tidak ditemukan
-		}
-		return nil, err
-	}
-
-	return &u, nil
+	return scanUserRow(r.db.Pool.QueryRow(ctx, query, cleanIdentifier))
 }
 
 func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*models.User, error) {
@@ -63,22 +81,7 @@ func (r *UserRepository) FindByUsername(ctx context.Context, username string) (*
 		WHERE LOWER(username) = $1 AND deleted_at IS NULL
 		LIMIT 1;
 	`
-
-	var u models.User
-	err := r.db.Pool.QueryRow(ctx, query, clean).Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone,
-		&u.AvatarURL, &u.Status, &u.EmailVerifiedAt, &u.LastLoginAt,
-		&u.CreatedAt, &u.UpdatedAt, &u.DeletedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return &u, nil
+	return scanUserRow(r.db.Pool.QueryRow(ctx, query, clean))
 }
 
 func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*models.User, error) {
@@ -90,22 +93,7 @@ func (r *UserRepository) FindByEmail(ctx context.Context, email string) (*models
 		WHERE LOWER(email) = $1 AND deleted_at IS NULL
 		LIMIT 1;
 	`
-
-	var u models.User
-	err := r.db.Pool.QueryRow(ctx, query, clean).Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone,
-		&u.AvatarURL, &u.Status, &u.EmailVerifiedAt, &u.LastLoginAt,
-		&u.CreatedAt, &u.UpdatedAt, &u.DeletedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return &u, nil
+	return scanUserRow(r.db.Pool.QueryRow(ctx, query, clean))
 }
 
 func (r *UserRepository) FindByStudentNumber(ctx context.Context, studentNumber string) (*models.User, error) {
@@ -118,22 +106,7 @@ func (r *UserRepository) FindByStudentNumber(ctx context.Context, studentNumber 
 		WHERE sp.student_number = $1 AND u.deleted_at IS NULL
 		LIMIT 1;
 	`
-
-	var u models.User
-	err := r.db.Pool.QueryRow(ctx, query, clean).Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone,
-		&u.AvatarURL, &u.Status, &u.EmailVerifiedAt, &u.LastLoginAt,
-		&u.CreatedAt, &u.UpdatedAt, &u.DeletedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return &u, nil
+	return scanUserRow(r.db.Pool.QueryRow(ctx, query, clean))
 }
 
 func (r *UserRepository) FindByEmployeeNumber(ctx context.Context, employeeNumber string) (*models.User, error) {
@@ -146,22 +119,7 @@ func (r *UserRepository) FindByEmployeeNumber(ctx context.Context, employeeNumbe
 		WHERE tp.employee_number = $1 AND u.deleted_at IS NULL
 		LIMIT 1;
 	`
-
-	var u models.User
-	err := r.db.Pool.QueryRow(ctx, query, clean).Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone,
-		&u.AvatarURL, &u.Status, &u.EmailVerifiedAt, &u.LastLoginAt,
-		&u.CreatedAt, &u.UpdatedAt, &u.DeletedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return &u, nil
+	return scanUserRow(r.db.Pool.QueryRow(ctx, query, clean))
 }
 
 func (r *UserRepository) FindByID(ctx context.Context, id uuid.UUID) (*models.User, error) {
@@ -172,22 +130,7 @@ func (r *UserRepository) FindByID(ctx context.Context, id uuid.UUID) (*models.Us
 		WHERE id = $1 AND deleted_at IS NULL
 		LIMIT 1;
 	`
-
-	var u models.User
-	err := r.db.Pool.QueryRow(ctx, query, id).Scan(
-		&u.ID, &u.Username, &u.Email, &u.PasswordHash, &u.FullName, &u.Phone,
-		&u.AvatarURL, &u.Status, &u.EmailVerifiedAt, &u.LastLoginAt,
-		&u.CreatedAt, &u.UpdatedAt, &u.DeletedAt,
-	)
-
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			return nil, nil
-		}
-		return nil, err
-	}
-
-	return &u, nil
+	return scanUserRow(r.db.Pool.QueryRow(ctx, query, id))
 }
 
 func (r *UserRepository) FindUserRoles(ctx context.Context, userID uuid.UUID) ([]string, error) {
@@ -218,30 +161,59 @@ func (r *UserRepository) FindUserRoles(ctx context.Context, userID uuid.UUID) ([
 }
 
 func (r *UserRepository) FindUserPermissions(ctx context.Context, userID uuid.UUID) ([]string, error) {
-	query := `
-		SELECT DISTINCT p.name
-		FROM permissions p
-		JOIN role_permissions rp ON p.id = rp.permission_id
-		JOIN user_roles ur ON rp.role_id = ur.role_id
-		WHERE ur.user_id = $1
-		ORDER BY p.name;
-	`
-
-	rows, err := r.db.Pool.Query(ctx, query, userID)
+	roles, err := r.FindUserRoles(ctx, userID)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 
-	var perms []string
-	for rows.Next() {
-		var pName string
-		if err := rows.Scan(&pName); err != nil {
-			return nil, err
+	permMap := make(map[string]bool)
+	for _, role := range roles {
+		switch role {
+		case "super_admin":
+			for _, p := range []string{
+				"users.view", "users.create", "users.edit", "users.delete",
+				"academic.view", "academic.manage",
+				"question_banks.view", "question_banks.manage",
+				"cbt.view", "cbt.manage", "cbt.proctor",
+			} {
+				permMap[p] = true
+			}
+		case "academic_admin":
+			for _, p := range []string{
+				"users.view", "users.create", "users.edit",
+				"academic.view", "academic.manage",
+				"question_banks.view", "question_banks.manage",
+				"cbt.view", "cbt.manage", "cbt.proctor",
+			} {
+				permMap[p] = true
+			}
+		case "teacher":
+			for _, p := range []string{
+				"academic.view",
+				"question_banks.view", "question_banks.manage",
+				"cbt.view", "cbt.manage", "cbt.proctor",
+			} {
+				permMap[p] = true
+			}
+		case "proctor":
+			for _, p := range []string{
+				"cbt.view", "cbt.proctor",
+			} {
+				permMap[p] = true
+			}
+		case "student":
+			for _, p := range []string{
+				"cbt.take",
+			} {
+				permMap[p] = true
+			}
 		}
-		perms = append(perms, pName)
 	}
 
+	var perms []string
+	for p := range permMap {
+		perms = append(perms, p)
+	}
 	return perms, nil
 }
 
@@ -339,14 +311,14 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 			COALESCE(tp.employee_number, sp.student_number) AS identifier_number,
 			tp.specialization,
 			sp.current_grade_level,
-			sp.enrollment_status,
+			u.status AS enrollment_status,
 			u.last_login_at, u.created_at,
 			COALESCE(
-				(SELECT array_agg(r.name) 
+				(SELECT GROUP_CONCAT(r.name) 
 				 FROM roles r 
 				 JOIN user_roles ur ON r.id = ur.role_id 
 				 WHERE ur.user_id = u.id),
-				ARRAY[]::varchar[]
+				''
 			) AS roles
 		FROM users u
 		LEFT JOIN teacher_profiles tp ON u.id = tp.user_id
@@ -365,14 +337,26 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 	items := make([]models.UserListItem, 0)
 	for rows.Next() {
 		var item models.UserListItem
+		var rolesStr string
+		var lastLoginStr *string
+		var createdAtStr string
 		err := rows.Scan(
 			&item.ID, &item.Username, &item.Email, &item.FullName, &item.Phone, &item.Status,
 			&item.IdentifierNumber, &item.Specialization, &item.CurrentGradeLevel,
 			&item.EnrollmentStatus,
-			&item.LastLoginAt, &item.CreatedAt, &item.Roles,
+			&lastLoginStr, &createdAtStr, &rolesStr,
 		)
 		if err != nil {
 			return nil, 0, err
+		}
+		item.LastLoginAt = parseSQLiteTime(lastLoginStr)
+		if t := parseSQLiteTime(&createdAtStr); t != nil {
+			item.CreatedAt = *t
+		}
+		if rolesStr != "" {
+			item.Roles = strings.Split(rolesStr, ",")
+		} else {
+			item.Roles = []string{}
 		}
 		items = append(items, item)
 	}
@@ -398,32 +382,41 @@ func (r *UserRepository) GetUserDetail(ctx context.Context, id uuid.UUID) (*mode
 
 	// Cek Teacher Profile
 	var tp models.TeacherProfile
+	var tpCreatedStr, tpUpdatedStr string
 	tpQuery := `
 		SELECT id, user_id, employee_number, specialization, bio, created_at, updated_at
 		FROM teacher_profiles WHERE user_id = $1 LIMIT 1;
 	`
 	err = r.db.Pool.QueryRow(ctx, tpQuery, id).Scan(
-		&tp.ID, &tp.UserID, &tp.EmployeeNumber, &tp.Specialization, &tp.Bio, &tp.CreatedAt, &tp.UpdatedAt,
+		&tp.ID, &tp.UserID, &tp.EmployeeNumber, &tp.Specialization, &tp.Bio, &tpCreatedStr, &tpUpdatedStr,
 	)
 	if err == nil {
+		if t := parseSQLiteTime(&tpCreatedStr); t != nil {
+			tp.CreatedAt = *t
+		}
+		if t := parseSQLiteTime(&tpUpdatedStr); t != nil {
+			tp.UpdatedAt = *t
+		}
 		detail.TeacherProfile = &tp
 	}
 
 	// Cek Student Profile
 	var sp models.StudentProfile
-	var birthDate *time.Time
+	var spCreatedStr, spUpdatedStr string
 	spQuery := `
 		SELECT id, user_id, student_number, gender, birth_date, address, current_grade_level, enrollment_status, graduation_date, created_at, updated_at
 		FROM student_profiles WHERE user_id = $1 LIMIT 1;
 	`
 	err = r.db.Pool.QueryRow(ctx, spQuery, id).Scan(
-		&sp.ID, &sp.UserID, &sp.StudentNumber, &sp.Gender, &birthDate, &sp.Address,
-		&sp.CurrentGradeLevel, &sp.EnrollmentStatus, &sp.GraduationDate, &sp.CreatedAt, &sp.UpdatedAt,
+		&sp.ID, &sp.UserID, &sp.StudentNumber, &sp.Gender, &sp.BirthDate, &sp.Address,
+		&sp.CurrentGradeLevel, &sp.EnrollmentStatus, &sp.GraduationDate, &spCreatedStr, &spUpdatedStr,
 	)
 	if err == nil {
-		if birthDate != nil {
-			bdStr := birthDate.Format("2006-01-02")
-			sp.BirthDate = &bdStr
+		if t := parseSQLiteTime(&spCreatedStr); t != nil {
+			sp.CreatedAt = *t
+		}
+		if t := parseSQLiteTime(&spUpdatedStr); t != nil {
+			sp.UpdatedAt = *t
 		}
 		detail.StudentProfile = &sp
 	}
@@ -511,17 +504,17 @@ func (r *UserRepository) CreateUser(ctx context.Context, req *models.CreateUserR
 		var targetClassID *string
 		if req.ClassName != nil && strings.TrimSpace(*req.ClassName) != "" {
 			var cid string
-			if err := tx.QueryRow(ctx, `SELECT id::text FROM classes WHERE LOWER(name) = LOWER($1) AND deleted_at IS NULL LIMIT 1;`, strings.TrimSpace(*req.ClassName)).Scan(&cid); err == nil {
+			if err := tx.QueryRow(ctx, `SELECT id FROM classes WHERE LOWER(name) = LOWER($1) LIMIT 1;`, strings.TrimSpace(*req.ClassName)).Scan(&cid); err == nil {
 				targetClassID = &cid
 			}
 		}
 		if targetClassID == nil && grade > 0 {
 			var cid string
 			findClassQuery := `
-				SELECT c.id::text 
+				SELECT c.id 
 				FROM classes c
 				JOIN semesters s ON c.semester_id = s.id
-				WHERE c.grade_level = $1 AND c.deleted_at IS NULL
+				WHERE c.grade_level = $1
 				ORDER BY s.is_active DESC, c.name ASC 
 				LIMIT 1;
 			`
@@ -530,12 +523,13 @@ func (r *UserRepository) CreateUser(ctx context.Context, req *models.CreateUserR
 			}
 		}
 		if targetClassID != nil {
+			newCSID := uuid.New().String()
 			enrollQuery := `
-				INSERT INTO class_students (class_id, student_id, academic_status, enrolled_at)
-				VALUES ($1::uuid, $2::uuid, 'active', CURRENT_TIMESTAMP)
+				INSERT INTO class_students (id, class_id, student_id, academic_status, enrolled_at)
+				VALUES ($1, $2, $3, 'active', datetime('now'))
 				ON CONFLICT (class_id, student_id) DO NOTHING;
 			`
-			_, _ = tx.Exec(ctx, enrollQuery, *targetClassID, studentProfileID)
+			_, _ = tx.Exec(ctx, enrollQuery, newCSID, *targetClassID, studentProfileID)
 		}
 	}
 
@@ -649,12 +643,31 @@ func (r *UserRepository) DeleteUser(ctx context.Context, id uuid.UUID) error {
 	return nil
 }
 
+func buildUserPlaceholders(start, count int) string {
+	if count <= 0 {
+		return ""
+	}
+	var b strings.Builder
+	for i := 0; i < count; i++ {
+		if i > 0 {
+			b.WriteString(", ")
+		}
+		b.WriteString(fmt.Sprintf("$%d", start+i))
+	}
+	return b.String()
+}
+
 func (r *UserRepository) BatchDeleteUsers(ctx context.Context, ids []uuid.UUID) (int64, error) {
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	query := `DELETE FROM users WHERE id = ANY($1);`
-	res, err := r.db.Pool.Exec(ctx, query, ids)
+	placeholders := buildUserPlaceholders(1, len(ids))
+	query := fmt.Sprintf("DELETE FROM users WHERE id IN (%s);", placeholders)
+	args := make([]interface{}, len(ids))
+	for i, id := range ids {
+		args[i] = id.String()
+	}
+	res, err := r.db.Pool.Exec(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -665,12 +678,18 @@ func (r *UserRepository) BatchUpdateUserStatus(ctx context.Context, ids []uuid.U
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	query := `
+	placeholders := buildUserPlaceholders(2, len(ids))
+	query := fmt.Sprintf(`
 		UPDATE users 
 		SET status = $1, updated_at = CURRENT_TIMESTAMP 
-		WHERE id = ANY($2) AND deleted_at IS NULL;
-	`
-	res, err := r.db.Pool.Exec(ctx, query, status, ids)
+		WHERE id IN (%s) AND deleted_at IS NULL;
+	`, placeholders)
+	args := make([]interface{}, 1+len(ids))
+	args[0] = status
+	for i, id := range ids {
+		args[1+i] = id.String()
+	}
+	res, err := r.db.Pool.Exec(ctx, query, args...)
 	if err != nil {
 		return 0, err
 	}
@@ -684,16 +703,19 @@ func (r *UserRepository) FindExistingUsernames(ctx context.Context, usernames []
 	}
 
 	lowerUsernames := make([]string, len(usernames))
+	args := make([]interface{}, len(usernames))
 	for i, u := range usernames {
 		lowerUsernames[i] = strings.ToLower(strings.TrimSpace(u))
+		args[i] = lowerUsernames[i]
 	}
 
-	query := `
+	placeholders := buildUserPlaceholders(1, len(usernames))
+	query := fmt.Sprintf(`
 		SELECT LOWER(username) 
 		FROM users 
-		WHERE LOWER(username) = ANY($1) AND deleted_at IS NULL;
-	`
-	rows, err := r.db.Pool.Query(ctx, query, lowerUsernames)
+		WHERE LOWER(username) IN (%s) AND deleted_at IS NULL;
+	`, placeholders)
+	rows, err := r.db.Pool.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -714,7 +736,7 @@ func (r *UserRepository) FindExistingEmails(ctx context.Context, emails []string
 		return result, nil
 	}
 
-	var validEmails []string
+	var validEmails []interface{}
 	for _, e := range emails {
 		clean := strings.ToLower(strings.TrimSpace(e))
 		if clean != "" {
@@ -725,12 +747,13 @@ func (r *UserRepository) FindExistingEmails(ctx context.Context, emails []string
 		return result, nil
 	}
 
-	query := `
+	placeholders := buildUserPlaceholders(1, len(validEmails))
+	query := fmt.Sprintf(`
 		SELECT LOWER(email) 
 		FROM users 
-		WHERE LOWER(email) = ANY($1) AND deleted_at IS NULL;
-	`
-	rows, err := r.db.Pool.Query(ctx, query, validEmails)
+		WHERE LOWER(email) IN (%s) AND deleted_at IS NULL;
+	`, placeholders)
+	rows, err := r.db.Pool.Query(ctx, query, validEmails...)
 	if err != nil {
 		return nil, err
 	}
@@ -751,7 +774,7 @@ func (r *UserRepository) FindExistingStudentNumbers(ctx context.Context, nisns [
 		return result, nil
 	}
 
-	var validNISNs []string
+	var validNISNs []interface{}
 	for _, n := range nisns {
 		clean := strings.TrimSpace(n)
 		if clean != "" {
@@ -762,13 +785,14 @@ func (r *UserRepository) FindExistingStudentNumbers(ctx context.Context, nisns [
 		return result, nil
 	}
 
-	query := `
+	placeholders := buildUserPlaceholders(1, len(validNISNs))
+	query := fmt.Sprintf(`
 		SELECT sp.student_number 
 		FROM student_profiles sp
 		JOIN users u ON sp.user_id = u.id
-		WHERE sp.student_number = ANY($1) AND u.deleted_at IS NULL;
-	`
-	rows, err := r.db.Pool.Query(ctx, query, validNISNs)
+		WHERE sp.student_number IN (%s) AND u.deleted_at IS NULL;
+	`, placeholders)
+	rows, err := r.db.Pool.Query(ctx, query, validNISNs...)
 	if err != nil {
 		return nil, err
 	}
@@ -789,7 +813,7 @@ func (r *UserRepository) FindExistingEmployeeNumbers(ctx context.Context, nips [
 		return result, nil
 	}
 
-	var validNIPs []string
+	var validNIPs []interface{}
 	for _, n := range nips {
 		clean := strings.TrimSpace(n)
 		if clean != "" {
@@ -800,13 +824,14 @@ func (r *UserRepository) FindExistingEmployeeNumbers(ctx context.Context, nips [
 		return result, nil
 	}
 
-	query := `
+	placeholders := buildUserPlaceholders(1, len(validNIPs))
+	query := fmt.Sprintf(`
 		SELECT tp.employee_number 
 		FROM teacher_profiles tp
 		JOIN users u ON tp.user_id = u.id
-		WHERE tp.employee_number = ANY($1) AND u.deleted_at IS NULL;
-	`
-	rows, err := r.db.Pool.Query(ctx, query, validNIPs)
+		WHERE tp.employee_number IN (%s) AND u.deleted_at IS NULL;
+	`, placeholders)
+	rows, err := r.db.Pool.Query(ctx, query, validNIPs...)
 	if err != nil {
 		return nil, err
 	}
@@ -823,22 +848,27 @@ func (r *UserRepository) FindExistingEmployeeNumbers(ctx context.Context, nips [
 
 func (r *UserRepository) AutoEnrollUnassignedStudents(ctx context.Context) (int64, error) {
 	query := `
-		INSERT INTO class_students (class_id, student_id, academic_status, enrolled_at)
-		SELECT c.id, sp.id, 'active', NOW()
-		FROM student_profiles sp
-		JOIN users u ON sp.user_id = u.id AND u.deleted_at IS NULL
-		JOIN LATERAL (
+		INSERT INTO class_students (id, class_id, student_id, academic_status, enrolled_at)
+		SELECT lower(hex(randomblob(16))), (
 			SELECT c2.id 
 			FROM classes c2 
 			JOIN semesters s ON c2.semester_id = s.id
-			WHERE c2.grade_level = sp.current_grade_level AND c2.deleted_at IS NULL 
+			WHERE c2.grade_level = sp.current_grade_level 
 			ORDER BY s.is_active DESC, c2.name ASC 
 			LIMIT 1
-		) c ON true
-		WHERE sp.enrollment_status = 'active'
+		) AS class_id, sp.id, 'active', datetime('now')
+		FROM student_profiles sp
+		JOIN users u ON sp.user_id = u.id AND u.deleted_at IS NULL
+		WHERE u.status = 'active'
 		  AND NOT EXISTS (
 			SELECT 1 FROM class_students cs WHERE cs.student_id = sp.id AND cs.academic_status = 'active'
-		)
+		  )
+		  AND (
+			SELECT c2.id 
+			FROM classes c2 
+			WHERE c2.grade_level = sp.current_grade_level 
+			LIMIT 1
+		  ) IS NOT NULL
 		ON CONFLICT (class_id, student_id) DO NOTHING;
 	`
 	res, err := r.db.Pool.Exec(ctx, query)

@@ -55,41 +55,11 @@ func (s *AcademicService) SetActiveSemester(ctx context.Context, semesterID stri
 }
 
 // ============================================================================
-// 2. PROGRAM SEKOLAH / DEPARTEMEN
+// 2. ROMBONGAN BELAJAR (CLASSES)
 // ============================================================================
 
-func (s *AcademicService) GetDepartments(ctx context.Context) ([]models.Department, error) {
-	return s.repo.GetDepartments(ctx)
-}
-
-func (s *AcademicService) CreateDepartment(ctx context.Context, req *models.CreateDepartmentRequest) (*models.Department, error) {
-	req.Code = strings.ToUpper(strings.TrimSpace(req.Code))
-	req.Name = strings.TrimSpace(req.Name)
-
-	if req.Code == "" {
-		return nil, errors.New("kode program wajib diisi (contoh: REG, BILING, TAHFIDZ)")
-	}
-	if req.Name == "" {
-		return nil, errors.New("nama program wajib diisi")
-	}
-
-	return s.repo.CreateDepartment(ctx, req)
-}
-
-func (s *AcademicService) UpdateDepartment(ctx context.Context, id string, req *models.UpdateDepartmentRequest) (*models.Department, error) {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return nil, errors.New("ID program sekolah wajib disertakan")
-	}
-	return s.repo.UpdateDepartment(ctx, id, req)
-}
-
-// ============================================================================
-// 3. ROMBONGAN BELAJAR (CLASSES)
-// ============================================================================
-
-func (s *AcademicService) GetClasses(ctx context.Context, semesterID, departmentID string, gradeLevel int) ([]models.Class, error) {
-	return s.repo.GetClasses(ctx, semesterID, departmentID, gradeLevel)
+func (s *AcademicService) GetClasses(ctx context.Context, semesterID string, gradeLevel int) ([]models.Class, error) {
+	return s.repo.GetClasses(ctx, semesterID, gradeLevel)
 }
 
 func (s *AcademicService) GetClassByID(ctx context.Context, id string) (*models.Class, error) {
@@ -102,16 +72,13 @@ func (s *AcademicService) GetClassByID(ctx context.Context, id string) (*models.
 func (s *AcademicService) CreateClass(ctx context.Context, req *models.CreateClassRequest) (*models.Class, error) {
 	req.Name = strings.TrimSpace(req.Name)
 	if req.Name == "" {
-		return nil, errors.New("nama rombel kelas wajib diisi (contoh: VII-A, VIII-B)")
+		return nil, errors.New("nama kelas rombel wajib diisi (contoh: 7A, 8B)")
 	}
-	if req.SemesterID == "" {
-		return nil, errors.New("periode semester wajib dipilih")
+	if strings.TrimSpace(req.SemesterID) == "" {
+		return nil, errors.New("semester wajib dipilih")
 	}
-	if req.DepartmentID == "" {
-		return nil, errors.New("program sekolah wajib dipilih")
-	}
-	if req.GradeLevel < 7 || req.GradeLevel > 9 {
-		return nil, errors.New("tingkat kelas SMP harus antara kelas 7, 8, atau 9")
+	if req.GradeLevel < 1 || req.GradeLevel > 13 {
+		return nil, errors.New("tingkat kelas harus berada dalam rentang 1 s/d 13")
 	}
 
 	return s.repo.CreateClass(ctx, req)
@@ -119,14 +86,21 @@ func (s *AcademicService) CreateClass(ctx context.Context, req *models.CreateCla
 
 func (s *AcademicService) UpdateClass(ctx context.Context, id string, req *models.UpdateClassRequest) (*models.Class, error) {
 	if strings.TrimSpace(id) == "" {
-		return nil, errors.New("ID rombel kelas tidak valid")
+		return nil, errors.New("ID rombel kelas wajib diisi")
+	}
+	if req.Name != nil {
+		cleanName := strings.TrimSpace(*req.Name)
+		if cleanName == "" {
+			return nil, errors.New("nama kelas rombel tidak boleh kosong")
+		}
+		req.Name = &cleanName
 	}
 	return s.repo.UpdateClass(ctx, id, req)
 }
 
 func (s *AcademicService) DeleteClass(ctx context.Context, id string) error {
 	if strings.TrimSpace(id) == "" {
-		return errors.New("ID rombel kelas tidak valid")
+		return errors.New("ID rombel kelas wajib diisi")
 	}
 	return s.repo.DeleteClass(ctx, id)
 }
@@ -137,37 +111,37 @@ func (s *AcademicService) GetTeachers(ctx context.Context) ([]models.TeacherOpti
 
 func (s *AcademicService) GetClassStudents(ctx context.Context, classID string) ([]models.ClassStudent, error) {
 	if strings.TrimSpace(classID) == "" {
-		return nil, errors.New("ID rombel kelas tidak valid")
+		return nil, errors.New("ID rombel kelas wajib diisi")
 	}
 	return s.repo.GetClassStudents(ctx, classID)
 }
 
 func (s *AcademicService) EnrollStudents(ctx context.Context, classID string, studentProfileIDs []string) (int, error) {
 	if strings.TrimSpace(classID) == "" {
-		return 0, errors.New("ID rombel kelas tidak valid")
+		return 0, errors.New("ID rombel kelas wajib diisi")
 	}
 	if len(studentProfileIDs) == 0 {
-		return 0, errors.New("daftar siswa yang akan dimasukkan tidak boleh kosong")
+		return 0, errors.New("pilih minimal satu siswa untuk didaftarkan")
 	}
 	return s.repo.EnrollStudents(ctx, classID, studentProfileIDs)
 }
 
 func (s *AcademicService) RemoveStudentFromClass(ctx context.Context, classID, studentProfileID string) error {
 	if strings.TrimSpace(classID) == "" || strings.TrimSpace(studentProfileID) == "" {
-		return errors.New("ID rombel atau ID profil siswa tidak valid")
+		return errors.New("ID rombel dan ID siswa wajib diisi")
 	}
 	return s.repo.RemoveStudentFromClass(ctx, classID, studentProfileID)
 }
 
 func (s *AcademicService) GetAvailableStudentsForClass(ctx context.Context, classID string) ([]models.ClassStudent, error) {
 	if strings.TrimSpace(classID) == "" {
-		return nil, errors.New("ID rombel kelas tidak valid")
+		return nil, errors.New("ID rombel kelas wajib diisi")
 	}
 	return s.repo.GetAvailableStudentsForClass(ctx, classID)
 }
 
 // ============================================================================
-// 4. MATA PELAJARAN (SUBJECTS)
+// 3. MATA PELAJARAN (SUBJECTS)
 // ============================================================================
 
 func (s *AcademicService) GetSubjects(ctx context.Context) ([]models.Subject, error) {
@@ -179,7 +153,7 @@ func (s *AcademicService) CreateSubject(ctx context.Context, req *models.CreateS
 	req.Name = strings.TrimSpace(req.Name)
 
 	if req.Code == "" {
-		return nil, errors.New("kode mata pelajaran wajib diisi (contoh: MTK-7)")
+		return nil, errors.New("kode mata pelajaran wajib diisi (contoh: MTK, BIN)")
 	}
 	if req.Name == "" {
 		return nil, errors.New("nama mata pelajaran wajib diisi")
@@ -188,12 +162,18 @@ func (s *AcademicService) CreateSubject(ctx context.Context, req *models.CreateS
 	return s.repo.CreateSubject(ctx, req)
 }
 
+func (s *AcademicService) GetSubjectByID(ctx context.Context, id string) (*models.Subject, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, errors.New("ID mata pelajaran wajib diisi")
+	}
+	return s.repo.GetSubjectByID(ctx, id)
+}
+
 func (s *AcademicService) UpdateSubject(ctx context.Context, id string, req *models.UpdateSubjectRequest) (*models.Subject, error) {
 	id = strings.TrimSpace(id)
 	if id == "" {
-		return nil, errors.New("ID mata pelajaran wajib disertakan")
+		return nil, errors.New("ID mata pelajaran wajib diisi")
 	}
-
 	req.Code = strings.ToUpper(strings.TrimSpace(req.Code))
 	req.Name = strings.TrimSpace(req.Name)
 
@@ -208,49 +188,8 @@ func (s *AcademicService) UpdateSubject(ctx context.Context, id string, req *mod
 }
 
 func (s *AcademicService) DeleteSubject(ctx context.Context, id string) error {
-	id = strings.TrimSpace(id)
-	if id == "" {
-		return errors.New("ID mata pelajaran wajib disertakan")
+	if strings.TrimSpace(id) == "" {
+		return errors.New("ID mata pelajaran wajib diisi")
 	}
 	return s.repo.DeleteSubject(ctx, id)
-}
-
-// ============================================================================
-// 5. MESIN KENAIKAN KELAS & KELULUSAN SMP (PROMOTION ENGINE)
-// ============================================================================
-
-func (s *AcademicService) GetPromotionCandidates(ctx context.Context, classID string) ([]models.PromotionCandidate, error) {
-	if strings.TrimSpace(classID) == "" {
-		return nil, errors.New("ID rombel kelas asal wajib diisi")
-	}
-	return s.repo.GetPromotionCandidates(ctx, classID)
-}
-
-func (s *AcademicService) ExecutePromotion(ctx context.Context, req *models.ExecutePromotionRequest, processedByUserID string) (*models.PromotionExecutionResult, error) {
-	if strings.TrimSpace(req.AcademicYearID) == "" {
-		return nil, errors.New("tahun ajaran akademik wajib dipilih")
-	}
-	if strings.TrimSpace(req.FromClassID) == "" {
-		return nil, errors.New("rombel kelas asal wajib dipilih")
-	}
-	if len(req.StudentIDs) == 0 {
-		return nil, errors.New("pilih minimal 1 siswa untuk dieksekusi proses promosinya")
-	}
-
-	action := strings.ToLower(strings.TrimSpace(req.ActionType))
-	if action != "promote" && action != "retain" && action != "graduate" {
-		return nil, errors.New("tipe aksi promosi tidak valid (pilihan: promote, retain, graduate)")
-	}
-	req.ActionType = action
-
-	if action == "promote" && (req.ToClassID == nil || *req.ToClassID == "") {
-		// Catatan: Jika naik kelas, sebaiknya kelas tujuan ditentukan.
-		// Namun jika belum ada kelas tujuan, sistem tetap dapat menaikkan tingkat kelas siswa.
-	}
-
-	return s.repo.ExecutePromotion(ctx, req, processedByUserID)
-}
-
-func (s *AcademicService) GetPromotionHistory(ctx context.Context, academicYearID, fromClassID string, limit int) ([]models.StudentPromotion, error) {
-	return s.repo.GetPromotionHistory(ctx, academicYearID, fromClassID, limit)
 }

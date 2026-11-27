@@ -65,7 +65,6 @@ const navItems = [
   { name: 'Dashboard', to: '/admin', icon: LayoutDashboard },
   { name: 'Pengguna', to: '/admin/users', icon: Users },
   { name: 'Struktur Akademik', to: '/admin/academic', icon: BookMarked },
-  { name: 'Kursus dan Mapel', to: '/admin/courses', icon: BookOpen },
 ]
 
 const assessmentNavItems = [
@@ -77,7 +76,6 @@ const assessmentNavItems = [
 
 const penilaiNavItems = [
   { name: 'Penilaian Ujian', to: '/admin/exam-grading', icon: ClipboardCheck },
-  { name: 'Buku Nilai & Rapor', to: '/admin/gradebook', icon: Award },
 ]
 
 const guideNavItems = [

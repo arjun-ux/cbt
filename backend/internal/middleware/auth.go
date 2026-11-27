@@ -105,8 +105,8 @@ func RequirePermission(requiredPerm string) func(http.Handler) http.Handler {
 					next.ServeHTTP(w, r)
 					return
 				}
-				// Guru selalu diizinkan untuk melihat struktur akademik dan kursus
-				if role == "teacher" && (requiredPerm == "academic.view" || requiredPerm == "courses.view") {
+				// Guru selalu diizinkan untuk melihat struktur akademik dan CBT
+				if role == "teacher" && (requiredPerm == "academic.view" || requiredPerm == "cbt.view") {
 					next.ServeHTTP(w, r)
 					return
 				}

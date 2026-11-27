@@ -118,13 +118,11 @@ onUnmounted(() => {
 
 const navItems = [
   { name: 'Dashboard', to: '/teacher', icon: LayoutDashboard },
-  { name: 'Kursus dan Mapel', to: '/teacher/courses', icon: BookOpen },
 ]
 
 const assessmentNavItems = computed(() => {
   const items = [
     { name: 'Bank Soal', to: '/teacher/question-banks', icon: FileQuestion },
-    { name: 'Buku Nilai Siswa', to: '/teacher/gradebook', icon: Award }
   ]
   if (hasProctorAssignments.value) {
     items.push({ name: 'Pengawasan Ujian', to: '/teacher/proctoring', icon: ShieldCheck })

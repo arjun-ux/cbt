@@ -15,7 +15,6 @@ import (
 	"lms-backend/internal/models"
 
 	"github.com/google/uuid"
-	"github.com/jackc/pgx/v5"
 )
 
 type ExamCenterRepository struct {
@@ -29,17 +28,7 @@ func NewExamCenterRepository(db *database.DB) *ExamCenterRepository {
 }
 
 func (r *ExamCenterRepository) ensureSchema() {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-
-	alterQueries := []string{
-		"ALTER TABLE exam_schedules ADD COLUMN IF NOT EXISTS is_grades_recapitulated BOOLEAN NOT NULL DEFAULT false;",
-		"ALTER TABLE exam_schedules ADD COLUMN IF NOT EXISTS grades_recapitulated_at TIMESTAMP WITH TIME ZONE;",
-		"ALTER TABLE exam_schedules ADD COLUMN IF NOT EXISTS recapitulated_by_user_id UUID REFERENCES users(id) ON DELETE SET NULL;",
-	}
-	for _, q := range alterQueries {
-		_, _ = r.db.Pool.Exec(ctx, q)
-	}
+	// Schema dikelola terpusat oleh schema_cbt_sqlite.sql
 }
 
 // ============================================================================
@@ -83,7 +72,7 @@ func (r *ExamCenterRepository) GetRoomByID(ctx context.Context, id string) (*mod
 		&rm.Description, &rm.IsActive, &rm.CreatedAt, &rm.UpdatedAt,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("ruang ujian tidak ditemukan")
 		}
 		return nil, fmt.Errorf("get room: %w", err)
@@ -185,7 +174,7 @@ func (r *ExamCenterRepository) GetSessionByID(ctx context.Context, id string) (*
 		&s.Description, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("sesi ujian tidak ditemukan")
 		}
 		return nil, fmt.Errorf("get session: %w", err)
@@ -279,12 +268,12 @@ func (r *ExamCenterRepository) ListEvents(ctx context.Context, academicYearID, s
 	query := fmt.Sprintf(`
 		SELECT ee.id, ee.academic_year_id, ay.name AS academic_year_name,
 		       ee.semester_id, sem.name AS semester_name, ee.title, ee.exam_type,
-		       ee.start_date::text, ee.end_date::text, ee.status,
+		       ee.start_date, ee.end_date, ee.status,
 		       ee.description,
 		       (SELECT COUNT(*) FROM exam_event_classes WHERE event_id = ee.id) AS classes_count,
 		       (SELECT COUNT(*) FROM exam_event_allocations WHERE event_id = ee.id) AS allocations_count,
 		       (SELECT COUNT(*) FROM exam_schedules WHERE event_id = ee.id) AS schedules_count,
-		       COALESCE(ARRAY_AGG(c.name ORDER BY c.name) FILTER (WHERE c.name IS NOT NULL), '{}') AS target_class_names,
+		       COALESCE(GROUP_CONCAT(DISTINCT c.name), '') AS target_class_names,
 		       ee.created_at, ee.updated_at
 		FROM exam_events ee
 		JOIN academic_years ay ON ee.academic_year_id = ay.id
@@ -305,14 +294,20 @@ func (r *ExamCenterRepository) ListEvents(ctx context.Context, academicYearID, s
 	var events []models.ExamEventListItem
 	for rows.Next() {
 		var item models.ExamEventListItem
+		var classNamesStr string
 		if err := rows.Scan(
 			&item.ID, &item.AcademicYearID, &item.AcademicYearName,
 			&item.SemesterID, &item.SemesterName, &item.Title, &item.ExamType,
 			&item.StartDate, &item.EndDate, &item.Status,
 			&item.Description, &item.ClassesCount, &item.AllocationsCount, &item.SchedulesCount,
-			&item.TargetClassNames, &item.CreatedAt, &item.UpdatedAt,
+			&classNamesStr, &item.CreatedAt, &item.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan event item: %w", err)
+		}
+		if classNamesStr != "" {
+			item.TargetClassNames = strings.Split(classNamesStr, ",")
+		} else {
+			item.TargetClassNames = []string{}
 		}
 		events = append(events, item)
 	}
@@ -323,7 +318,7 @@ func (r *ExamCenterRepository) GetEventDetail(ctx context.Context, id string) (*
 	query := `
 		SELECT ee.id, ee.academic_year_id, ay.name AS academic_year_name,
 		       ee.semester_id, sem.name AS semester_name, ee.title, ee.exam_type,
-		       ee.start_date::text, ee.end_date::text, ee.status,
+		       ee.start_date, ee.end_date, ee.status,
 		       ee.description,
 		       (SELECT COUNT(*) FROM exam_event_allocations WHERE event_id = ee.id) AS total_allocated,
 		       (SELECT COUNT(*) FROM exam_schedules WHERE event_id = ee.id) AS total_schedules,
@@ -342,7 +337,7 @@ func (r *ExamCenterRepository) GetEventDetail(ctx context.Context, id string) (*
 		&d.CreatedAt, &d.UpdatedAt,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("event ujian tidak ditemukan")
 		}
 		return nil, fmt.Errorf("get event detail: %w", err)
@@ -351,7 +346,7 @@ func (r *ExamCenterRepository) GetEventDetail(ctx context.Context, id string) (*
 	// Ambil kelas peserta
 	classQuery := `
 		SELECT c.id, c.name, c.grade_level,
-		       (SELECT COUNT(*) FROM class_students cs JOIN student_profiles sp ON cs.student_id = sp.id WHERE cs.class_id = c.id AND cs.academic_status = 'active' AND sp.enrollment_status = 'active') AS student_count
+		       (SELECT COUNT(*) FROM class_students cs JOIN student_profiles sp ON cs.student_id = sp.id JOIN users u ON sp.user_id = u.id WHERE cs.class_id = c.id AND cs.academic_status = 'active' AND u.status = 'active') AS student_count
 		FROM exam_event_classes eec
 		JOIN classes c ON eec.class_id = c.id
 		WHERE eec.event_id = $1
@@ -508,7 +503,7 @@ func (r *ExamCenterRepository) ListEventAllocations(ctx context.Context, eventID
 
 	query := fmt.Sprintf(`
 		SELECT eea.id, eea.event_id, eea.student_id, u.full_name AS student_name,
-		       sp.student_number AS student_nisn, COALESCE(c.name, '-') AS student_class, COALESCE(cs.class_id::text, '') AS student_class_id,
+		       sp.student_number AS student_nisn, COALESCE(c.name, '-') AS student_class, COALESCE(cs.class_id, '') AS student_class_id,
 		       u.username AS student_username,
 		       eea.room_id, r.name AS room_name, r.room_code,
 		       eea.session_id, s.name AS session_name, s.session_code,
@@ -601,10 +596,10 @@ func (r *ExamCenterRepository) GetUnallocatedStudents(ctx context.Context, event
 		SELECT student_id, student_name, student_nisn, class_id, class_name, grade_level, student_username
 		FROM (
 			SELECT DISTINCT ON (sp.id)
-				sp.id::text AS student_id,
+				sp.id AS student_id,
 				u.full_name AS student_name,
 				sp.student_number AS student_nisn,
-				c.id::text AS class_id,
+				c.id AS class_id,
 				c.name AS class_name,
 				c.grade_level,
 				u.username AS student_username
@@ -678,7 +673,7 @@ func (r *ExamCenterRepository) ManualAllocateStudents(ctx context.Context, event
 
 	// 4. Ambil nomor kursi yang sudah terisi di ruangan & sesi ini
 	rows, err := tx.Query(ctx, `
-		SELECT seat_number, student_id::text
+		SELECT seat_number, student_id
 		FROM exam_event_allocations
 		WHERE event_id = $1 AND room_id = $2 AND session_id = $3
 	`, eventID, req.RoomID, req.SessionID)
@@ -778,7 +773,7 @@ func (r *ExamCenterRepository) ManualAllocateStudents(ctx context.Context, event
 	// 8. Sinkronisasi jadwal ruangan & pengerjaan siswa
 	syncExistingRoomsQuery := `
 		INSERT INTO exam_schedule_rooms (schedule_id, room_id, session_id, room_token)
-		SELECT DISTINCT es.id, eea.room_id, eea.session_id, UPPER(SUBSTRING(MD5(RANDOM()::TEXT) FROM 1 FOR 6))
+		SELECT DISTINCT es.id, eea.room_id, eea.session_id, upper(substr(hex(randomblob(4)), 1, 6))
 		FROM exam_schedules es
 		JOIN exam_event_allocations eea ON es.event_id = eea.event_id
 		JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
@@ -847,7 +842,7 @@ func (r *ExamCenterRepository) UpdateStudentAllocation(ctx context.Context, even
 
 	// Cek alokasi lama
 	var studentID string
-	err = tx.QueryRow(ctx, "SELECT student_id::text FROM exam_event_allocations WHERE id = $1 AND event_id = $2", allocationID, eventID).Scan(&studentID)
+	err = tx.QueryRow(ctx, "SELECT student_id FROM exam_event_allocations WHERE id = $1 AND event_id = $2", allocationID, eventID).Scan(&studentID)
 	if err != nil {
 		return errors.New("data alokasi siswa tidak ditemukan")
 	}
@@ -873,7 +868,7 @@ func (r *ExamCenterRepository) UpdateStudentAllocation(ctx context.Context, even
 	// Cek apakah nomor kursi sudah dipakai siswa lain
 	var conflictID string
 	err = tx.QueryRow(ctx, `
-		SELECT id::text FROM exam_event_allocations
+		SELECT id FROM exam_event_allocations
 		WHERE event_id = $1 AND room_id = $2 AND session_id = $3 AND seat_number = $4 AND id != $5
 	`, eventID, req.RoomID, req.SessionID, req.SeatNumber, allocationID).Scan(&conflictID)
 	if err == nil && conflictID != "" {
@@ -905,7 +900,7 @@ func (r *ExamCenterRepository) UpdateStudentAllocation(ctx context.Context, even
 	// Pastikan jadwal ruangan terhubung
 	syncRoom := `
 		INSERT INTO exam_schedule_rooms (schedule_id, room_id, session_id, room_token)
-		SELECT DISTINCT es.id, $1::uuid, $2::uuid, UPPER(SUBSTRING(MD5(RANDOM()::TEXT) FROM 1 FOR 6))
+		SELECT DISTINCT es.id, $1, $2, upper(substr(hex(randomblob(4)), 1, 6))
 		FROM exam_schedules es
 		JOIN exam_schedule_classes esc ON es.id = esc.schedule_id
 		JOIN class_students cs ON esc.class_id = cs.class_id AND cs.academic_status = 'active'
@@ -949,7 +944,7 @@ func (r *ExamCenterRepository) DeleteStudentAllocation(ctx context.Context, even
 	defer tx.Rollback(ctx)
 
 	var studentID string
-	err = tx.QueryRow(ctx, "SELECT student_id::text FROM exam_event_allocations WHERE id = $1 AND event_id = $2", allocationID, eventID).Scan(&studentID)
+	err = tx.QueryRow(ctx, "SELECT student_id FROM exam_event_allocations WHERE id = $1 AND event_id = $2", allocationID, eventID).Scan(&studentID)
 	if err != nil {
 		return errors.New("data alokasi siswa tidak ditemukan")
 	}
@@ -1020,13 +1015,13 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 		       es.bank_soal_id, qb.title AS bank_soal_title,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id), 0) AS bank_soal_total_questions,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id AND q.type = 'essay'), 0) AS bank_soal_essay_questions,
-		       es.exam_date::text, es.start_time, es.end_time, es.duration_minutes, es.min_duration_minutes,
+		       es.exam_date, es.start_time, es.end_time, es.duration_minutes, es.min_duration_minutes,
 		       es.passing_grade, es.mc_weight, es.essay_weight,
 		       es.randomize_questions, es.randomize_options, es.allow_student_review,
 		       es.status, es.instructions,
 		       (SELECT COUNT(*) FROM exam_schedule_rooms WHERE schedule_id = es.id) AS rooms_assigned_count,
-		       COALESCE(ARRAY_AGG(DISTINCT c.name ORDER BY c.name) FILTER (WHERE c.name IS NOT NULL), '{}') AS target_class_names,
-		       COALESCE(ARRAY_AGG(DISTINCT c.id::text) FILTER (WHERE c.id IS NOT NULL), '{}') AS target_class_ids,
+		       COALESCE(GROUP_CONCAT(DISTINCT c.name), '') AS target_class_names,
+		       COALESCE(GROUP_CONCAT(DISTINCT c.id), '') AS target_class_ids,
 		       COALESCE(es.is_grades_recapitulated, false), es.grades_recapitulated_at, u_recap.full_name AS recapitulated_by_user_name,
 		       es.created_at, es.updated_at
 		FROM exam_schedules es
@@ -1049,6 +1044,7 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 	var list []models.ExamScheduleItem
 	for rows.Next() {
 		var item models.ExamScheduleItem
+		var classNamesStr, classIDsStr string
 		if err := rows.Scan(
 			&item.ID, &item.EventID, &item.EventTitle,
 			&item.SubjectID, &item.SubjectName, &item.SubjectCode,
@@ -1057,12 +1053,22 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 			&item.PassingGrade, &item.MCWeight, &item.EssayWeight,
 			&item.RandomizeQuestions, &item.RandomizeOptions, &item.AllowStudentReview,
 			&item.Status, &item.Instructions, &item.RoomsAssignedCount,
-			&item.TargetClassNames,
-			&item.TargetClassIDs,
+			&classNamesStr,
+			&classIDsStr,
 			&item.IsGradesRecapitulated, &item.GradesRecapitulatedAt, &item.RecapitulatedByUserName,
 			&item.CreatedAt, &item.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan schedule item: %w", err)
+		}
+		if classNamesStr != "" {
+			item.TargetClassNames = strings.Split(classNamesStr, ",")
+		} else {
+			item.TargetClassNames = []string{}
+		}
+		if classIDsStr != "" {
+			item.TargetClassIDs = strings.Split(classIDsStr, ",")
+		} else {
+			item.TargetClassIDs = []string{}
 		}
 		list = append(list, item)
 	}
@@ -1076,90 +1082,122 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 				ses.session_code,
 				ses.start_time,
 				ses.end_time,
-				COALESCE(ARRAY_AGG(DISTINCT r.name) FILTER (WHERE r.name IS NOT NULL), '{}') AS room_names,
-				COUNT(DISTINCT sea.id) AS allocated_count,
-				COUNT(DISTINCT sea.id) FILTER (WHERE sea.attempt_status = 'in_progress') AS in_progress_count,
-				COUNT(DISTINCT sea.id) FILTER (WHERE sea.attempt_status = 'submitted') AS submitted_count,
-				COUNT(DISTINCT sea.id) FILTER (WHERE sea.attempt_status = 'not_started') AS not_started_count,
-				COALESCE(ARRAY_AGG(DISTINCT esr.room_token) FILTER (WHERE esr.room_token IS NOT NULL AND esr.room_token != ''), '{}') AS room_tokens,
-				BOOL_OR(COALESCE(esr.is_token_released, false)) AS is_token_released,
-				COALESCE(JSONB_AGG(DISTINCT JSONB_BUILD_OBJECT(
-					'schedule_room_id', esr.id,
-					'room_id', r.id,
-					'room_name', r.name,
-					'room_code', r.room_code,
-					'room_token', esr.room_token,
-					'is_token_released', esr.is_token_released,
-					'teacher_id', esr.proctor_teacher_id,
-					'teacher_name', u.full_name,
-					'room_status', esr.room_status,
-					'allocated_count', (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND session_id = esr.session_id AND room_id = esr.room_id),
-					'in_progress_count', (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND session_id = esr.session_id AND room_id = esr.room_id AND attempt_status = 'in_progress'),
-					'submitted_count', (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND session_id = esr.session_id AND room_id = esr.room_id AND attempt_status = 'submitted'),
-					'not_started_count', (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND session_id = esr.session_id AND room_id = esr.room_id AND attempt_status = 'not_started')
-				)) FILTER (WHERE r.id IS NOT NULL), '[]'::jsonb)::text AS rooms_detail_json
+				esr.id AS schedule_room_id,
+				COALESCE(r.id, ''),
+				COALESCE(r.name, '-'),
+				COALESCE(r.room_code, '-'),
+				COALESCE(esr.room_token, ''),
+				COALESCE(esr.is_token_released, 0),
+				COALESCE(esr.proctor_teacher_id, ''),
+				COALESCE(u.full_name, '-'),
+				COALESCE(esr.room_status, 'standby'),
+				(SELECT COUNT(*) FROM student_exam_attempts sea WHERE sea.schedule_id = esr.schedule_id AND sea.session_id = esr.session_id AND sea.room_id = esr.room_id) AS allocated_count,
+				(SELECT COUNT(*) FROM student_exam_attempts sea WHERE sea.schedule_id = esr.schedule_id AND sea.session_id = esr.session_id AND sea.room_id = esr.room_id AND sea.attempt_status = 'in_progress') AS in_progress_count,
+				(SELECT COUNT(*) FROM student_exam_attempts sea WHERE sea.schedule_id = esr.schedule_id AND sea.session_id = esr.session_id AND sea.room_id = esr.room_id AND sea.attempt_status = 'submitted') AS submitted_count,
+				(SELECT COUNT(*) FROM student_exam_attempts sea WHERE sea.schedule_id = esr.schedule_id AND sea.session_id = esr.session_id AND sea.room_id = esr.room_id AND sea.attempt_status = 'not_started') AS not_started_count
 			FROM exam_schedule_rooms esr
 			JOIN exam_schedules es ON esr.schedule_id = es.id
 			JOIN exam_sessions ses ON esr.session_id = ses.id
 			LEFT JOIN exam_rooms r ON esr.room_id = r.id
 			LEFT JOIN teacher_profiles tp ON esr.proctor_teacher_id = tp.id
 			LEFT JOIN users u ON tp.user_id = u.id
-			LEFT JOIN student_exam_attempts sea ON esr.schedule_id = sea.schedule_id AND esr.session_id = sea.session_id
 			WHERE es.event_id = $1
-			  AND (
-			      esr.room_status != 'standby'
-			      OR esr.is_token_released = true
-			      OR esr.proctor_teacher_id IS NOT NULL
-			      OR (SELECT COUNT(*) FROM student_exam_attempts sea_chk WHERE sea_chk.schedule_id = esr.schedule_id AND sea_chk.room_id = esr.room_id AND sea_chk.session_id = esr.session_id) > 0
-			      OR EXISTS (
-			          SELECT 1 FROM exam_event_allocations eea
-			          JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
-			          JOIN exam_schedule_classes esc ON esc.schedule_id = esr.schedule_id AND cs.class_id = esc.class_id
-			          WHERE eea.event_id = es.event_id
-			            AND eea.room_id = esr.room_id
-			            AND eea.session_id = esr.session_id
-			      )
-			  )
-			GROUP BY esr.schedule_id, ses.id, ses.name, ses.session_code, ses.start_time, ses.end_time
-			ORDER BY esr.schedule_id, ses.start_time
+			ORDER BY esr.schedule_id, ses.start_time, r.name;
 		`
 		sRows, err := r.db.Pool.Query(ctx, sesQuery, eventID)
 		if err == nil {
 			defer sRows.Close()
-			sessionsMap := make(map[string][]models.ScheduleSessionSummary)
+
+			type sessionKey struct {
+				scheduleID string
+				sessionID  string
+			}
+			sessionOrder := make([]sessionKey, 0)
+			sessionsData := make(map[sessionKey]*models.ScheduleSessionSummary)
+
 			for sRows.Next() {
-				var schID string
-				var sSummary models.ScheduleSessionSummary
-				var roomsJSON string
+				var schID, sesID, sesName, sesCode, sStart, sEnd string
+				var schRoomID, rID, rName, rCode, rToken, pTeacherID, pTeacherName, rStatus string
+				var isTokRelInt int
+				var allocC, inProgC, subC, notStartC int
+
 				if scanErr := sRows.Scan(
-					&schID,
-					&sSummary.SessionID,
-					&sSummary.SessionName,
-					&sSummary.SessionCode,
-					&sSummary.StartTime,
-					&sSummary.EndTime,
-					&sSummary.RoomNames,
-					&sSummary.AllocatedCount,
-					&sSummary.InProgressCount,
-					&sSummary.SubmittedCount,
-					&sSummary.NotStartedCount,
-					&sSummary.RoomTokens,
-					&sSummary.IsTokenReleased,
-					&roomsJSON,
+					&schID, &sesID, &sesName, &sesCode, &sStart, &sEnd,
+					&schRoomID, &rID, &rName, &rCode, &rToken, &isTokRelInt, &pTeacherID, &pTeacherName, &rStatus,
+					&allocC, &inProgC, &subC, &notStartC,
 				); scanErr == nil {
-					if len(roomsJSON) > 0 {
-						_ = json.Unmarshal([]byte(roomsJSON), &sSummary.Rooms)
+					key := sessionKey{scheduleID: schID, sessionID: sesID}
+					sSummary, exists := sessionsData[key]
+					if !exists {
+						sSummary = &models.ScheduleSessionSummary{
+							SessionID:       sesID,
+							SessionName:     sesName,
+							SessionCode:     sesCode,
+							StartTime:       sStart,
+							EndTime:         sEnd,
+							RoomNames:       make([]string, 0),
+							RoomTokens:      make([]string, 0),
+							Rooms:           make([]models.SessionRoomTokenInfo, 0),
+							IsTokenReleased: false,
+						}
+						sessionsData[key] = sSummary
+						sessionOrder = append(sessionOrder, key)
 					}
-					if sSummary.AllocatedCount > 0 && sSummary.SubmittedCount >= sSummary.AllocatedCount {
-						sSummary.SessionStatus = "completed"
-					} else if sSummary.InProgressCount > 0 {
-						sSummary.SessionStatus = "in_progress"
-					} else {
-						sSummary.SessionStatus = "ready"
+
+					var tID *string
+					if pTeacherID != "" {
+						tID = &pTeacherID
 					}
-					sessionsMap[schID] = append(sessionsMap[schID], sSummary)
+					var tName *string
+					if pTeacherName != "" {
+						tName = &pTeacherName
+					}
+
+					sSummary.Rooms = append(sSummary.Rooms, models.SessionRoomTokenInfo{
+						ScheduleRoomID:  schRoomID,
+						RoomID:          rID,
+						RoomName:        rName,
+						RoomCode:        rCode,
+						RoomToken:       rToken,
+						IsTokenReleased: isTokRelInt == 1,
+						TeacherID:       tID,
+						TeacherName:     tName,
+						RoomStatus:      rStatus,
+						AllocatedCount:  allocC,
+						InProgressCount: inProgC,
+						SubmittedCount:  subC,
+						NotStartedCount: notStartC,
+					})
+
+					if rName != "" && rName != "-" {
+						sSummary.RoomNames = append(sSummary.RoomNames, rName)
+					}
+					if rToken != "" {
+						sSummary.RoomTokens = append(sSummary.RoomTokens, rToken)
+					}
+					if isTokRelInt == 1 {
+						sSummary.IsTokenReleased = true
+					}
+					sSummary.AllocatedCount += allocC
+					sSummary.InProgressCount += inProgC
+					sSummary.SubmittedCount += subC
+					sSummary.NotStartedCount += notStartC
 				}
 			}
+
+			sessionsMap := make(map[string][]models.ScheduleSessionSummary)
+			for _, key := range sessionOrder {
+				sSummary := sessionsData[key]
+				if sSummary.AllocatedCount > 0 && sSummary.SubmittedCount >= sSummary.AllocatedCount {
+					sSummary.SessionStatus = "completed"
+				} else if sSummary.InProgressCount > 0 {
+					sSummary.SessionStatus = "in_progress"
+				} else {
+					sSummary.SessionStatus = "ready"
+				}
+				sessionsMap[key.scheduleID] = append(sessionsMap[key.scheduleID], *sSummary)
+			}
+
 			for i := range list {
 				if sList, ok := sessionsMap[list[i].ID]; ok {
 					list[i].Sessions = sList
@@ -1245,20 +1283,7 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 	// Hubungkan rombel sasaran
 	targetClasses := req.ClassIDs
 	if len(targetClasses) == 0 {
-		findClassesQuery := `
-			SELECT DISTINCT c.id
-			FROM classes c
-			JOIN exam_event_classes eec ON c.id = eec.class_id
-			WHERE eec.event_id = $1
-			  AND (
-			    c.id IN (SELECT class_id FROM courses WHERE subject_id = $2)
-			    OR c.grade_level = (
-			      SELECT CAST(NULLIF(SUBSTRING(code FROM '-([0-9]+)$'), '') AS INT)
-			      FROM subjects WHERE id = $2
-			    )
-			  )
-		`
-		cRows, err := tx.Query(ctx, findClassesQuery, eventID, req.SubjectID)
+		cRows, err := tx.Query(ctx, "SELECT class_id FROM exam_event_classes WHERE event_id = $1", eventID)
 		if err == nil {
 			for cRows.Next() {
 				var cid string
@@ -1267,18 +1292,6 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 				}
 			}
 			cRows.Close()
-		}
-		if len(targetClasses) == 0 {
-			cRows, err := tx.Query(ctx, "SELECT class_id FROM exam_event_classes WHERE event_id = $1", eventID)
-			if err == nil {
-				for cRows.Next() {
-					var cid string
-					if err := cRows.Scan(&cid); err == nil {
-						targetClasses = append(targetClasses, cid)
-					}
-				}
-				cRows.Close()
-			}
 		}
 	}
 
@@ -1291,12 +1304,13 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 
 	// Otomatis buat entri exam_schedule_rooms HANYA untuk ruangan dan sesi yang memuat siswa dari rombel jadwal ini
 	syncRoomsQuery := `
-		INSERT INTO exam_schedule_rooms (schedule_id, room_id, session_id, room_token)
-		SELECT DISTINCT $1::uuid, eea.room_id, eea.session_id, UPPER(SUBSTRING(MD5(RANDOM()::TEXT) FROM 1 FOR 6))
+		INSERT INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, room_token)
+		SELECT lower(hex(randomblob(16))), $1, eea.room_id, eea.session_id, upper(substr(hex(randomblob(4)), 1, 6))
 		FROM exam_event_allocations eea
 		JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
 		WHERE eea.event_id = $2
 		  AND cs.class_id IN (SELECT class_id FROM exam_schedule_classes WHERE schedule_id = $1)
+		GROUP BY eea.room_id, eea.session_id
 		ON CONFLICT (schedule_id, room_id, session_id) DO NOTHING
 	`
 	if _, err := tx.Exec(ctx, syncRoomsQuery, schedID, eventID); err != nil {
@@ -1311,10 +1325,10 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 	remSeconds := req.DurationMinutes * 60
 	syncAttemptsQuery := `
 		INSERT INTO student_exam_attempts (
-			schedule_id, student_id, room_id, session_id,
+			id, schedule_id, student_id, room_id, session_id,
 			attendance_status, attempt_status, remaining_seconds, total_questions
 		)
-		SELECT $1::uuid, eea.student_id, eea.room_id, eea.session_id,
+		SELECT lower(hex(randomblob(16))), $1, eea.student_id, eea.room_id, eea.session_id,
 		       'pending', 'not_started', $2, $3
 		FROM exam_event_allocations eea
 		JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
@@ -1419,12 +1433,13 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 
 		// Sinkronisasi ulang ruangan & pengerjaan siswa untuk jadwal ini
 		syncRoomsQuery := `
-			INSERT INTO exam_schedule_rooms (schedule_id, room_id, session_id, room_token)
-			SELECT DISTINCT $1::uuid, eea.room_id, eea.session_id, UPPER(SUBSTRING(MD5(RANDOM()::TEXT) FROM 1 FOR 6))
+			INSERT INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, room_token)
+			SELECT lower(hex(randomblob(16))), $1, eea.room_id, eea.session_id, upper(substr(hex(randomblob(4)), 1, 6))
 			FROM exam_event_allocations eea
 			JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
 			WHERE eea.event_id = $2
 			  AND cs.class_id IN (SELECT class_id FROM exam_schedule_classes WHERE schedule_id = $1)
+			GROUP BY eea.room_id, eea.session_id
 			ON CONFLICT (schedule_id, room_id, session_id) DO NOTHING
 		`
 		_, _ = r.db.Pool.Exec(ctx, syncRoomsQuery, scheduleID, eventID)
@@ -1435,10 +1450,10 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 		}
 		syncAttemptsQuery := `
 			INSERT INTO student_exam_attempts (
-				schedule_id, student_id, room_id, session_id,
+				id, schedule_id, student_id, room_id, session_id,
 				attendance_status, attempt_status, remaining_seconds, total_questions
 			)
-			SELECT $1::uuid, eea.student_id, eea.room_id, eea.session_id,
+			SELECT lower(hex(randomblob(16))), $1, eea.student_id, eea.room_id, eea.session_id,
 			       'pending', 'not_started', $2, $3
 			FROM exam_event_allocations eea
 			JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
@@ -1461,8 +1476,8 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 	// agar pembaruan bobot PG/Esai atau KKM langsung ter-update secara akurat
 	recalcQuery := `
 		UPDATE student_exam_attempts
-		SET final_score = ROUND(LEAST(100.0, (mc_score * $1 / 100.0) + (essay_score * $2 / 100.0))::numeric, 2),
-		    is_passed = (ROUND(LEAST(100.0, (mc_score * $1 / 100.0) + (essay_score * $2 / 100.0))::numeric, 2) >= $3),
+		SET final_score = ROUND(MIN(100.0, (mc_score * $1 / 100.0) + (essay_score * $2 / 100.0)), 2),
+		    is_passed = (ROUND(MIN(100.0, (mc_score * $1 / 100.0) + (essay_score * $2 / 100.0)), 2) >= $3),
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE schedule_id = $4 AND attempt_status = 'submitted'
 		  AND (SELECT COALESCE(is_grades_recapitulated, false) FROM exam_schedules WHERE id = $4) = false
@@ -1541,7 +1556,7 @@ func (r *ExamCenterRepository) DeleteSchedule(ctx context.Context, scheduleID st
 	`
 	err := r.db.Pool.QueryRow(ctx, queryCheck, scheduleID).Scan(&status, &subjectName, &isGradesRecapitulated)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return errors.New("jadwal ujian tidak ditemukan")
 		}
 		return fmt.Errorf("cek jadwal: %w", err)
@@ -1672,11 +1687,11 @@ func (r *ExamCenterRepository) RecapScheduleGrades(ctx context.Context, schedule
 
 func (r *ExamCenterRepository) ListScheduleRooms(ctx context.Context, scheduleID string) ([]models.ExamScheduleRoomItem, error) {
 	query := `
-		SELECT esr.id, esr.schedule_id, es.exam_date::text, sub.name AS subject_name,
+		SELECT esr.id, esr.schedule_id, es.exam_date, sub.name AS subject_name,
 		       esr.room_id, r.name AS room_name, r.room_code,
 		       esr.session_id, s.name AS session_name, s.session_code,
 		       s.start_time, s.end_time,
-		       esr.proctor_teacher_id::text, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
+		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
 		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id) AS total_allocated,
@@ -1741,13 +1756,13 @@ func (r *ExamCenterRepository) ListScheduleRooms(ctx context.Context, scheduleID
 
 func (r *ExamCenterRepository) ListEventScheduleRooms(ctx context.Context, eventID string) ([]models.ExamScheduleRoomItem, error) {
 	query := `
-		SELECT esr.id, esr.schedule_id, es.exam_date::text, sub.name AS subject_name,
+		SELECT esr.id, esr.schedule_id, es.exam_date, sub.name AS subject_name,
 		       COALESCE(sub.code, '') AS subject_code,
 		       COALESCE((SELECT string_agg(c.name, ', ') FROM exam_schedule_classes esc JOIN classes c ON esc.class_id = c.id WHERE esc.schedule_id = es.id), '') AS target_classes,
 		       esr.room_id, r.name AS room_name, r.room_code,
 		       esr.session_id, s.name AS session_name, s.session_code,
 		       s.start_time, s.end_time,
-		       esr.proctor_teacher_id::text, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
+		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
 		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id) AS total_allocated,
@@ -1840,12 +1855,21 @@ func (r *ExamCenterRepository) UpdateScheduleRoomProctor(ctx context.Context, sc
 }
 
 func (r *ExamCenterRepository) BatchAssignProctors(ctx context.Context, scheduleRoomIDs []string, teacherID *string) error {
-	query := `
+	if len(scheduleRoomIDs) == 0 {
+		return nil
+	}
+	var placeholders []string
+	args := []interface{}{teacherID}
+	for i, id := range scheduleRoomIDs {
+		placeholders = append(placeholders, fmt.Sprintf("$%d", i+2))
+		args = append(args, id)
+	}
+	query := fmt.Sprintf(`
 		UPDATE exam_schedule_rooms
 		SET proctor_teacher_id = $1, updated_at = CURRENT_TIMESTAMP
-		WHERE id = ANY($2::uuid[])
-	`
-	_, err := r.db.Pool.Exec(ctx, query, teacherID, scheduleRoomIDs)
+		WHERE id IN (%s)
+	`, strings.Join(placeholders, ", "))
+	_, err := r.db.Pool.Exec(ctx, query, args...)
 	if err != nil {
 		return fmt.Errorf("batch assign proctors: %w", err)
 	}
@@ -1885,11 +1909,11 @@ func (r *ExamCenterRepository) ListTeacherProctorAssignments(ctx context.Context
 	}
 
 	query := fmt.Sprintf(`
-		SELECT esr.id, esr.schedule_id, es.exam_date::text, sub.name AS subject_name,
+		SELECT esr.id, esr.schedule_id, es.exam_date, sub.name AS subject_name,
 		       esr.room_id, r.name AS room_name, r.room_code,
 		       esr.session_id, s.name AS session_name, s.session_code,
 		       s.start_time, s.end_time,
-		       esr.proctor_teacher_id::text, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
+		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
 		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
 		       COALESCE(ee.title, 'Ujian Sekolah') AS event_title,
@@ -1946,11 +1970,11 @@ func (r *ExamCenterRepository) ListTeacherProctorAssignments(ctx context.Context
 func (r *ExamCenterRepository) GetProctorConsoleData(ctx context.Context, scheduleRoomID string) (*models.ProctorConsoleData, error) {
 	// 1. Ambil detail schedule room
 	roomQuery := `
-		SELECT esr.id, esr.schedule_id, es.exam_date::text, sub.name AS subject_name,
+		SELECT esr.id, esr.schedule_id, es.exam_date, sub.name AS subject_name,
 		       esr.room_id, r.name AS room_name, r.room_code,
 		       esr.session_id, s.name AS session_name, s.session_code,
 		       s.start_time, s.end_time,
-		       esr.proctor_teacher_id::text, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
+		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
 		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
 		       COALESCE(ee.title, 'Ujian Sekolah') AS event_title
@@ -1996,7 +2020,7 @@ func (r *ExamCenterRepository) GetProctorConsoleData(ctx context.Context, schedu
 		       sea.mc_correct_count, sea.mc_score, sea.essay_score,
 		       sea.raw_score, sea.final_score, sea.is_passed,
 		       sea.ip_address, sea.notes,
-		       COALESCE(CASE WHEN sea.student_answers->>'violation_count' ~ '^[0-9]+$' THEN (sea.student_answers->>'violation_count')::int ELSE 0 END, 0) AS violation_count
+		       CAST(COALESCE(json_extract(sea.student_answers, '$.violation_count'), 0) AS INTEGER) AS violation_count
 		FROM student_exam_attempts sea
 		JOIN student_profiles sp ON sea.student_id = sp.id
 		JOIN users u ON sp.user_id = u.id
@@ -2085,7 +2109,7 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 			UPDATE student_exam_attempts
 			SET attempt_status = 'in_progress', device_fingerprint = NULL, ip_address = NULL,
 			    attendance_status = 'present',
-			    notes = CASE WHEN $1::text IS NOT NULL AND $1::text <> '' THEN CASE WHEN notes IS NULL OR notes = '' THEN $1::text ELSE notes || '; ' || $1::text END ELSE notes END,
+			    notes = CASE WHEN $1 IS NOT NULL AND $1 <> '' THEN CASE WHEN notes IS NULL OR notes = '' THEN $1 ELSE notes || '; ' || $1 END ELSE notes END,
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = $2
 		`
@@ -2095,7 +2119,7 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 			UPDATE student_exam_attempts
 			SET attempt_status = 'in_progress', device_fingerprint = NULL, ip_address = NULL,
 			    attendance_status = 'present',
-			    notes = CASE WHEN $1::text IS NOT NULL AND $1::text <> '' THEN CASE WHEN notes IS NULL OR notes = '' THEN $1::text ELSE notes || '; ' || $1::text END ELSE notes END,
+			    notes = CASE WHEN $1 IS NOT NULL AND $1 <> '' THEN CASE WHEN notes IS NULL OR notes = '' THEN $1 ELSE notes || '; ' || $1 END ELSE notes END,
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = $2
 		`
@@ -2104,7 +2128,7 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 		query = `
 			UPDATE student_exam_attempts
 			SET attempt_status = 'locked_disconnect',
-			    notes = CASE WHEN $1::text IS NOT NULL AND $1::text <> '' THEN CASE WHEN notes IS NULL OR notes = '' THEN $1::text ELSE notes || '; ' || $1::text END ELSE notes END,
+			    notes = CASE WHEN $1 IS NOT NULL AND $1 <> '' THEN CASE WHEN notes IS NULL OR notes = '' THEN $1 ELSE notes || '; ' || $1 END ELSE notes END,
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = $2
 		`
@@ -2114,7 +2138,7 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 			UPDATE student_exam_attempts
 			SET attempt_status = 'not_started', started_at = NULL, finished_at = NULL,
 			    total_answered = 0, device_fingerprint = NULL, ip_address = NULL,
-			    notes = COALESCE($1::text, notes), updated_at = CURRENT_TIMESTAMP
+			    notes = COALESCE($1, notes), updated_at = CURRENT_TIMESTAMP
 			WHERE id = $2
 		`
 	case "disqualify":
@@ -2122,7 +2146,7 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 		query = `
 			UPDATE student_exam_attempts
 			SET attempt_status = 'disqualified', finished_at = CURRENT_TIMESTAMP,
-			    notes = COALESCE($1::text, notes), updated_at = CURRENT_TIMESTAMP
+			    notes = COALESCE($1, notes), updated_at = CURRENT_TIMESTAMP
 			WHERE id = $2
 		`
 	case "force_submit":
@@ -2252,7 +2276,7 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 			    final_score = $6,
 			    is_passed = $7,
 			    student_answers = $8,
-			    notes = COALESCE($9::text, notes),
+			    notes = COALESCE($9, notes),
 			    updated_at = CURRENT_TIMESTAMP
 			WHERE id = $10
 		`
@@ -2271,7 +2295,7 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 		if scheduleID != "" {
 			var totalAllocated, totalFinished int
 			_ = r.db.Pool.QueryRow(ctx, `
-				SELECT COUNT(*), COUNT(*) FILTER (WHERE attempt_status = 'submitted')
+				SELECT COUNT(*), COUNT(CASE WHEN attempt_status = 'submitted' THEN 1 END)
 				FROM student_exam_attempts
 				WHERE schedule_id = $1
 			`, scheduleID).Scan(&totalAllocated, &totalFinished)
@@ -2321,8 +2345,8 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 	// Ambil jadwal ujian hari ini untuk siswa ini berdasarkan alokasi sesi event dan rombel kelas
 	today := time.Now().Format("2006-01-02")
 	query := `
-		SELECT sea.id::text AS attempt_id, es.id AS schedule_id, ee.id AS event_id, ee.title AS event_title,
-		       sub.name AS subject_name, es.exam_date::text,
+		SELECT sea.id AS attempt_id, es.id AS schedule_id, ee.id AS event_id, ee.title AS event_title,
+		       sub.name AS subject_name, es.exam_date,
 		       s.start_time, s.end_time,
 		       es.duration_minutes, r.name AS room_name, r.room_code,
 		       s.name AS session_name, eea.seat_number,
@@ -2415,7 +2439,7 @@ func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, s
 	query := `
 		SELECT sea.id, sea.remaining_seconds, sea.total_questions,
 		       esr.room_token, esr.is_token_released, esr.room_status,
-		       sea.attempt_status, s.end_time, es.exam_date::text, es.duration_minutes
+		       sea.attempt_status, s.end_time, es.exam_date, es.duration_minutes
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
 		JOIN exam_sessions s ON sea.session_id = s.id
@@ -2433,14 +2457,14 @@ func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, s
 		&attemptStatus, &sessionEndTime, &examDateStr, &durationMinutes,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			// Lazy initialization: coba inisialisasi jika siswa terdaftar di alokasi dan rombel sasaran
 			initQuery := `
 				INSERT INTO student_exam_attempts (
-					schedule_id, student_id, room_id, session_id,
+					id, schedule_id, student_id, room_id, session_id,
 					attendance_status, attempt_status, remaining_seconds, total_questions
 				)
-				SELECT es.id, eea.student_id, eea.room_id, eea.session_id,
+				SELECT lower(hex(randomblob(16))), es.id, eea.student_id, eea.room_id, eea.session_id,
 				       'pending', 'not_started', es.duration_minutes * 60,
 				       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = es.bank_soal_id), 0)
 				FROM exam_event_allocations eea
@@ -2464,7 +2488,7 @@ func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, s
 			// Ambil token ruangan dan info sesi terkait
 			tokenQuery := `
 				SELECT esr.room_token, esr.is_token_released, esr.room_status,
-				       s.end_time, es.exam_date::text, es.duration_minutes
+				       s.end_time, es.exam_date, es.duration_minutes
 				FROM exam_schedule_rooms esr
 				JOIN exam_event_allocations eea ON esr.room_id = eea.room_id AND esr.session_id = eea.session_id
 				JOIN exam_sessions s ON eea.session_id = s.id
@@ -2560,7 +2584,7 @@ func (r *ExamCenterRepository) GetPrintCards(ctx context.Context, eventID string
 		ExamDate    string
 	}
 	schedulesQuery := `
-		SELECT sub.name, es.exam_date::text
+		SELECT sub.name, es.exam_date
 		FROM exam_schedules es
 		JOIN subjects sub ON es.subject_id = sub.id
 		WHERE es.event_id = $1
@@ -2701,7 +2725,7 @@ func (r *ExamCenterRepository) GetPrintAttendance(ctx context.Context, scheduleI
 
 	query := fmt.Sprintf(`
 		SELECT esr.id, ee.title AS event_title, sub.name AS subject_name,
-		       es.exam_date::text, ay.name AS academic_year, sem.name AS semester,
+		       es.exam_date, ay.name AS academic_year, sem.name AS semester,
 		       r.id AS room_id, r.name AS room_name, r.room_code,
 		       s.id AS session_id, s.name AS session_name, (s.start_time || ' - ' || s.end_time) AS session_time,
 		       COALESCE(u.full_name, 'Pengawas Ruang Laboratorium'), COALESCE(tp.employee_number, '-'),
@@ -2975,7 +2999,7 @@ func (r *ExamCenterRepository) GetGradingStudents(ctx context.Context, scheduleI
 		SELECT es.id, es.event_id, ee.title, es.subject_id, sub.name, sub.code,
 		       es.bank_soal_id, qb.title,
 		       COALESCE((SELECT COUNT(*) FROM questions WHERE bank_id = es.bank_soal_id), 0),
-		       es.exam_date::text, es.start_time::text, es.end_time::text,
+		       es.exam_date, es.start_time, es.end_time,
 		       es.duration_minutes, es.min_duration_minutes,
 		       es.passing_grade, es.mc_weight, es.essay_weight,
 		       es.randomize_questions, es.randomize_options, es.allow_student_review,
@@ -3027,7 +3051,7 @@ func (r *ExamCenterRepository) GetGradingStudents(ctx context.Context, scheduleI
 		JOIN exam_schedules es ON sea.schedule_id = es.id
 		LEFT JOIN exam_event_allocations eea ON es.event_id = eea.event_id AND sea.student_id = eea.student_id
 		WHERE sea.schedule_id = $1
-		  AND ($2::uuid IS NULL OR c.id = $2::uuid)
+		  AND ($2 IS NULL OR $2 = '' OR c.id = $2)
 		ORDER BY c.name ASC, COALESCE(eea.seat_number, 0) ASC, u.full_name ASC
 	`
 	rows, err := r.db.Pool.Query(ctx, studentsQuery, scheduleID, classID)
@@ -3286,7 +3310,7 @@ func (r *ExamCenterRepository) SaveStudentEssayGrade(ctx context.Context, attemp
 		    is_passed = $3,
 		    student_answers = $4,
 		    notes = COALESCE($5, notes),
-		    updated_at = NOW()
+		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $6
 	`
 	if _, err := r.db.Pool.Exec(ctx, updateQuery, finalEssayScore, calculatedFinalScore, isPassed, updatedJSON, req.Notes, attemptID); err != nil {
@@ -3306,7 +3330,7 @@ func (r *ExamCenterRepository) GetScheduleMonitoring(ctx context.Context, schedu
 		SELECT es.id, es.event_id, ee.title, es.subject_id, sub.name, sub.code,
 		       es.bank_soal_id, qb.title,
 		       COALESCE((SELECT COUNT(*) FROM questions WHERE bank_id = es.bank_soal_id), 0),
-		       es.exam_date::text, es.start_time::text, es.end_time::text,
+		       es.exam_date, es.start_time, es.end_time,
 		       es.duration_minutes, es.min_duration_minutes,
 		       es.passing_grade, es.mc_weight, es.essay_weight,
 		       es.randomize_questions, es.randomize_options, es.allow_student_review,
@@ -3346,8 +3370,8 @@ func (r *ExamCenterRepository) GetScheduleMonitoring(ctx context.Context, schedu
 	baseQuery := `
 		SELECT sea.id, sea.student_id, u.full_name AS student_name,
 		       sp.student_number AS student_nisn, COALESCE(c.name, '-') AS student_class, u.username AS student_username,
-		       sea.room_id::text, COALESCE(rm.name, '-'), COALESCE(rm.room_code, '-'),
-		       sea.session_id::text, COALESCE(ses.name, '-'), COALESCE(ses.session_code, '-'),
+		       sea.room_id, COALESCE(rm.name, '-'), COALESCE(rm.room_code, '-'),
+		       sea.session_id, COALESCE(ses.name, '-'), COALESCE(ses.session_code, '-'),
 		       COALESCE(eea.seat_number, 0) AS seat_number,
 		       sea.attendance_status, sea.attempt_status,
 		       sea.started_at, sea.finished_at, sea.remaining_seconds,
@@ -3355,7 +3379,7 @@ func (r *ExamCenterRepository) GetScheduleMonitoring(ctx context.Context, schedu
 		       sea.mc_correct_count, sea.mc_score, sea.essay_score,
 		       sea.raw_score, sea.final_score, sea.is_passed,
 		       sea.ip_address, sea.notes,
-		       COALESCE(CASE WHEN sea.student_answers->>'violation_count' ~ '^[0-9]+$' THEN (sea.student_answers->>'violation_count')::int ELSE 0 END, 0) AS violation_count
+		       CAST(COALESCE(json_extract(sea.student_answers, '$.violation_count'), 0) AS INTEGER) AS violation_count
 		FROM student_exam_attempts sea
 		JOIN student_profiles sp ON sea.student_id = sp.id
 		JOIN users u ON sp.user_id = u.id
@@ -3392,7 +3416,7 @@ func (r *ExamCenterRepository) GetScheduleMonitoring(ctx context.Context, schedu
 
 	if strings.TrimSpace(search) != "" {
 		searchPattern := "%" + strings.TrimSpace(search) + "%"
-		baseQuery += fmt.Sprintf(" AND (u.full_name ILIKE $%d OR u.username ILIKE $%d OR sp.student_number ILIKE $%d OR c.name ILIKE $%d)", argIdx, argIdx, argIdx, argIdx)
+		baseQuery += fmt.Sprintf(" AND (u.full_name LIKE $%d OR u.username LIKE $%d OR sp.student_number LIKE $%d OR c.name LIKE $%d)", argIdx, argIdx, argIdx, argIdx)
 		args = append(args, searchPattern)
 		argIdx++
 	}
@@ -3463,7 +3487,7 @@ func (r *ExamCenterRepository) GetScheduleMonitoring(ctx context.Context, schedu
 func (r *ExamCenterRepository) ReleaseAllScheduleTokens(ctx context.Context, scheduleID string) ([]models.ExamScheduleRoomItem, error) {
 	query := `
 		UPDATE exam_schedule_rooms
-		SET room_token = UPPER(SUBSTRING(MD5(RANDOM()::TEXT) FROM 1 FOR 6)),
+		SET room_token = upper(substr(hex(randomblob(4)), 1, 6)),
 		    is_token_released = true,
 		    token_released_at = CURRENT_TIMESTAMP,
 		    room_status = 'in_progress',
@@ -3479,7 +3503,7 @@ func (r *ExamCenterRepository) ReleaseAllScheduleTokens(ctx context.Context, sch
 func (r *ExamCenterRepository) ReleaseAllEventTokens(ctx context.Context, eventID string) ([]models.ExamScheduleRoomItem, error) {
 	query := `
 		UPDATE exam_schedule_rooms esr
-		SET room_token = UPPER(SUBSTRING(MD5(RANDOM()::TEXT) FROM 1 FOR 6)),
+		SET room_token = upper(substr(hex(randomblob(4)), 1, 6)),
 		    is_token_released = true,
 		    token_released_at = CURRENT_TIMESTAMP,
 		    room_status = 'in_progress',
@@ -3504,11 +3528,11 @@ func (r *ExamCenterRepository) GetEventMonitoring(ctx context.Context, eventID, 
 
 	// 2. Ambil seluruh ruangan untuk event ini (melintasi seluruh jadwal di event ini)
 	roomsQuery := `
-		SELECT esr.id, esr.schedule_id, es.exam_date::text, sub.name AS subject_name,
+		SELECT esr.id, esr.schedule_id, es.exam_date, sub.name AS subject_name,
 		       esr.room_id, r.name AS room_name, r.room_code,
 		       esr.session_id, s.name AS session_name, s.session_code,
 		       s.start_time, s.end_time,
-		       esr.proctor_teacher_id::text, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
+		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
 		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id) AS total_allocated,
@@ -3573,8 +3597,8 @@ func (r *ExamCenterRepository) GetEventMonitoring(ctx context.Context, eventID, 
 	baseQuery := `
 		SELECT sea.id, sea.student_id, u.full_name AS student_name,
 		       sp.student_number AS student_nisn, COALESCE(c.name, '-') AS student_class, u.username AS student_username,
-		       sea.room_id::text, COALESCE(rm.name, '-'), COALESCE(rm.room_code, '-'),
-		       sea.session_id::text, COALESCE(ses.name, '-'), COALESCE(ses.session_code, '-'),
+		       sea.room_id, COALESCE(rm.name, '-'), COALESCE(rm.room_code, '-'),
+		       sea.session_id, COALESCE(ses.name, '-'), COALESCE(ses.session_code, '-'),
 		       COALESCE(eea.seat_number, 0) AS seat_number,
 		       sea.attendance_status, sea.attempt_status,
 		       sea.started_at, sea.finished_at, sea.remaining_seconds,
@@ -3617,7 +3641,7 @@ func (r *ExamCenterRepository) GetEventMonitoring(ctx context.Context, eventID, 
 
 	if strings.TrimSpace(search) != "" {
 		searchPattern := "%" + strings.TrimSpace(search) + "%"
-		baseQuery += fmt.Sprintf(" AND (u.full_name ILIKE $%d OR u.username ILIKE $%d OR sp.student_number ILIKE $%d OR c.name ILIKE $%d)", argIdx, argIdx, argIdx, argIdx)
+		baseQuery += fmt.Sprintf(" AND (u.full_name LIKE $%d OR u.username LIKE $%d OR sp.student_number LIKE $%d OR c.name LIKE $%d)", argIdx, argIdx, argIdx, argIdx)
 		args = append(args, searchPattern)
 		argIdx++
 	}
@@ -3769,6 +3793,26 @@ func getStandardOptions(opts []models.QuestionOption) ([]models.StudentExamOptio
 // 12. LEMBAR PENGERJAAN UJIAN SISWA (STUDENT CBT EXAM WORKSPACE)
 // ============================================================================
 
+func parseSQLiteTime(s *string) *time.Time {
+	if s == nil || strings.TrimSpace(*s) == "" {
+		return nil
+	}
+	val := strings.TrimSpace(*s)
+	formats := []string{
+		"2006-01-02 15:04:05",
+		time.RFC3339,
+		"2006-01-02T15:04:05Z",
+		"2006-01-02T15:04:05",
+		"2006-01-02",
+	}
+	for _, f := range formats {
+		if t, err := time.ParseInLocation(f, val, time.Local); err == nil {
+			return &t
+		}
+	}
+	return nil
+}
+
 func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptID, studentID string) (*models.StudentExamSheetResponse, error) {
 	baseQuery := `
 		SELECT sea.id, sea.schedule_id, ee.title AS event_title, sub.name AS subject_name,
@@ -3776,7 +3820,7 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 		       sp.student_number AS student_nisn, COALESCE(eea.seat_number, 0) AS seat_number,
 		       COALESCE(rm.name, '-') AS room_name, COALESCE(s.name, '-') AS session_name,
 		       es.duration_minutes, es.min_duration_minutes,
-		       sea.started_at, s.end_time, es.exam_date::text,
+		       sea.started_at, s.end_time, es.exam_date,
 		       es.instructions, es.randomize_questions, es.randomize_options,
 		       es.bank_soal_id, sea.attempt_status, sea.student_answers
 		FROM student_exam_attempts sea
@@ -3800,7 +3844,7 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 	}
 
 	var resp models.StudentExamSheetResponse
-	var startedAtTime *time.Time
+	var startedAtStr *string
 	var sessionEndTime, examDateStr, attemptStatus string
 	var instructions *string
 	var randomizeQuestions, randomizeOptions bool
@@ -3811,16 +3855,18 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 		&resp.AttemptID, &resp.ScheduleID, &resp.EventTitle, &resp.SubjectName,
 		&resp.ClassName, &resp.StudentName, &resp.StudentNISN, &resp.SeatNumber,
 		&resp.RoomName, &resp.SessionName, &resp.DurationMinutes, &resp.MinDurationMinutes,
-		&startedAtTime, &sessionEndTime, &examDateStr,
+		&startedAtStr, &sessionEndTime, &examDateStr,
 		&instructions, &randomizeQuestions, &randomizeOptions,
 		&bankSoalID, &attemptStatus, &rawAnswers,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("sesi pengerjaan ujian tidak ditemukan atau bukan milik Anda")
 		}
 		return nil, fmt.Errorf("ambil lembar ujian: %w", err)
 	}
+
+	startedAtTime := parseSQLiteTime(startedAtStr)
 
 	if attemptStatus == "submitted" {
 		return nil, errors.New("ujian ini sudah diselesaikan dan dikirimkan")
@@ -3844,8 +3890,8 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 			WHERE id = $1
 		`, attemptID)
 	}
-	startedAtStr := startedAtTime.Format(time.RFC3339)
-	resp.StartedAt = &startedAtStr
+	formattedStartedAt := startedAtTime.Format(time.RFC3339)
+	resp.StartedAt = &formattedStartedAt
 	resp.AttemptStatus = attemptStatus
 	resp.Instructions = instructions
 
@@ -3995,7 +4041,7 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 	var bankSoalID *string
 	err := r.db.Pool.QueryRow(ctx, checkQuery, args...).Scan(&attemptStatus, &currentRemSec, &rawAnswers, &totalQuestions, &bankSoalID)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("sesi pengerjaan tidak ditemukan atau bukan milik Anda")
 		}
 		return nil, fmt.Errorf("periksa sesi pengerjaan: %w", err)
@@ -4122,6 +4168,7 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 		SET student_answers = $1,
 		    total_answered = $2,
 		    remaining_seconds = $3,
+		    sync_version = sync_version + 1,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $4
 	`
@@ -4142,7 +4189,7 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 		SELECT sea.schedule_id, sea.attempt_status, sea.started_at, sea.student_answers,
 		       sea.total_questions, es.duration_minutes, es.min_duration_minutes,
 		       es.passing_grade, es.mc_weight, es.essay_weight, es.bank_soal_id,
-		       s.end_time, es.exam_date::text, es.randomize_options
+		       s.end_time, es.exam_date, es.randomize_options
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
 		JOIN exam_sessions s ON sea.session_id = s.id
@@ -4156,7 +4203,7 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 	}
 
 	var scheduleID, attemptStatus, sessionEndTime, examDateStr string
-	var startedAt *time.Time
+	var startedAtStr *string
 	var rawAnswers []byte
 	var totalQuestions, durationMinutes, minDurationMinutes int
 	var passingGrade, mcWeight, essayWeight float64
@@ -4164,17 +4211,19 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 	var randomizeOptions bool
 
 	err := r.db.Pool.QueryRow(ctx, query, args...).Scan(
-		&scheduleID, &attemptStatus, &startedAt, &rawAnswers,
+		&scheduleID, &attemptStatus, &startedAtStr, &rawAnswers,
 		&totalQuestions, &durationMinutes, &minDurationMinutes,
 		&passingGrade, &mcWeight, &essayWeight, &bankSoalID,
 		&sessionEndTime, &examDateStr, &randomizeOptions,
 	)
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
+		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("sesi pengerjaan tidak ditemukan atau bukan milik Anda")
 		}
 		return nil, fmt.Errorf("periksa sesi pengerjaan ujian: %w", err)
 	}
+
+	startedAt := parseSQLiteTime(startedAtStr)
 
 	if attemptStatus == "submitted" {
 		return nil, errors.New("ujian ini sudah diserahkan sebelumnya")
@@ -4343,7 +4392,7 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 	// Cek apakah seluruh siswa dalam jadwal ini telah selesai mengerjakan
 	var totalAllocated, totalFinished int
 	_ = r.db.Pool.QueryRow(ctx, `
-		SELECT COUNT(*), COUNT(*) FILTER (WHERE attempt_status = 'submitted')
+		SELECT COUNT(*), COUNT(CASE WHEN attempt_status = 'submitted' THEN 1 END)
 		FROM student_exam_attempts
 		WHERE schedule_id = $1
 	`, scheduleID).Scan(&totalAllocated, &totalFinished)
