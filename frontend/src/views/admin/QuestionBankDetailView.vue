@@ -18,7 +18,6 @@ import {
   BookOpen,
   CheckCircle2,
   Image as ImageIcon,
-  Volume2,
   Check,
   X,
   FileText,
@@ -271,7 +270,7 @@ const openEditQuestionModal = (q) => {
     id: q.id,
     type: q.type,
     prompt: q.prompt,
-    media_type: q.media_type || 'none',
+    media_type: q.media_type === 'image' ? 'image' : 'none',
     media_url: q.media_url || '',
     options: opts,
     explanation: q.explanation || ''
@@ -364,7 +363,7 @@ const insertMathFormula = (snippet) => {
   }, 0)
 }
 
-// Upload Media Stimulus
+// Upload Media Stimulus Gambar
 const handleUploadStimulusMedia = async (event) => {
   const file = event.target.files?.[0]
   if (!file) return
@@ -375,13 +374,9 @@ const handleUploadStimulusMedia = async (event) => {
       const res = await uploadApi.uploadImage(file, 'questions')
       questionForm.value.media_url = res.data?.data?.url
       toastStore.success('Unggah Berhasil', 'Gambar stimulus berhasil diunggah.')
-    } else if (questionForm.value.media_type === 'audio') {
-      const res = await uploadApi.uploadAudio(file)
-      questionForm.value.media_url = res.data?.data?.url
-      toastStore.success('Unggah Berhasil', 'Audio listening berhasil diunggah.')
     }
   } catch (err) {
-    toastStore.error('Gagal Mengunggah', 'Berkas media gagal diunggah.')
+    toastStore.error('Gagal Mengunggah', 'Berkas gambar stimulus gagal diunggah.')
   } finally {
     isUploadingMedia.value = false
     event.target.value = ''
@@ -798,11 +793,11 @@ const handleExecuteImport = async () => {
         </div>
 
         <div class="bg-brand-surface p-4 rounded-lg border border-brand-border shadow-xs">
-          <span class="text-[11px] font-semibold text-brand-muted">Stimulus Multimedia</span>
+          <span class="text-[11px] font-semibold text-brand-muted">Stimulus Gambar</span>
           <p class="text-sm font-bold text-brand-dark mt-1">
-            {{ questionStats.mediaCount }} Soal Bergambar/Audio
+            {{ questionStats.mediaCount }} Soal Bergambar
           </p>
-          <p class="text-[10px] text-brand-muted">Listening & Ilustrasi</p>
+          <p class="text-[10px] text-brand-muted">Grafik, bagan & ilustrasi</p>
         </div>
       </div>
 
@@ -885,7 +880,7 @@ const handleExecuteImport = async () => {
           </div>
           <h4 class="font-bold text-sm text-brand-dark">Bank Soal Masih Kosong</h4>
           <p class="text-xs text-brand-muted max-w-sm mx-auto">
-            Mulai tambahkan butir pertanyaan pilihan ganda atau esai. Anda dapat menyisipkan formula matematika KaTeX serta berkas gambar atau audio listening.
+            Mulai tambahkan butir pertanyaan pilihan ganda atau esai. Anda dapat menyisipkan formula matematika KaTeX serta berkas gambar stimulus.
           </p>
           <button
             @click="openCreateQuestionModal"
@@ -949,13 +944,6 @@ const handleExecuteImport = async () => {
                     >
                       <ImageIcon class="w-3 h-3 text-purple-600" />
                       Gambar
-                    </span>
-                    <span
-                      v-else-if="q.media_type === 'audio'"
-                      class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold border border-purple-200 inline-flex items-center gap-1"
-                    >
-                      <Volume2 class="w-3 h-3 text-purple-600" />
-                      Audio
                     </span>
                     <span v-else class="text-brand-muted text-xs">-</span>
                   </td>
@@ -1027,10 +1015,9 @@ const handleExecuteImport = async () => {
                 <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-semibold text-[10px] border border-brand-border">
                   {{ q.type === 'multiple_choice' ? 'Pilihan Ganda' : 'Esai' }}
                 </span>
-                <span v-if="q.media_type && q.media_type !== 'none'" class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold border border-purple-200 inline-flex items-center gap-1">
-                  <ImageIcon v-if="q.media_type === 'image'" class="w-3 h-3 text-purple-600" />
-                  <Volume2 v-else-if="q.media_type === 'audio'" class="w-3 h-3 text-purple-600" />
-                  <span>{{ q.media_type === 'image' ? 'Stimulus Gambar' : 'Audio Listening' }}</span>
+                <span v-if="q.media_type === 'image'" class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold border border-purple-200 inline-flex items-center gap-1">
+                  <ImageIcon class="w-3 h-3 text-purple-600" />
+                  <span>Stimulus Gambar</span>
                 </span>
               </div>
 
@@ -1064,19 +1051,12 @@ const handleExecuteImport = async () => {
             </div>
 
             <!-- Stimulus Media -->
-            <div v-if="q.media_url" class="p-3 bg-brand-cream/50 rounded-md border border-brand-border">
-              <div v-if="q.media_type === 'image'" class="space-y-1">
+            <div v-if="q.media_url && q.media_type === 'image'" class="p-3 bg-brand-cream/50 rounded-md border border-brand-border">
+              <div class="space-y-1">
                 <span class="text-[10px] font-semibold text-brand-muted uppercase">Stimulus Gambar:</span>
                 <div>
                   <img :src="q.media_url" alt="Stimulus Pertanyaan" class="max-h-60 rounded border border-brand-border bg-white object-contain" />
                 </div>
-              </div>
-              <div v-else-if="q.media_type === 'audio'" class="space-y-1">
-                <span class="text-[10px] font-semibold text-brand-muted uppercase flex items-center gap-1">
-                  <Volume2 class="w-3.5 h-3.5 text-purple-600" />
-                  Audio Listening:
-                </span>
-                <audio controls :src="q.media_url" class="w-full max-w-md h-9 mt-1"></audio>
               </div>
             </div>
 
@@ -1233,12 +1213,9 @@ const handleExecuteImport = async () => {
             </div>
 
             <!-- Pratinjau Media -->
-            <div v-if="questionForm.media_url" class="p-2.5 bg-brand-cream/40 rounded border border-brand-border">
-              <div v-if="questionForm.media_type === 'image'">
+            <div v-if="questionForm.media_url && questionForm.media_type === 'image'" class="p-2.5 bg-brand-cream/40 rounded border border-brand-border">
+              <div>
                 <img :src="questionForm.media_url" alt="Stimulus" class="max-h-40 rounded object-contain mx-auto" />
-              </div>
-              <div v-else-if="questionForm.media_type === 'audio'">
-                <audio controls :src="questionForm.media_url" class="w-full h-8"></audio>
               </div>
             </div>
 
@@ -1275,7 +1252,7 @@ const handleExecuteImport = async () => {
           </div>
         </div>
 
-        <!-- Lampiran Media Stimulus -->
+        <!-- Lampiran Media Stimulus (Hanya Gambar / Ilustrasi) -->
         <div class="space-y-2.5 p-3 bg-brand-cream/40 rounded-md border border-brand-border">
           <div class="flex items-center justify-between">
             <label class="font-semibold text-brand-dark">Lampiran Media Stimulus</label>
@@ -1284,8 +1261,7 @@ const handleExecuteImport = async () => {
               class="px-2 py-1 bg-white border border-brand-border rounded text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary cursor-pointer"
             >
               <option value="none">Tidak Ada Media</option>
-              <option value="image">Gambar (Diagram / Grafik)</option>
-              <option value="audio">Audio (Listening Bahasa)</option>
+              <option value="image">Gambar (Diagram / Grafik / Foto)</option>
             </select>
           </div>
 
@@ -1308,28 +1284,6 @@ const handleExecuteImport = async () => {
             </div>
             <div v-if="questionForm.media_url" class="mt-1">
               <img :src="questionForm.media_url" alt="Pratinjau Stimulus" class="max-h-40 rounded border border-brand-border bg-white object-contain" />
-            </div>
-          </div>
-
-          <!-- Unggah Audio Stimulus -->
-          <div v-if="questionForm.media_type === 'audio'" class="space-y-2">
-            <div class="flex items-center gap-2">
-              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-brand-border rounded-md text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer">
-                <Upload class="w-3.5 h-3.5" />
-                <span>{{ isUploadingMedia ? 'Mengunggah...' : 'Pilih Berkas Audio' }}</span>
-                <input type="file" accept="audio/*" class="hidden" @change="handleUploadStimulusMedia" :disabled="isUploadingMedia" />
-              </label>
-              <button
-                v-if="questionForm.media_url"
-                type="button"
-                @click="questionForm.media_url = ''"
-                class="text-xs text-red-600 hover:underline cursor-pointer"
-              >
-                Hapus Audio
-              </button>
-            </div>
-            <div v-if="questionForm.media_url" class="mt-1">
-              <audio controls :src="questionForm.media_url" class="w-full max-w-md h-9"></audio>
             </div>
           </div>
         </div>

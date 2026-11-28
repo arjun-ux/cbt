@@ -493,7 +493,7 @@ const handleExportBank = async (bank) => {
                 class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
               >
                 <option value="all">Semua Status</option>
-                <option value="rilis">Rilis (Siap Ujian)</option>
+                <option value="rilis">Rilis</option>
                 <option value="draft">Draft</option>
               </select>
             </div>
