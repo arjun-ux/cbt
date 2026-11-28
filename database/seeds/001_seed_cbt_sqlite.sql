@@ -1,11 +1,12 @@
 -- =============================================================================
 -- Seed: 001_seed_cbt_sqlite.sql
 -- Description: Data Awal Standar untuk Pusat Ujian Sekolah CBT (SQLite)
--- Password Default Seluruh Akun Seed: Admin123!
+-- Identitas Sekolah: SMP ROUDLOTUSSALAM
+-- Password Default Akun Super Administrator: Admin123!
 -- =============================================================================
 
--- 1. System Settings
-INSERT OR IGNORE INTO system_settings (
+-- 1. System Settings (Identitas Resmi Satuan Pendidikan)
+INSERT OR REPLACE INTO system_settings (
     id, school_name, parent_entity, npsn, accreditation, address,
     city, phone, email, website, principal_name, principal_nip,
     exam_committee_name, exam_committee_nip, city_sign, app_name, app_slogan
@@ -18,19 +19,26 @@ INSERT OR IGNORE INTO system_settings (
     'Banyuwangi', 'CBT School', 'Sistem Ujian Berbasis Komputer Modern'
 );
 
--- 2. Roles
+-- 2. Roles (Katalog Peran Sistem RBAC CBT - WAJIB ADA untuk Registrasi Guru & Siswa)
 INSERT OR IGNORE INTO roles (id, name, display_name, description) VALUES
-('00000000-0000-0000-0000-000000000001', 'super_admin', 'Super Administrator', 'Akses penuh ke seluruh konfigurasi sistem CBT');
+('00000000-0000-0000-0000-000000000001', 'super_admin', 'Super Administrator', 'Akses penuh ke seluruh konfigurasi sistem CBT'),
+('00000000-0000-0000-0000-000000000002', 'teacher', 'Guru / Pengawas Ruang', 'Mengelola bank soal, mengawasi ruang ujian, dan menilai esai'),
+('00000000-0000-0000-0000-000000000003', 'student', 'Siswa / Peserta Ujian', 'Mengakses lembar pengerjaan ujian dan melihat kartu peserta');
 
--- 3. Users (Hash password 'Admin123!')
-INSERT OR IGNORE INTO users (id, username, email, password_hash, full_name, phone, status, email_verified_at) VALUES
-('10000000-0000-0000-0000-000000000001', 'superadmin', 'admin@cbt.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Super Administrator', '082336659202', 'active', datetime('now'));
+-- 3. Users (Akun Utama Super Administrator - Password: 'Admin123!')
+INSERT INTO users (id, username, email, password_hash, full_name, phone, status, email_verified_at) VALUES
+('10000000-0000-0000-0000-000000000001', 'superadmin', 'admin@cbt.sch.id', '$2a$12$J7.I/TEwbPsyZ20bS59G3useAWgmPbtfbIaNfRC.Yra9oAEtUsLJe', 'Super Administrator', '082336659202', 'active', datetime('now'))
+ON CONFLICT (id) DO UPDATE SET
+    username = excluded.username,
+    email = excluded.email,
+    phone = excluded.phone,
+    full_name = excluded.full_name;
 
--- 4. User Roles
+-- 4. User Roles (Penetapan Peran Super Administrator)
 INSERT OR IGNORE INTO user_roles (user_id, role_id) VALUES
 ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001');
 
--- 7. Academic Years & Semesters
+-- 5. Academic Years & Semesters (Kalender Akademik)
 INSERT OR IGNORE INTO academic_years (id, name, start_date, end_date, is_active) VALUES
 ('ay-2026', '2026/2027', '2026-07-15', '2027-06-25', 1);
 
@@ -38,22 +46,22 @@ INSERT OR IGNORE INTO semesters (id, academic_year_id, name, start_date, end_dat
 ('sem-2026-1', 'ay-2026', 'Ganjil', '2026-07-15', '2026-12-20', 1),
 ('sem-2026-2', 'ay-2026', 'Genap', '2027-01-05', '2027-06-25', 0);
 
--- 8. Classes (Rombel)
+-- 6. Classes (Rombongan Belajar Awal)
 INSERT OR IGNORE INTO classes (id, semester_id, homeroom_teacher_id, grade_level, name) VALUES
 ('cls-7a', 'sem-2026-1', NULL, 7, '7A'),
 ('cls-8a', 'sem-2026-1', NULL, 8, '8A'),
 ('cls-9a', 'sem-2026-1', NULL, 9, '9A');
 
--- 10. Subjects (Mata Pelajaran Jenjang SMP Lengkap Kelas 7, 8, 9)
+-- 7. Subjects (Mata Pelajaran Jenjang SMP Lengkap Kelas 7, 8, 9)
 INSERT OR REPLACE INTO subjects (id, code, name, description) VALUES
 -- Kelas 7 (Fase D)
 ('sub-pai-7', 'PAI-7', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 7', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 7 SMP'),
 ('sub-ppkn-7', 'PPKN-7', 'Pendidikan Pancasila Kelas 7', 'Pendidikan Pancasila dan Kewarganegaraan Kelas 7 SMP'),
-('sub-bind', 'BIND-7', 'Bahasa Indonesia Kelas 7', 'Bahasa Indonesia Kurikulum Merdeka Kelas 7 SMP'),
-('sub-mat', 'MAT-7', 'Matematika Kelas 7', 'Matematika Kurikulum Merdeka Kelas 7 SMP'),
-('sub-ipa', 'IPA-7', 'Ilmu Pengetahuan Alam Kelas 7', 'Ilmu Pengetahuan Alam (IPA) Terpadu Kelas 7 SMP'),
+('sub-bind-7', 'BIND-7', 'Bahasa Indonesia Kelas 7', 'Bahasa Indonesia Kurikulum Merdeka Kelas 7 SMP'),
+('sub-mat-7', 'MAT-7', 'Matematika Kelas 7', 'Matematika Kurikulum Merdeka Kelas 7 SMP'),
+('sub-ipa-7', 'IPA-7', 'Ilmu Pengetahuan Alam Kelas 7', 'Ilmu Pengetahuan Alam (IPA) Terpadu Kelas 7 SMP'),
 ('sub-ips-7', 'IPS-7', 'Ilmu Pengetahuan Sosial Kelas 7', 'Ilmu Pengetahuan Sosial (IPS) Terpadu Kelas 7 SMP'),
-('sub-bing', 'BING-7', 'Bahasa Inggris Kelas 7', 'Bahasa Inggris Kurikulum Merdeka Kelas 7 SMP'),
+('sub-bing-7', 'BING-7', 'Bahasa Inggris Kelas 7', 'Bahasa Inggris Kurikulum Merdeka Kelas 7 SMP'),
 ('sub-inf-7', 'INF-7', 'Informatika Kelas 7', 'Informatika dan Berpikir Komputasional Kelas 7 SMP'),
 ('sub-pjok-7', 'PJOK-7', 'PJOK Kelas 7', 'Pendidikan Jasmani, Olahraga, dan Kesehatan Kelas 7 SMP'),
 ('sub-snb-7', 'SNB-7', 'Seni Budaya Kelas 7', 'Seni Budaya (Seni Rupa/Musik/Teater/Tari) Kelas 7 SMP'),
@@ -88,13 +96,13 @@ INSERT OR REPLACE INTO subjects (id, code, name, description) VALUES
 ('sub-prak-9', 'PRAK-9', 'Prakarya Kelas 9', 'Prakarya dan Kewirausahaan Kelas 9 SMP'),
 ('sub-bjaw-9', 'BJAW-9', 'Bahasa Daerah (Jawa) Kelas 9', 'Muatan Lokal Bahasa Jawa Kelas 9 SMP');
 
--- 11. Exam Rooms
+-- 8. Exam Rooms (Ruang Ujian Sekolah)
 INSERT OR IGNORE INTO exam_rooms (id, name, room_code, capacity, location, is_active) VALUES
 ('rm-lab1', 'Lab Komputer 1', 'LAB-01', 36, 'Gedung A Lantai 2', 1),
 ('rm-lab2', 'Lab Komputer 2', 'LAB-02', 36, 'Gedung A Lantai 2', 1),
 ('rm-multimedia', 'Lab Multimedia', 'LAB-03', 30, 'Gedung B Lantai 1', 1);
 
--- 12. Exam Sessions
+-- 9. Exam Sessions (Sesi Waktu Pelaksanaan Ujian)
 INSERT OR IGNORE INTO exam_sessions (id, name, session_code, start_time, end_time, description) VALUES
 ('ses-01', 'Sesi 1 (Pagi)', 'SESI-1', '07:30', '09:30', 'Sesi Utama Pagi Hari'),
 ('ses-02', 'Sesi 2 (Siang)', 'SESI-2', '10:00', '12:00', 'Sesi Kedua Menjelang Siang');
