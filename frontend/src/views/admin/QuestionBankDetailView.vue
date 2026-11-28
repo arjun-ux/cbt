@@ -9,7 +9,14 @@ import { useAuthStore } from '@/stores/auth'
 import { useToastStore } from '@/stores/toast'
 import { useConfirmStore } from '@/stores/confirm'
 import BaseModal from '@/components/common/BaseModal.vue'
-import { renderMathAndText, renderLatexOnly, ARABIC_PRESETS } from '@/utils/mathRenderer'
+import {
+  renderMathAndText,
+  renderLatexOnly,
+  ARABIC_PRESETS,
+  JAVANESE_PRESETS,
+  JAVANESE_PALETTE,
+  transliterateLatinToJavanese
+} from '@/utils/mathRenderer'
 import {
   ArrowLeft,
   Plus,
@@ -138,6 +145,59 @@ const insertArabicPhrase = (item) => {
     const newPos = start + snippet.length
     el.setSelectionRange(newPos, newPos)
   }, 50)
+}
+
+// State & Helper Aksara Jawa
+const showJavaneseHelperModal = ref(false)
+const javaneseActiveTab = ref('keyboard') // 'keyboard', 'transliteration', 'presets'
+const latinInputForJavanese = ref('')
+const transliteratedJavanese = computed(() => transliterateLatinToJavanese(latinInputForJavanese.value))
+const javaneseVirtualInput = ref('')
+
+const insertJavaneseText = (textToInsert) => {
+  if (!textToInsert) return
+  const snippet = ` ${textToInsert} `
+  const el = promptTextareaRef.value
+  if (!el) {
+    questionForm.value.prompt = (questionForm.value.prompt || '') + snippet
+    return
+  }
+  const start = el.selectionStart ?? (questionForm.value.prompt || '').length
+  const end = el.selectionEnd ?? (questionForm.value.prompt || '').length
+  const current = questionForm.value.prompt || ''
+  questionForm.value.prompt = current.slice(0, start) + snippet + current.slice(end)
+  toastStore.success('Aksara Jawa Disisipkan', `Teks aksara Jawa disisipkan ke butir soal.`)
+  setTimeout(() => {
+    el.focus()
+    const newPos = start + snippet.length
+    el.setSelectionRange(newPos, newPos)
+  }, 50)
+}
+
+const appendToJavaneseVirtual = (char) => {
+  javaneseVirtualInput.value += char
+}
+
+const clearJavaneseVirtual = () => {
+  javaneseVirtualInput.value = ''
+}
+
+const backspaceJavaneseVirtual = () => {
+  javaneseVirtualInput.value = javaneseVirtualInput.value.slice(0, -1)
+}
+
+const insertFromVirtualKeyboard = () => {
+  if (!javaneseVirtualInput.value.trim()) return
+  insertJavaneseText(javaneseVirtualInput.value.trim())
+  javaneseVirtualInput.value = ''
+  showJavaneseHelperModal.value = false
+}
+
+const insertFromTransliteration = () => {
+  if (!transliteratedJavanese.value.trim()) return
+  insertJavaneseText(transliteratedJavanese.value.trim())
+  latinInputForJavanese.value = ''
+  showJavaneseHelperModal.value = false
 }
 
 // Muat Detail Bank Soal & Daftar Soal
@@ -1187,6 +1247,15 @@ const handleExecuteImport = async () => {
                 <Languages class="w-3.5 h-3.5 text-emerald-600" />
                 <span>Aksara Arab</span>
               </button>
+              <button
+                type="button"
+                @click="showJavaneseHelperModal = true"
+                class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-900 rounded text-[11px] font-semibold hover:bg-amber-100 transition-colors cursor-pointer shadow-2xs"
+                title="Buka papan ketik & transliterasi aksara Jawa"
+              >
+                <Languages class="w-3.5 h-3.5 text-amber-600" />
+                <span>Aksara Jawa</span>
+              </button>
             </div>
 
             <textarea
@@ -1195,9 +1264,9 @@ const handleExecuteImport = async () => {
               rows="10"
               required
               dir="auto"
-              placeholder="Tuliskan stimulus bacaan atau butir pertanyaan di sini. Sisipkan formula matematika ($...$) atau teks aksara Arab..."
+              placeholder="Tuliskan stimulus bacaan atau butir pertanyaan di sini. Sisipkan formula matematika ($...$), aksara Arab, atau aksara Jawa..."
               class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs sm:text-sm"
-              style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Amiri', 'Traditional Arabic', sans-serif; line-height: 1.85;"
+              style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Noto Sans Javanese', 'Amiri', 'Traditional Arabic', sans-serif; line-height: 1.85;"
             ></textarea>
           </div>
 
@@ -1331,7 +1400,7 @@ const handleExecuteImport = async () => {
                   v-model="opt.text"
                   type="text"
                   dir="auto"
-                  style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Amiri', 'Traditional Arabic', sans-serif;"
+                  style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Noto Sans Javanese', 'Amiri', 'Traditional Arabic', sans-serif;"
                   :placeholder="`Teks jawaban opsi ${opt.key}...`"
                   class="flex-1 px-3 py-1.5 rounded-md border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 />
@@ -1379,7 +1448,7 @@ const handleExecuteImport = async () => {
             v-model="questionForm.explanation"
             rows="2"
             dir="auto"
-            style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Amiri', 'Traditional Arabic', sans-serif;"
+            style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Noto Sans Javanese', 'Amiri', 'Traditional Arabic', sans-serif;"
             placeholder="Keterangan langkah penyelesaian atau rujukan materi untuk siswa..."
             class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
           ></textarea>
@@ -1941,6 +2010,296 @@ const handleExecuteImport = async () => {
             class="px-4 py-1.5 rounded-md bg-emerald-600 text-white text-xs font-semibold hover:bg-emerald-700 transition-colors cursor-pointer"
           >
             Tutup Panduan
+          </button>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- MODAL PANDUAN & PAPAN KETIK AKSARA JAWA -->
+    <BaseModal
+      :isOpen="showJavaneseHelperModal"
+      maxWidth="max-w-4xl"
+      @close="showJavaneseHelperModal = false"
+    >
+      <template #header>
+        <div class="px-5 py-4 border-b border-brand-border flex items-center justify-between shrink-0 bg-white">
+          <div class="flex items-center gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-brand-dark leading-tight flex items-center gap-2">
+                <Languages class="w-4 h-4 text-amber-600" />
+                <span>Papan Ketik Virtual & Asisten Aksara Jawa</span>
+              </h3>
+              <p class="text-xs text-brand-muted mt-0.5">
+                Ketik aksara Jawa menggunakan papan ketik visual, konversi cepat Latin ke Carakan, atau sisipkan frasa siap pakai.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="showJavaneseHelperModal = false"
+            aria-label="Tutup jendela modal"
+            class="p-1 rounded text-brand-muted hover:text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+      </template>
+
+      <!-- Isi Modal -->
+      <div class="space-y-4 text-sm">
+        <!-- Tab Navigasi -->
+        <div class="flex items-center gap-2 border-b border-brand-border pb-2">
+          <button
+            type="button"
+            @click="javaneseActiveTab = 'keyboard'"
+            :class="['px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer', javaneseActiveTab === 'keyboard' ? 'bg-amber-600 text-white' : 'bg-brand-cream text-brand-dark hover:bg-brand-sand']"
+          >
+            Papan Ketik (Keyboard)
+          </button>
+          <button
+            type="button"
+            @click="javaneseActiveTab = 'transliteration'"
+            :class="['px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer', javaneseActiveTab === 'transliteration' ? 'bg-amber-600 text-white' : 'bg-brand-cream text-brand-dark hover:bg-brand-sand']"
+          >
+            Konverter Cepat (Latin &rarr; Jawa)
+          </button>
+          <button
+            type="button"
+            @click="javaneseActiveTab = 'presets'"
+            :class="['px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer', javaneseActiveTab === 'presets' ? 'bg-amber-600 text-white' : 'bg-brand-cream text-brand-dark hover:bg-brand-sand']"
+          >
+            Frasa & Paribasan Siap Pakai
+          </button>
+        </div>
+
+        <!-- TAB 1: Papan Ketik Virtual -->
+        <div v-if="javaneseActiveTab === 'keyboard'" class="space-y-3.5">
+          <!-- Textbox Hasil Papan Ketik -->
+          <div class="p-3 bg-amber-50/50 rounded-lg border border-amber-200">
+            <div class="flex items-center justify-between mb-1.5">
+              <span class="text-xs font-semibold text-amber-900">Hasil Pengetikan Aksara Jawa:</span>
+              <div class="flex items-center gap-2">
+                <button
+                  type="button"
+                  @click="backspaceJavaneseVirtual"
+                  class="px-2 py-0.5 rounded text-xs font-medium text-brand-dark bg-white border border-brand-border hover:bg-brand-cream cursor-pointer"
+                  title="Hapus 1 karakter terakhir"
+                >
+                  &larr; Hapus (Backspace)
+                </button>
+                <button
+                  type="button"
+                  @click="clearJavaneseVirtual"
+                  class="px-2 py-0.5 rounded text-xs font-medium text-red-600 bg-white border border-red-200 hover:bg-red-50 cursor-pointer"
+                >
+                  Bersihkan
+                </button>
+              </div>
+            </div>
+            <div class="min-h-[50px] p-2.5 bg-white rounded border border-amber-300 text-lg sm:text-xl font-javanese text-brand-dark flex items-center overflow-x-auto">
+              <span v-if="javaneseVirtualInput">{{ javaneseVirtualInput }}</span>
+              <span v-else class="text-brand-muted text-xs font-sans italic">Klik tombol huruf atau sandhangan di bawah untuk merangkai aksara Jawa...</span>
+            </div>
+            <div class="mt-2 flex justify-end">
+              <button
+                type="button"
+                @click="insertFromVirtualKeyboard"
+                :disabled="!javaneseVirtualInput.trim()"
+                class="px-3.5 py-1.5 rounded-md bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+              >
+                <Plus class="w-3.5 h-3.5" />
+                <span>Sisipkan ke Butir Soal</span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Palet Tombol Keyboard Berkelompok -->
+          <div class="space-y-3 max-h-[350px] overflow-y-auto pr-1">
+            <!-- Aksara Nglegena (20 Dasar) -->
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-brand-muted">Aksara Nglegena (20 Huruf Utama)</span>
+              <div class="grid grid-cols-5 sm:grid-cols-10 gap-1.5 mt-1.5">
+                <button
+                  v-for="item in JAVANESE_PALETTE.nglegena"
+                  :key="item.char"
+                  type="button"
+                  @click="appendToJavaneseVirtual(item.char)"
+                  class="p-2 rounded border border-brand-border bg-white hover:bg-amber-50 hover:border-amber-400 text-center transition-colors shadow-2xs cursor-pointer"
+                >
+                  <span class="block text-base sm:text-lg font-javanese font-bold text-brand-dark">{{ item.char }}</span>
+                  <span class="block text-[10px] text-brand-muted font-sans">{{ item.name }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Sandhangan Swara -->
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-brand-muted">Sandhangan Swara (Bunyi Vokal)</span>
+              <div class="grid grid-cols-2 sm:grid-cols-5 gap-1.5 mt-1.5">
+                <button
+                  v-for="item in JAVANESE_PALETTE.sandhanganSwara"
+                  :key="item.name"
+                  type="button"
+                  @click="appendToJavaneseVirtual(item.char)"
+                  class="p-2 rounded border border-brand-border bg-white hover:bg-amber-50 hover:border-amber-400 text-center transition-colors shadow-2xs cursor-pointer"
+                >
+                  <span class="block text-base sm:text-lg font-javanese font-bold text-amber-800">ꦲ{{ item.char }}</span>
+                  <span class="block text-[10px] font-semibold text-brand-dark font-sans">{{ item.name }}</span>
+                  <span class="block text-[9px] text-brand-muted font-sans">{{ item.desc }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Sandhangan Panyigeg & Wyanjana -->
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-brand-muted">Sandhangan Panyigeg & Sisipan</span>
+              <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 mt-1.5">
+                <button
+                  v-for="item in [...JAVANESE_PALETTE.sandhanganPanyigeg, ...JAVANESE_PALETTE.sandhanganWyanjana]"
+                  :key="item.name"
+                  type="button"
+                  @click="appendToJavaneseVirtual(item.char)"
+                  class="p-2 rounded border border-brand-border bg-white hover:bg-amber-50 hover:border-amber-400 text-center transition-colors shadow-2xs cursor-pointer"
+                >
+                  <span class="block text-base sm:text-lg font-javanese font-bold text-amber-800">ꦲ{{ item.char }}</span>
+                  <span class="block text-[10px] font-semibold text-brand-dark font-sans">{{ item.name }}</span>
+                  <span class="block text-[9px] text-brand-muted font-sans">{{ item.desc }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Pasangan -->
+            <div>
+              <span class="text-[11px] font-bold uppercase tracking-wider text-brand-muted">Pasangan Aksara (Pangkon + Huruf)</span>
+              <div class="grid grid-cols-5 sm:grid-cols-10 gap-1.5 mt-1.5">
+                <button
+                  v-for="item in JAVANESE_PALETTE.pasangan"
+                  :key="item.char"
+                  type="button"
+                  @click="appendToJavaneseVirtual(item.char)"
+                  class="p-2 rounded border border-brand-border bg-white hover:bg-amber-50 hover:border-amber-400 text-center transition-colors shadow-2xs cursor-pointer"
+                >
+                  <span class="block text-sm sm:text-base font-javanese text-purple-800 font-semibold">{{ item.char }}</span>
+                  <span class="block text-[9px] text-brand-muted font-sans truncate">{{ item.name }}</span>
+                </button>
+              </div>
+            </div>
+
+            <!-- Angka Jawa & Tanda Baca -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-brand-muted">Angka Jawa (0-9)</span>
+                <div class="grid grid-cols-5 gap-1.5 mt-1.5">
+                  <button
+                    v-for="item in JAVANESE_PALETTE.angka"
+                    :key="item.char"
+                    type="button"
+                    @click="appendToJavaneseVirtual(item.char)"
+                    class="p-1.5 rounded border border-brand-border bg-white hover:bg-amber-50 hover:border-amber-400 text-center transition-colors shadow-2xs cursor-pointer"
+                  >
+                    <span class="block text-base font-javanese font-bold text-brand-dark">{{ item.char }}</span>
+                    <span class="block text-[10px] text-brand-muted font-sans">{{ item.name }}</span>
+                  </button>
+                </div>
+              </div>
+              <div>
+                <span class="text-[11px] font-bold uppercase tracking-wider text-brand-muted">Tanda Baca (Pada)</span>
+                <div class="grid grid-cols-2 gap-1.5 mt-1.5">
+                  <button
+                    v-for="item in JAVANESE_PALETTE.tandaBaca"
+                    :key="item.name"
+                    type="button"
+                    @click="appendToJavaneseVirtual(item.char)"
+                    class="p-1.5 rounded border border-brand-border bg-white hover:bg-amber-50 hover:border-amber-400 text-center transition-colors shadow-2xs cursor-pointer"
+                  >
+                    <span class="block text-base font-javanese font-bold text-brand-dark">{{ item.char }}</span>
+                    <span class="block text-[10px] font-semibold text-brand-dark font-sans">{{ item.name }}</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 2: Konverter Cepat (Latin -> Jawa) -->
+        <div v-else-if="javaneseActiveTab === 'transliteration'" class="space-y-4">
+          <div class="space-y-1">
+            <label class="block text-xs font-semibold text-brand-dark">Ketik Teks Huruf Latin:</label>
+            <input
+              type="text"
+              v-model="latinInputForJavanese"
+              placeholder="Contoh: sugeng rawuh, tut wuri handayani, tuku buku, mangan sega..."
+              class="w-full px-3 py-2 rounded-md border border-brand-border bg-white text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-amber-500"
+            />
+            <p class="text-[11px] text-brand-muted">
+              Tips: Gunakan e biasa untuk e pepet (sega) dan é untuk e taling (sate, témpe).
+            </p>
+          </div>
+
+          <div class="p-3.5 bg-amber-50/50 rounded-lg border border-amber-200 space-y-2">
+            <span class="text-xs font-semibold text-amber-900">Hasil Konversi Aksara Jawa Otomatis:</span>
+            <div class="min-h-[60px] p-3 bg-white rounded border border-amber-300 text-xl font-javanese text-brand-dark flex items-center overflow-x-auto">
+              <span v-if="transliteratedJavanese">{{ transliteratedJavanese }}</span>
+              <span v-else class="text-brand-muted text-xs font-sans italic">Hasil konversi aksara Jawa akan langsung muncul di sini...</span>
+            </div>
+            <div class="flex justify-end pt-1">
+              <button
+                type="button"
+                @click="insertFromTransliteration"
+                :disabled="!transliteratedJavanese.trim()"
+                class="px-4 py-1.5 rounded-md bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-1.5"
+              >
+                <Plus class="w-3.5 h-3.5" />
+                <span>Sisipkan ke Butir Soal</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Kumpulan Frasa & Tembung Siap Pakai -->
+        <div v-else-if="javaneseActiveTab === 'presets'" class="space-y-3">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 max-h-[360px] overflow-y-auto pr-1">
+            <div
+              v-for="item in JAVANESE_PRESETS"
+              :key="item.label"
+              class="p-3.5 rounded-lg border border-brand-border bg-white hover:border-amber-500/60 transition-colors flex flex-col justify-between gap-2.5 shadow-xs"
+            >
+              <div class="flex items-start justify-between gap-2.5">
+                <div>
+                  <h5 class="font-bold text-xs text-brand-dark">{{ item.label }}</h5>
+                  <p class="text-[11px] text-brand-muted">{{ item.tip }}</p>
+                </div>
+                <button
+                  type="button"
+                  @click="insertJavaneseText(item.text); showJavaneseHelperModal = false"
+                  class="px-2.5 py-1 rounded-md bg-amber-600 text-white text-[11px] font-semibold hover:bg-amber-700 transition-colors cursor-pointer shrink-0 inline-flex items-center gap-1 shadow-xs"
+                >
+                  <Plus class="w-3 h-3" />
+                  <span>Sisipkan</span>
+                </button>
+              </div>
+              <div class="p-2.5 bg-amber-50/40 rounded border border-amber-200/80 flex items-center min-h-[44px]">
+                <span class="font-javanese text-lg text-amber-950 font-normal">
+                  {{ item.text }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Modal -->
+      <template #footer>
+        <div class="flex items-center justify-between w-full">
+          <p class="text-xs text-brand-muted">
+            Teks Aksara Jawa akan otomatis diformat dengan font <strong>Noto Sans Javanese</strong> dan spasi proporsional pada pratinjau dan lembar ujian.
+          </p>
+          <button
+            type="button"
+            @click="showJavaneseHelperModal = false"
+            class="px-4 py-1.5 rounded-md bg-amber-600 text-white text-xs font-semibold hover:bg-amber-700 transition-colors cursor-pointer"
+          >
+            Tutup
           </button>
         </div>
       </template>

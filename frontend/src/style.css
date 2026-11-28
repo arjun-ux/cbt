@@ -114,3 +114,28 @@ body {
   unicode-bidi: isolate;
   letter-spacing: 0;
 }
+
+/* ==========================================================================
+   Dukungan Tipografi Aksara Jawa (Javanese Typography Support)
+   ========================================================================== */
+
+.font-javanese {
+  font-family: 'Noto Sans Javanese', 'Javanese Text', 'Tuladha Jejeg', serif;
+}
+
+.text-javanese {
+  font-family: 'Noto Sans Javanese', 'Javanese Text', 'Tuladha Jejeg', serif;
+  font-size: 1.25em;
+  line-height: 2.2;
+  letter-spacing: 0.02em;
+  vertical-align: -0.06em;
+  unicode-bidi: isolate;
+}
+
+.block-javanese {
+  font-family: 'Noto Sans Javanese', 'Javanese Text', 'Tuladha Jejeg', serif;
+  font-size: 1.35em;
+  line-height: 2.3;
+  letter-spacing: 0.02em;
+  unicode-bidi: isolate;
+}

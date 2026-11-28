@@ -31,6 +31,16 @@ export const ARABIC_PHRASE_REGEX = new RegExp(
 )
 
 /**
+ * Pola karakter aksara Jawa (Unicode Javanese Block: \uA980-\uA9DF)
+ */
+export const JAVANESE_CHAR_PATTERN = '[\\uA980-\\uA9DF]'
+export const JAVANESE_TEST_REGEX = new RegExp(JAVANESE_CHAR_PATTERN)
+export const JAVANESE_PHRASE_REGEX = new RegExp(
+  `(${JAVANESE_CHAR_PATTERN}+(?:[ \\t\\u00A0]+${JAVANESE_CHAR_PATTERN}+)*)`,
+  'g'
+)
+
+/**
  * Membungkus frasa aksara Arab di dalam string HTML dengan elemen isolasi BiDi
  * dan styling tipografi khusus (.text-arabic). Tag HTML dan atribut tidak akan tersentuh.
  */
@@ -48,6 +58,22 @@ export function wrapArabicInHtml(html) {
 }
 
 /**
+ * Membungkus frasa aksara Jawa di dalam string HTML dengan styling tipografi khusus (.text-javanese)
+ */
+export function wrapJavaneseInHtml(html) {
+  if (!html || typeof html !== 'string') return ''
+  if (!JAVANESE_TEST_REGEX.test(html)) return html
+
+  return html.replace(/(<[^>]+>)|([^<]+)/g, (match, tag, text) => {
+    if (tag) return tag
+    if (text) {
+      return text.replace(JAVANESE_PHRASE_REGEX, '<span class="text-javanese">$1</span>')
+    }
+    return match
+  })
+}
+
+/**
  * Render text containing LaTeX formulas:
  * - Block math: $$ ... $$ -> <div class="my-3 flex justify-center overflow-x-auto py-1">...</div>
  * - Inline math: $ ... $ -> <span class="inline-math">...</span>
@@ -58,6 +84,7 @@ export function wrapArabicInHtml(html) {
 export function renderMathAndText(text, options = {}) {
   if (!text || typeof text !== 'string') return ''
   const enableArabic = options?.enableArabic !== false
+  const enableJavanese = options?.enableJavanese !== false
 
   // 1. Ekstraksi dan render block math: $$ ... $$ atau \[ ... \]
   const blocks = []
@@ -258,6 +285,11 @@ export function renderMathAndText(text, options = {}) {
     processed = wrapArabicInHtml(processed)
   }
 
+  // 8.6. Bungkus frasa aksara Jawa jika enableJavanese aktif
+  if (enableJavanese) {
+    processed = wrapJavaneseInHtml(processed)
+  }
+
   // 9. Pulihkan seluruh token placeholder
   processed = processed.replace(/___LINK_BLOCK_(\d+)___/g, (_, id) => links[Number(id)])
   processed = processed.replace(/___TABLE_BLOCK_(\d+)___/g, (_, id) => tables[Number(id)])
@@ -325,3 +357,209 @@ export const MATH_CATEGORIES = [
     ]
   }
 ]
+
+/**
+ * Kumpulan template frasa Aksara Jawa siap pakai untuk materi pembelajaran & bank soal
+ */
+export const JAVANESE_PRESETS = [
+  { label: 'Sugeng Rawuh', text: 'ꦱꦸꦒꦼꦁꦫꦮꦸꦃ', tip: 'Selamat Datang' },
+  { label: 'Matur Nuwun', text: 'ꦩꦠꦸꦂꦤꦸꦮꦸꦤ꧀', tip: 'Terima Kasih' },
+  { label: 'Sugeng Enjang', text: 'ꦱꦸꦒꦼꦁꦲꦺꦚ꧀ꦗꦁ', tip: 'Selamat Pagi' },
+  { label: 'Sugeng Siang', text: 'ꦱꦸꦒꦼꦁꦱꦶꦪꦁ', tip: 'Selamat Siang' },
+  { label: 'Sugeng Dalu', text: 'ꦱꦸꦒꦼꦁꦢꦭꦸ', tip: 'Selamat Malam' },
+  { label: 'Nyuwun Pangapunten', text: 'ꦚꦸꦮꦸꦤ꧀ꦥꦔꦥꦸꦤ꧀ꦠꦼꦤ꧀', tip: 'Mohon Maaf' },
+  { label: 'Tut Wuri Handayani', text: 'ꦠꦸꦠ꧀ꦮꦸꦫꦶꦲꦤ꧀ꦢꦪꦤꦶ', tip: 'Semboyan Pendidikan Nasional' },
+  { label: 'Basa Jawa', text: 'ꦧꦱꦗꦮ', tip: 'Bahasa Jawa' },
+  { label: 'Sura Dira Jayaningrat', text: 'ꦱꦸꦫꦢꦶꦫꦗꦪꦤꦶꦁꦫꦠ꧀', tip: 'Kutipan Falsafah Luhur Jawa' },
+  { label: 'Pancasila', text: 'ꦥꦚ꧀ꦕꦱꦶꦭ', tip: 'Dasar Negara Pancasila' }
+]
+
+/**
+ * Palet Papan Ketik Aksara Jawa Terstruktur
+ */
+export const JAVANESE_PALETTE = {
+  nglegena: [
+    { char: 'ꦲ', name: 'Ha' }, { char: 'ꦤ', name: 'Na' }, { char: 'ꦕ', name: 'Ca' }, { char: 'ꦫ', name: 'Ra' }, { char: 'ꦏ', name: 'Ka' },
+    { char: 'ꦢ', name: 'Da' }, { char: 'ꦠ', name: 'Ta' }, { char: 'ꦱ', name: 'Sa' }, { char: 'ꦮ', name: 'Wa' }, { char: 'ꦭ', name: 'La' },
+    { char: 'ꦥ', name: 'Pa' }, { char: 'ꦝ', name: 'Dha' }, { char: 'ꦗ', name: 'Ja' }, { char: 'ꦪ', name: 'Ya' }, { char: 'ꦚ', name: 'Nya' },
+    { char: 'ꦩ', name: 'Ma' }, { char: 'ꦒ', name: 'Ga' }, { char: 'ꦧ', name: 'Ba' }, { char: 'ꦛ', name: 'Tha' }, { char: 'ꦔ', name: 'Nga' }
+  ],
+  sandhanganSwara: [
+    { char: 'ꦶ', name: 'Wulu (i)', desc: 'Vokal i' },
+    { char: 'ꦸ', name: 'Suku (u)', desc: 'Vokal u' },
+    { char: 'ꦺ', name: 'Taling (é)', desc: 'Vokal é / e tempe' },
+    { char: 'ꦼ', name: 'Pepet (e)', desc: 'Vokal e / e sega' },
+    { char: 'ꦺꦴ', name: 'Taling Tarung (o)', desc: 'Vokal o' }
+  ],
+  sandhanganPanyigeg: [
+    { char: 'ꦃ', name: 'Wignyan (-h)', desc: 'Konsonan akhir h' },
+    { char: 'ꦂ', name: 'Layar (-r)', desc: 'Konsonan akhir r' },
+    { char: 'ꦁ', name: 'Cecak (-ng)', desc: 'Konsonan akhir ng' },
+    { char: '꧀', name: 'Pangkon / Paten', desc: 'Pematuk konsonan mati' }
+  ],
+  sandhanganWyanjana: [
+    { char: 'ꦿ', name: 'Cakra (-ra)', desc: 'Sisipan konsonan ra' },
+    { char: 'ꦽ', name: 'Keret (-re)', desc: 'Sisipan konsonan re' },
+    { char: 'ꦾ', name: 'Pengkal (-ya)', desc: 'Sisipan konsonan ya' }
+  ],
+  pasangan: [
+    { char: '꧀ꦲ', name: 'Pas. Ha' }, { char: '꧀ꦤ', name: 'Pas. Na' }, { char: '꧀ꦕ', name: 'Pas. Ca' }, { char: '꧀ꦫ', name: 'Pas. Ra' }, { char: '꧀ꦏ', name: 'Pas. Ka' },
+    { char: '꧀ꦢ', name: 'Pas. Da' }, { char: '꧀ꦠ', name: 'Pas. Ta' }, { char: '꧀ꦱ', name: 'Pas. Sa' }, { char: '꧀ꦮ', name: 'Pas. Wa' }, { char: '꧀ꦭ', name: 'Pas. La' },
+    { char: '꧀ꦥ', name: 'Pas. Pa' }, { char: '꧀ꦝ', name: 'Pas. Dha' }, { char: '꧀ꦗ', name: 'Pas. Ja' }, { char: '꧀ꦪ', name: 'Pas. Ya' }, { char: '꧀ꦚ', name: 'Pas. Nya' },
+    { char: '꧀ꦩ', name: 'Pas. Ma' }, { char: '꧀ꦒ', name: 'Pas. Ga' }, { char: '꧀ꦧ', name: 'Pas. Ba' }, { char: '꧀ꦛ', name: 'Pas. Tha' }, { char: '꧀ꦔ', name: 'Pas. Nga' }
+  ],
+  angka: [
+    { char: '꧐', name: '0' }, { char: '꧑', name: '1' }, { char: '꧒', name: '2' }, { char: '꧓', name: '3' }, { char: '꧔', name: '4' },
+    { char: '꧕', name: '5' }, { char: '꧖', name: '6' }, { char: '꧗', name: '7' }, { char: '꧘', name: '8' }, { char: '꧙', name: '9' }
+  ],
+  tandaBaca: [
+    { char: '꧋', name: 'Adeg-adeg', desc: 'Tanda awal paragraf' },
+    { char: '꧈', name: 'Pada Lingsa (Koma)', desc: 'Tanda koma' },
+    { char: '꧉', name: 'Pada Lungsi (Titik)', desc: 'Tanda titik' },
+    { char: '꧇', name: 'Pada Pangkat', desc: 'Pengapit angka' }
+  ]
+}
+
+/**
+ * Transliterasi sederhana Latin ke Aksara Jawa (Carakan)
+ */
+export function transliterateLatinToJavanese(input) {
+  if (!input || typeof input !== 'string') return ''
+
+  const text = input.toLowerCase()
+  let result = ''
+  let i = 0
+
+  const DIGITS = {
+    '0': '꧐', '1': '꧑', '2': '꧒', '3': '꧓', '4': '꧔',
+    '5': '꧕', '6': '꧖', '7': '꧗', '8': '꧘', '9': '꧙'
+  }
+
+  const CONSONANTS = {
+    'ng': 'ꦔ',
+    'ny': 'ꦚ',
+    'th': 'ꦛ',
+    'dh': 'ꦝ',
+    'h': 'ꦲ',
+    'n': 'ꦤ',
+    'c': 'ꦕ',
+    'r': 'ꦫ',
+    'k': 'ꦏ',
+    'd': 'ꦢ',
+    't': 'ꦠ',
+    's': 'ꦱ',
+    'w': 'ꦮ',
+    'l': 'ꦭ',
+    'p': 'ꦥ',
+    'j': 'ꦗ',
+    'y': 'ꦪ',
+    'm': 'ꦩ',
+    'g': 'ꦒ',
+    'b': 'ꦧ'
+  }
+
+  const VOWELS = {
+    'a': '',
+    'i': 'ꦶ',
+    'u': 'ꦸ',
+    'é': 'ꦺ',
+    'e': 'ꦼ',
+    'è': 'ꦺ',
+    'o': 'ꦺꦴ'
+  }
+
+  const VOWELS_STANDALONE = {
+    'a': 'ꦲ',
+    'i': 'ꦲꦶ',
+    'u': 'ꦲꦸ',
+    'é': 'ꦲꦺ',
+    'e': 'ꦲꦼ',
+    'è': 'ꦲꦺ',
+    'o': 'ꦲꦺꦴ'
+  }
+
+  while (i < text.length) {
+    const char = text[i]
+
+    if (DIGITS[char]) {
+      result += DIGITS[char]
+      i++
+      continue
+    }
+
+    if (char === ' ') {
+      result += ' '
+      i++
+      continue
+    }
+    if (char === ',') {
+      result += '꧈ '
+      i++
+      continue
+    }
+    if (char === '.') {
+      result += '꧉ '
+      i++
+      continue
+    }
+    if (char === ':') {
+      result += '꧇'
+      i++
+      continue
+    }
+
+    let c2 = text.substr(i, 2)
+    let c1 = text.substr(i, 1)
+    let cons = null
+    let consLen = 0
+
+    if (c2.length === 2 && CONSONANTS[c2]) {
+      cons = CONSONANTS[c2]
+      consLen = 2
+    } else if (CONSONANTS[c1]) {
+      cons = CONSONANTS[c1]
+      consLen = 1
+    }
+
+    if (cons) {
+      i += consLen
+
+      let wyanjana = ''
+      if (text[i] === 'r' && (i + 1 < text.length && /^[aiueoéè]/.test(text[i + 1]))) {
+        wyanjana = 'ꦿ'
+        i++
+      } else if (text[i] === 'y' && (i + 1 < text.length && /^[aiueoéè]/.test(text[i + 1]))) {
+        wyanjana = 'ꦾ'
+        i++
+      }
+
+      let v = text[i]
+      if (v && VOWELS[v] !== undefined) {
+        result += cons + wyanjana + VOWELS[v]
+        i++
+      } else {
+        if (consLen === 2 && c2 === 'ng') {
+          result += 'ꦁ'
+        } else if (consLen === 1 && c1 === 'r') {
+          result += 'ꦂ'
+        } else if (consLen === 1 && c1 === 'h') {
+          result += 'ꦃ'
+        } else {
+          result += cons + '꧀'
+        }
+      }
+      continue
+    }
+
+    if (VOWELS_STANDALONE[char]) {
+      result += VOWELS_STANDALONE[char]
+      i++
+      continue
+    }
+
+    result += char
+    i++
+  }
+
+  return result
+}
