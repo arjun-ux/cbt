@@ -11,23 +11,20 @@ import {
   Users,
   Search,
   ArrowUpDown,
-  TrendingUp,
   Trash2,
   Edit,
   Edit3,
   Table as TableIcon,
   LayoutGrid,
-  RotateCcw,
   Layers,
   Calendar,
-  CheckCircle2,
-  History
+  CheckCircle2
 } from 'lucide-vue-next'
 
 const toastStore = useToastStore()
 const confirmStore = useConfirmStore()
 
-// State Navigasi Sub-Tab: 'classes' (Daftar Rombel), 'academic-year' (Periode/T.A.), 'history' (Riwayat Promosi)
+// State Navigasi Sub-Tab: 'classes' (Daftar Rombel), 'academic-year' (Periode/T.A.)
 const activeSubTab = ref('classes')
 
 // Data State
@@ -37,7 +34,6 @@ const activeYear = computed(() => academicYears.value.find(y => y.is_active) || 
 const classes = ref([])
 const programs = ref([])
 const teachers = ref([])
-const promotionHistory = ref([])
 
 // Tampilan Rombel: 'table' (DataTable) atau 'cards' (Kartu Grid)
 const rombelViewMode = ref('table')
@@ -142,20 +138,6 @@ const fetchTeachers = async () => {
     teachers.value = res.data.data || []
   } catch (err) {
     console.error('Gagal mengambil daftar guru:', err)
-  }
-}
-
-const isLoadingHistory = ref(false)
-
-const fetchPromotionHistory = async () => {
-  isLoadingHistory.value = true
-  try {
-    const res = await academicApi.getPromotionHistory({ limit: 500 })
-    promotionHistory.value = res.data.data || []
-  } catch (err) {
-    console.error('Gagal memuat riwayat promosi:', err)
-  } finally {
-    isLoadingHistory.value = false
   }
 }
 
@@ -382,129 +364,6 @@ const handleEnrollStudents = async () => {
 }
 
 // ============================================================================
-// MODAL: Mesin Kenaikan Kelas & Kelulusan (Promotion Engine)
-// ============================================================================
-const isPromotionModalOpen = ref(false)
-const isExecutingPromotion = ref(false)
-const promoData = ref({
-  academic_year_id: '',
-  from_class_id: '',
-  to_class_id: '',
-  action_type: 'promote', // 'promote', 'retain', 'graduate'
-  decision_date: new Date().toISOString().substring(0, 10),
-  notes: 'Rapat Pleno Dewan Guru Penetapan Hasil Belajar Akhir Tahun',
-  selected_student_ids: []
-})
-
-const promoCandidates = ref([])
-const isLoadingCandidates = ref(false)
-
-const selectedFromClass = computed(() => {
-  return classes.value.find(c => c.id === promoData.value.from_class_id) || null
-})
-
-const targetClassOptions = computed(() => {
-  if (!selectedFromClass.value) return []
-  if (promoData.value.action_type === 'graduate') return []
-
-  const currentGradeNum = selectedFromClass.value.grade_level
-  if (promoData.value.action_type === 'promote') {
-    return classes.value.filter(c => c.grade_level === currentGradeNum + 1 && c.id !== promoData.value.from_class_id)
-  } else if (promoData.value.action_type === 'retain') {
-    return classes.value.filter(c => c.grade_level === currentGradeNum)
-  }
-  return []
-})
-
-const isAllStudentsSelected = computed(() => {
-  return promoCandidates.value.length > 0 && promoData.value.selected_student_ids.length === promoCandidates.value.length
-})
-
-const toggleSelectAllCandidates = () => {
-  if (isAllStudentsSelected.value) {
-    promoData.value.selected_student_ids = []
-  } else {
-    promoData.value.selected_student_ids = promoCandidates.value.map(c => c.student_id)
-  }
-}
-
-const openPromotionEngine = (initialClass = null) => {
-  promoData.value = {
-    academic_year_id: activeYear.value?.id || '',
-    from_class_id: initialClass?.id || classes.value[0]?.id || '',
-    to_class_id: '',
-    action_type: 'promote',
-    decision_date: new Date().toISOString().substring(0, 10),
-    notes: 'Rapat Pleno Dewan Guru Penetapan Hasil Belajar Akhir Tahun',
-    selected_student_ids: []
-  }
-  isPromotionModalOpen.value = true
-  loadPromotionCandidates()
-}
-
-const loadPromotionCandidates = async () => {
-  if (!promoData.value.from_class_id) return
-  isLoadingCandidates.value = true
-  try {
-    const res = await academicApi.getPromotionCandidates(promoData.value.from_class_id)
-    promoCandidates.value = res.data.data || []
-    promoData.value.selected_student_ids = promoCandidates.value
-      .filter(s => s.academic_status === 'active')
-      .map(s => s.student_id)
-
-    if (selectedFromClass.value?.grade_level === 9) {
-      promoData.value.action_type = 'graduate'
-    } else {
-      promoData.value.action_type = 'promote'
-    }
-  } catch (err) {
-    toastStore.error('Gagal', 'Tidak dapat memuat siswa kelas asal.')
-  } finally {
-    isLoadingCandidates.value = false
-  }
-}
-
-const handleExecutePromotion = async () => {
-  if (promoData.value.selected_student_ids.length === 0) {
-    toastStore.warning('Peringatan', 'Pilih minimal satu siswa untuk diproses.')
-    return
-  }
-
-  isExecutingPromotion.value = true
-  try {
-    const payload = {
-      academic_year_id: promoData.value.academic_year_id,
-      from_class_id: promoData.value.from_class_id,
-      to_class_id: promoData.value.to_class_id ? promoData.value.to_class_id : undefined,
-      action_type: promoData.value.action_type,
-      student_ids: promoData.value.selected_student_ids,
-      decision_date: promoData.value.decision_date,
-      notes: promoData.value.notes
-    }
-
-    const res = await academicApi.executePromotion(payload)
-    const result = res.data.data
-
-    let actionLabel = 'Naik Kelas'
-    if (promoData.value.action_type === 'retain') actionLabel = 'Tinggal Kelas'
-    if (promoData.value.action_type === 'graduate') actionLabel = 'Kelulusan'
-
-    toastStore.success(
-      'Mesin Promosi Sukses',
-      `Sebanyak ${result.success_count} siswa berhasil diproses dengan status ${actionLabel}.`
-    )
-
-    isPromotionModalOpen.value = false
-    fetchAllAcademicData()
-    fetchPromotionHistory()
-  } catch (err) {
-    toastStore.error('Gagal Eksekusi', err.response?.data?.message || 'Terjadi galat saat memproses kenaikan kelas.')
-  } finally {
-    isExecutingPromotion.value = false
-  }
-}
-
-// ============================================================================
 // TAHUN AJARAN & SEMESTER
 // ============================================================================
 const isYearModalOpen = ref(false)
@@ -550,112 +409,6 @@ const handleActivateSemester = async (sem) => {
     toastStore.error('Gagal', err.response?.data?.message || 'Gagal mengaktifkan semester.')
   }
 }
-
-// ============================================================================
-// DATATABLE: Riwayat Kenaikan & Kelulusan Siswa
-// ============================================================================
-const historySearch = ref('')
-const historyActionFilter = ref('all') // 'all', 'promote', 'graduate', 'retain'
-const historyYearFilter = ref('all') // 'all' or academic_year_id
-const historyClassFilter = ref('all') // 'all' or from_class_id
-const historyPage = ref(1)
-const historyPageSize = ref(10)
-const historySortCol = ref('decision_date')
-const historySortDir = ref('desc')
-
-const historyTotalCount = computed(() => promotionHistory.value.length)
-const historyPromotedCount = computed(() => promotionHistory.value.filter(h => h.action_type === 'promote').length)
-const historyGraduatedCount = computed(() => promotionHistory.value.filter(h => h.action_type === 'graduate').length)
-const historyRetainedCount = computed(() => promotionHistory.value.filter(h => h.action_type === 'retain').length)
-
-const isHistoryFilterActive = computed(() => {
-  return (
-    historySearch.value.trim() !== '' ||
-    historyActionFilter.value !== 'all' ||
-    historyYearFilter.value !== 'all' ||
-    historyClassFilter.value !== 'all'
-  )
-})
-
-const resetHistoryFilters = () => {
-  historySearch.value = ''
-  historyActionFilter.value = 'all'
-  historyYearFilter.value = 'all'
-  historyClassFilter.value = 'all'
-}
-
-const filteredPromotionHistory = computed(() => {
-  let list = promotionHistory.value.filter(item => {
-    const q = historySearch.value.toLowerCase().trim()
-    const matchesSearch = !q ||
-      item.student_name?.toLowerCase().includes(q) ||
-      item.student_nisn?.toLowerCase().includes(q) ||
-      item.from_class_name?.toLowerCase().includes(q) ||
-      item.to_class_name?.toLowerCase().includes(q) ||
-      item.processed_by_name?.toLowerCase().includes(q) ||
-      item.notes?.toLowerCase().includes(q)
-
-    const matchesAction = historyActionFilter.value === 'all' || item.action_type === historyActionFilter.value
-    const matchesYear = historyYearFilter.value === 'all' || item.academic_year_id === historyYearFilter.value
-    const matchesClass = historyClassFilter.value === 'all' || item.from_class_id === historyClassFilter.value
-
-    return matchesSearch && matchesAction && matchesYear && matchesClass
-  })
-
-  list.sort((a, b) => {
-    let valA = a[historySortCol.value] || ''
-    let valB = b[historySortCol.value] || ''
-
-    if (typeof valA === 'string') valA = valA.toLowerCase()
-    if (typeof valB === 'string') valB = valB.toLowerCase()
-
-    if (valA < valB) return historySortDir.value === 'asc' ? -1 : 1
-    if (valA > valB) return historySortDir.value === 'asc' ? 1 : -1
-    return 0
-  })
-
-  return list
-})
-
-const totalFilteredHistoryCount = computed(() => filteredPromotionHistory.value.length)
-const totalHistoryPages = computed(() => Math.ceil(totalFilteredHistoryCount.value / historyPageSize.value) || 1)
-
-const paginatedPromotionHistory = computed(() => {
-  const start = (historyPage.value - 1) * historyPageSize.value
-  return filteredPromotionHistory.value.slice(start, start + historyPageSize.value)
-})
-
-const displayedHistoryPageNumbers = computed(() => {
-  const total = totalHistoryPages.value
-  const current = historyPage.value
-  if (total <= 7) {
-    return Array.from({ length: total }, (_, i) => i + 1)
-  }
-  const pages = []
-  pages.push(1)
-  if (current > 3) pages.push('...')
-  const start = Math.max(2, current - 1)
-  const end = Math.min(total - 1, current + 1)
-  for (let i = start; i <= end; i++) {
-    pages.push(i)
-  }
-  if (current < total - 2) pages.push('...')
-  pages.push(total)
-  return pages
-})
-
-const handleSortHistory = (col) => {
-  if (historySortCol.value === col) {
-    historySortDir.value = historySortDir.value === 'asc' ? 'desc' : 'asc'
-  } else {
-    historySortCol.value = col
-    historySortDir.value = col === 'decision_date' ? 'desc' : 'asc'
-  }
-}
-
-watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter, historyPageSize], () => {
-  historyPage.value = 1
-})
 </script>
 
 <template>
@@ -667,18 +420,10 @@ watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter
         <div>
           <h2 class="text-xl font-bold text-brand-dark">Rombongan Belajar (Rombel)</h2>
           <p class="text-xs text-brand-muted mt-0.5">
-            Kelola data rombongan belajar kelas, penunjukan wali kelas, kapasitas siswa, dan alur kenaikan kelas.
+            Kelola data rombongan belajar kelas, penunjukan wali kelas, dan kapasitas siswa.
           </p>
         </div>
         <div class="flex items-center gap-2">
-          <button 
-            type="button" 
-            @click="openPromotionEngine()" 
-            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-md bg-amber-700 text-white text-xs font-semibold hover:bg-amber-800 transition-colors cursor-pointer shadow-xs"
-          >
-            <TrendingUp class="w-3.5 h-3.5" />
-            <span>Kenaikan Kelas</span>
-          </button>
           <button 
             type="button" 
             @click="openCreateClassModal"
@@ -751,17 +496,6 @@ watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter
         >
           <Calendar class="w-3.5 h-3.5" />
           <span>Tahun Ajaran & Semester</span>
-        </button>
-
-        <button 
-          @click="activeSubTab = 'history'; fetchPromotionHistory()" 
-          :class="[
-            'px-3 py-1.5 rounded-md transition-colors cursor-pointer shrink-0 flex items-center gap-1.5',
-            activeSubTab === 'history' ? 'bg-brand-primary text-white font-semibold' : 'text-brand-muted hover:text-brand-dark hover:bg-brand-cream'
-          ]"
-        >
-          <History class="w-3.5 h-3.5" />
-          <span>Riwayat Kenaikan & Kelulusan</span>
         </button>
       </div>
 
@@ -906,14 +640,6 @@ watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter
                       </button>
                       <button 
                         type="button" 
-                        @click="openPromotionEngine(row)" 
-                        class="p-1.5 rounded hover:bg-amber-50 text-amber-800 transition-colors cursor-pointer" 
-                        title="Evaluasi Kenaikan Kelas"
-                      >
-                        <TrendingUp class="w-3.5 h-3.5" />
-                      </button>
-                      <button 
-                        type="button" 
                         @click="openEditClassModal(row)" 
                         class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer" 
                         title="Ubah Rombel"
@@ -967,7 +693,7 @@ watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter
                       <span class="font-medium text-brand-dark">Wali: {{ c.homeroom_teacher_name || 'Belum Ditentukan' }}</span>
                     </div>
                     <div class="flex items-center gap-1.5">
-                      <TrendingUp class="w-3.5 h-3.5 text-brand-primary shrink-0" />
+                      <Layers class="w-3.5 h-3.5 text-brand-primary shrink-0" />
                       <span class="font-medium text-brand-dark">Kapasitas: {{ c.student_count || 0 }} / 36 Siswa</span>
                     </div>
                   </div>
@@ -984,14 +710,6 @@ watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter
                   </button>
 
                   <div class="flex items-center gap-1">
-                    <button 
-                      type="button" 
-                      @click="openPromotionEngine(c)" 
-                      class="p-1 rounded hover:bg-amber-50 text-amber-800 transition-colors cursor-pointer" 
-                      title="Kenaikan Kelas"
-                    >
-                      <TrendingUp class="w-3.5 h-3.5" />
-                    </button>
                     <button 
                       type="button" 
                       @click="openEditClassModal(c)" 
@@ -1148,138 +866,6 @@ watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter
                 </button>
               </div>
             </div>
-          </div>
-        </div>
-      </div>
-
-      <!-- =================================================================== -->
-      <!-- TAB 3: RIWAYAT KENAIKAN & KELULUSAN                                 -->
-      <!-- =================================================================== -->
-      <div v-else-if="activeSubTab === 'history'" class="space-y-4">
-        <!-- Statistik Kenaikan -->
-        <div class="grid grid-cols-1 sm:grid-cols-4 gap-3">
-          <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Riwayat</span>
-            <p class="text-lg font-bold text-brand-dark mt-0.5">{{ historyTotalCount }} Siswa</p>
-          </div>
-          <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border">
-            <span class="text-[11px] font-semibold text-emerald-800">Naik Kelas</span>
-            <p class="text-lg font-bold text-emerald-700 mt-0.5">{{ historyPromotedCount }} Siswa</p>
-          </div>
-          <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border">
-            <span class="text-[11px] font-semibold text-blue-800">Lulus (Alumni)</span>
-            <p class="text-lg font-bold text-blue-700 mt-0.5">{{ historyGraduatedCount }} Siswa</p>
-          </div>
-          <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border">
-            <span class="text-[11px] font-semibold text-amber-800">Tinggal Kelas</span>
-            <p class="text-lg font-bold text-amber-700 mt-0.5">{{ historyRetainedCount }} Siswa</p>
-          </div>
-        </div>
-
-        <!-- DataTable Riwayat -->
-        <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden">
-          <div class="p-3.5 border-b border-brand-border flex flex-col md:flex-row md:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
-            <div class="relative w-full md:w-64">
-              <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-brand-muted pointer-events-none">
-                <Search class="w-3.5 h-3.5" />
-              </span>
-              <input 
-                type="text" 
-                v-model="historySearch" 
-                placeholder="Cari nama, NISN siswa..." 
-                class="w-full pl-8 pr-3 py-1.5 rounded-md border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
-              >
-            </div>
-
-            <div class="flex items-center gap-2 flex-wrap">
-              <select 
-                v-model="historyActionFilter" 
-                class="px-2.5 py-1.5 rounded-md border border-brand-border bg-white text-xs text-brand-dark font-medium"
-              >
-                <option value="all">Semua Keputusan</option>
-                <option value="promote">Naik Kelas</option>
-                <option value="graduate">Lulus (Alumni)</option>
-                <option value="retain">Tinggal Kelas</option>
-              </select>
-
-              <select 
-                v-model="historyClassFilter" 
-                class="px-2.5 py-1.5 rounded-md border border-brand-border bg-white text-xs text-brand-dark font-medium"
-              >
-                <option value="all">Semua Rombel Asal</option>
-                <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
-              </select>
-
-              <button 
-                v-if="isHistoryFilterActive" 
-                type="button" 
-                @click="resetHistoryFilters" 
-                class="px-2.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-muted hover:text-brand-dark hover:bg-brand-cream cursor-pointer"
-              >
-                <RotateCcw class="w-3 h-3 inline mr-1" />
-                <span>Reset</span>
-              </button>
-            </div>
-          </div>
-
-          <div class="overflow-x-auto w-full">
-            <table class="w-full text-left text-xs border-collapse min-w-[760px]">
-              <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted font-bold text-[11px] whitespace-nowrap select-none">
-                <tr>
-                  <th class="p-3 w-12 text-center">No</th>
-                  <th @click="handleSortHistory('student_name')" class="p-3 cursor-pointer hover:bg-brand-cream">Nama Siswa</th>
-                  <th @click="handleSortHistory('student_nisn')" class="p-3 cursor-pointer hover:bg-brand-cream">NISN</th>
-                  <th @click="handleSortHistory('action_type')" class="p-3 cursor-pointer hover:bg-brand-cream">Keputusan</th>
-                  <th class="p-3">Tahun Ajaran</th>
-                  <th class="p-3">Rombel Asal</th>
-                  <th class="p-3">Rombel Tujuan</th>
-                  <th @click="handleSortHistory('decision_date')" class="p-3 cursor-pointer hover:bg-brand-cream">Tanggal Penetapan</th>
-                  <th class="p-3">Catatan / Rapat</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-brand-border">
-                <tr v-if="isLoadingHistory">
-                  <td colspan="9" class="p-8 text-center text-brand-muted">Memuat riwayat promosi...</td>
-                </tr>
-                <tr v-else-if="filteredPromotionHistory.length === 0">
-                  <td colspan="9" class="p-8 text-center text-brand-muted">Tidak ada catatan riwayat promosi kenaikan kelas atau kelulusan.</td>
-                </tr>
-                <tr 
-                  v-for="(h, idx) in paginatedPromotionHistory" 
-                  :key="h.id" 
-                  class="hover:bg-brand-cream/30 whitespace-nowrap"
-                >
-                  <td class="p-3 text-center font-mono text-brand-muted">{{ ((historyPage - 1) * historyPageSize) + idx + 1 }}</td>
-                  <td class="p-3 font-bold text-brand-dark">{{ h.student_name }}</td>
-                  <td class="p-3 font-mono text-brand-muted">{{ h.student_nisn || '-' }}</td>
-                  <td class="p-3">
-                    <span 
-                      v-if="h.action_type === 'promote'" 
-                      class="px-2 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-200"
-                    >
-                      Naik Kelas
-                    </span>
-                    <span 
-                      v-else-if="h.action_type === 'graduate'" 
-                      class="px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200"
-                    >
-                      Lulus (Alumni)
-                    </span>
-                    <span 
-                      v-else 
-                      class="px-2 py-0.5 rounded text-[10px] font-bold bg-amber-50 text-amber-800 border border-amber-200"
-                    >
-                      Tinggal Kelas
-                    </span>
-                  </td>
-                  <td class="p-3 text-brand-dark font-medium">{{ h.academic_year_name || '-' }}</td>
-                  <td class="p-3 font-medium text-brand-dark">{{ h.from_class_name }}</td>
-                  <td class="p-3 font-medium text-brand-dark">{{ h.to_class_name || '-' }}</td>
-                  <td class="p-3 text-brand-muted font-mono">{{ h.decision_date }}</td>
-                  <td class="p-3 text-brand-muted max-w-[200px] truncate" :title="h.notes">{{ h.notes || '-' }}</td>
-                </tr>
-              </tbody>
-            </table>
           </div>
         </div>
       </div>
@@ -1528,111 +1114,6 @@ watch([historySearch, historyActionFilter, historyYearFilter, historyClassFilter
           <span>{{ isEnrollingStudents ? 'Menyimpan...' : `Daftarkan ${selectedEnrollStudentIds.length} Siswa` }}</span>
         </button>
       </template>
-    </BaseModal>
-
-    <!-- ===================================================================== -->
-    <!-- MODAL: Mesin Kenaikan Kelas & Kelulusan (Promotion Engine)            -->
-    <!-- ===================================================================== -->
-    <BaseModal
-      :isOpen="isPromotionModalOpen"
-      title="Evaluasi Kenaikan Kelas & Kelulusan"
-      subtitle="Proses status naik kelas, tinggal kelas, atau kelulusan alumni secara kolektif"
-      maxWidth="max-w-2xl"
-      @close="isPromotionModalOpen = false"
-    >
-      <form @submit.prevent="handleExecutePromotion" class="space-y-4 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <div>
-            <label class="block font-semibold text-brand-dark mb-1">Rombel Asal</label>
-            <select 
-              v-model="promoData.from_class_id" 
-              @change="loadPromotionCandidates"
-              class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark font-medium"
-            >
-              <option v-for="c in classes" :key="c.id" :value="c.id">
-                {{ c.name }} (Kelas {{ c.grade_level }})
-              </option>
-            </select>
-          </div>
-
-          <div>
-            <label class="block font-semibold text-brand-dark mb-1">Jenis Keputusan</label>
-            <select 
-              v-model="promoData.action_type" 
-              class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark font-semibold"
-            >
-              <option value="promote">Naik Kelas (Ke Tingkat Berikutnya)</option>
-              <option value="retain">Tinggal Kelas (Tetap di Tingkat Sama)</option>
-              <option value="graduate">Kelulusan Siswa (Tingkat Akhir)</option>
-            </select>
-          </div>
-        </div>
-
-        <div v-if="promoData.action_type !== 'graduate'">
-          <label class="block font-semibold text-brand-dark mb-1">Rombel Tujuan</label>
-          <select 
-            v-model="promoData.to_class_id" 
-            class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark font-medium"
-          >
-            <option value="">-- Tentukan Rombel Nanti (Status Siswa Tetap Diperbarui) --</option>
-            <option v-for="tc in targetClassOptions" :key="tc.id" :value="tc.id">
-              {{ tc.name }} (Kelas {{ tc.grade_level }})
-            </option>
-          </select>
-        </div>
-
-        <div>
-          <div class="flex items-center justify-between mb-1.5">
-            <span class="font-bold text-brand-dark">Pilih Siswa Calon ({{ promoData.selected_student_ids.length }} / {{ promoCandidates.length }} Terpilih)</span>
-            <button 
-              type="button" 
-              @click="toggleSelectAllCandidates" 
-              class="text-brand-primary hover:underline font-semibold text-[11px]"
-            >
-              {{ isAllStudentsSelected ? 'Batal Pilih Semua' : 'Pilih Semua Siswa' }}
-            </button>
-          </div>
-
-          <div class="max-h-48 overflow-y-auto border border-brand-border rounded-lg p-2 divide-y divide-brand-border bg-brand-cream/10">
-            <div 
-              v-for="c in promoCandidates" 
-              :key="c.student_id" 
-              class="py-1.5 px-2 flex items-center justify-between hover:bg-brand-cream/40 rounded transition-colors"
-            >
-              <label class="flex items-center gap-2 cursor-pointer select-none">
-                <input 
-                  type="checkbox" 
-                  :value="c.student_id" 
-                  v-model="promoData.selected_student_ids"
-                  class="rounded border-brand-border text-brand-primary focus:ring-brand-primary accent-brand-primary"
-                >
-                <span class="font-medium text-brand-dark">{{ c.student_name }}</span>
-                <span class="text-brand-muted font-mono text-[11px]">({{ c.student_number || '-' }})</span>
-              </label>
-              <span class="text-[10px] font-semibold text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded border border-emerald-200">
-                Aktif
-              </span>
-            </div>
-          </div>
-        </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-          <button 
-            type="button" 
-            @click="isPromotionModalOpen = false" 
-            class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button 
-            type="submit" 
-            :disabled="isExecutingPromotion || promoData.selected_student_ids.length === 0"
-            class="px-4 py-1.5 rounded-md bg-amber-700 text-white text-xs font-semibold hover:bg-amber-800 disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
-          >
-            <span>{{ isExecutingPromotion ? 'Memproses...' : `Eksekusi (${promoData.selected_student_ids.length} Siswa)` }}</span>
-          </button>
-        </div>
-      </form>
     </BaseModal>
 
     <!-- ===================================================================== -->
