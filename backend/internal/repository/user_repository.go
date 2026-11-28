@@ -245,6 +245,12 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 			OR LOWER(COALESCE(tp.specialization, '')) LIKE $%d
 			OR CAST(COALESCE(sp.current_grade_level, 0) AS TEXT) LIKE $%d
 			OR ('kelas ' || CAST(COALESCE(sp.current_grade_level, 0) AS TEXT)) LIKE $%d
+			OR ('tingkat ' || CAST(COALESCE(sp.current_grade_level, 0) AS TEXT)) LIKE $%d
+			OR EXISTS (
+				SELECT 1 FROM class_students cs_s 
+				JOIN classes c_s ON cs_s.class_id = c_s.id 
+				WHERE cs_s.student_id = sp.id AND LOWER(c_s.name) LIKE $%d
+			)
 			OR LOWER(u.status) LIKE $%d
 			OR (u.status = 'active' AND 'aktif' LIKE $%d)
 			OR EXISTS (
@@ -261,7 +267,7 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 			argIndex, argIndex, argIndex, argIndex, argIndex,
 			argIndex, argIndex, argIndex, argIndex, argIndex,
 			argIndex, argIndex, argIndex, argIndex, argIndex,
-			argIndex,
+			argIndex, argIndex, argIndex,
 		))
 		args = append(args, searchTerm)
 		argIndex++
@@ -304,6 +310,13 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 			COALESCE(tp.employee_number, sp.student_number) AS identifier_number,
 			tp.specialization,
 			sp.current_grade_level,
+			(
+				SELECT c.name 
+				FROM class_students cs 
+				JOIN classes c ON cs.class_id = c.id 
+				WHERE cs.student_id = sp.id AND cs.academic_status = 'active' 
+				LIMIT 1
+			) AS class_name,
 			u.last_login_at, u.created_at,
 			COALESCE(
 				(SELECT GROUP_CONCAT(r.name) 
@@ -334,7 +347,7 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 		var createdAtStr string
 		err := rows.Scan(
 			&item.ID, &item.Username, &item.Email, &item.FullName, &item.Phone, &item.Status,
-			&item.IdentifierNumber, &item.Specialization, &item.CurrentGradeLevel,
+			&item.IdentifierNumber, &item.Specialization, &item.CurrentGradeLevel, &item.ClassName,
 			&lastLoginStr, &createdAtStr, &rolesStr,
 		)
 		if err != nil {
@@ -395,12 +408,21 @@ func (r *UserRepository) GetUserDetail(ctx context.Context, id uuid.UUID) (*mode
 	var sp models.StudentProfile
 	var spCreatedStr, spUpdatedStr string
 	spQuery := `
-		SELECT id, user_id, student_number, gender, birth_date, address, current_grade_level, created_at, updated_at
-		FROM student_profiles WHERE user_id = $1 LIMIT 1;
+		SELECT 
+			sp.id, sp.user_id, sp.student_number, sp.gender, sp.birth_date, sp.address, sp.current_grade_level,
+			(
+				SELECT c.name 
+				FROM class_students cs 
+				JOIN classes c ON cs.class_id = c.id 
+				WHERE cs.student_id = sp.id AND cs.academic_status = 'active' 
+				LIMIT 1
+			) AS class_name,
+			sp.created_at, sp.updated_at
+		FROM student_profiles sp WHERE sp.user_id = $1 LIMIT 1;
 	`
 	err = r.db.Pool.QueryRow(ctx, spQuery, id).Scan(
 		&sp.ID, &sp.UserID, &sp.StudentNumber, &sp.Gender, &sp.BirthDate, &sp.Address,
-		&sp.CurrentGradeLevel, &spCreatedStr, &spUpdatedStr,
+		&sp.CurrentGradeLevel, &sp.ClassName, &spCreatedStr, &spUpdatedStr,
 	)
 	if err == nil {
 		if t := parseSQLiteTime(&spCreatedStr); t != nil {

@@ -255,8 +255,8 @@ const sortedUsers = computed(() => {
     let valB = b[sortColumn.value]
 
     if (sortColumn.value === 'unit') {
-      valA = a.specialization || (a.current_grade_level ? `Kelas ${a.current_grade_level}` : (a.roles?.includes('super_admin') ? 'Biro TI & Data' : ''))
-      valB = b.specialization || (b.current_grade_level ? `Kelas ${b.current_grade_level}` : (b.roles?.includes('super_admin') ? 'Biro TI & Data' : ''))
+      valA = a.specialization || (a.class_name ? `Rombel ${a.class_name}` : (a.current_grade_level ? `Tanpa Rombel ${a.current_grade_level}` : (a.roles?.includes('super_admin') ? 'Biro TI & Data' : '')))
+      valB = b.specialization || (b.class_name ? `Rombel ${b.class_name}` : (b.current_grade_level ? `Tanpa Rombel ${b.current_grade_level}` : (b.roles?.includes('super_admin') ? 'Biro TI & Data' : '')))
     } else if (sortColumn.value === 'role') {
       valA = a.roles?.[0] || ''
       valB = b.roles?.[0] || ''
@@ -497,7 +497,8 @@ const handleExportCSV = async (onlySelected = false) => {
     const rows = exportItems.map((u, index) => {
       let unit = '-'
       if (u.specialization) unit = u.specialization
-      else if (u.current_grade_level) unit = `Kelas ${u.current_grade_level}`
+      else if (u.class_name) unit = `Rombel ${u.class_name} (Tingkat ${u.current_grade_level || '-'})`
+      else if (u.current_grade_level) unit = `Tanpa Rombel (Tingkat ${u.current_grade_level})`
       else if (u.roles?.includes('super_admin')) unit = 'Biro TI & Data'
 
       const statusLabel = u.status === 'active' ? 'Aktif' : (u.status === 'suspended' ? 'Ditangguhkan' : 'Nonaktif')
@@ -928,7 +929,7 @@ const getRoleBadge = (roles) => {
                 </th>
                 <th @click="handleSort('unit')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
                   <div class="flex items-center gap-1 whitespace-nowrap">
-                    <span>Unit / Spesialisasi</span>
+                    <span>Unit / Spesialisasi / Rombel</span>
                     <ArrowUpDown class="w-3 h-3 text-brand-muted" />
                   </div>
                 </th>
@@ -986,7 +987,18 @@ const getRoleBadge = (roles) => {
                 </td>
                 <td class="p-3 text-brand-muted">
                   <span v-if="u.specialization" class="font-medium text-brand-dark">{{ u.specialization }}</span>
-                  <span v-else-if="u.current_grade_level" class="font-medium text-brand-dark">Kelas {{ u.current_grade_level }}</span>
+                  <div v-else-if="u.roles?.includes('student') || u.current_grade_level" class="flex flex-col">
+                    <div v-if="u.class_name" class="flex items-center gap-1.5">
+                      <span class="font-bold text-brand-dark">Rombel {{ u.class_name }}</span>
+                      <span class="text-[10px] text-brand-muted">(Tingkat {{ u.current_grade_level }})</span>
+                    </div>
+                    <div v-else class="flex items-center gap-1.5">
+                      <span class="text-[11px] font-semibold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
+                        Tanpa Rombel
+                      </span>
+                      <span class="text-[10px] text-brand-muted">(Tingkat {{ u.current_grade_level }})</span>
+                    </div>
+                  </div>
                   <span v-else-if="u.roles?.includes('super_admin')" class="font-medium text-brand-dark">Biro TI & Data</span>
                   <span v-else class="text-brand-muted">-</span>
                 </td>
@@ -1097,9 +1109,16 @@ const getRoleBadge = (roles) => {
                   <span class="font-mono font-medium text-brand-dark">{{ u.identifier_number || '-' }}</span>
                 </div>
                 <div class="flex items-center justify-between text-brand-muted">
-                  <span>Unit / Kelas:</span>
+                  <span>Unit / Rombel:</span>
                   <span class="font-medium text-brand-dark">
-                    {{ u.specialization || (u.current_grade_level ? `Kelas ${u.current_grade_level}` : (u.roles?.includes('super_admin') ? 'Biro TI & Data' : '-')) }}
+                    <template v-if="u.specialization">{{ u.specialization }}</template>
+                    <template v-else-if="u.class_name">Rombel {{ u.class_name }} (Tingkat {{ u.current_grade_level }})</template>
+                    <template v-else-if="u.roles?.includes('student') || u.current_grade_level">
+                      <span class="text-amber-700 bg-amber-50 px-1.5 py-0.5 rounded border border-amber-200 text-[10px] font-semibold">Tanpa Rombel</span>
+                      <span class="text-[10px] text-brand-muted ml-1">(Tingkat {{ u.current_grade_level }})</span>
+                    </template>
+                    <template v-else-if="u.roles?.includes('super_admin')">Biro TI & Data</template>
+                    <template v-else>-</template>
                   </span>
                 </div>
                 <div class="flex items-center justify-between text-brand-muted">
@@ -1574,10 +1593,19 @@ const getRoleBadge = (roles) => {
         </div>
 
         <!-- Info Siswa -->
-        <div v-if="selectedUser.student_profile" class="mt-3 p-3 bg-brand-cream/60 rounded-md border border-brand-border space-y-1">
+        <div v-if="selectedUser.student_profile" class="mt-3 p-3 bg-brand-cream/60 rounded-md border border-brand-border space-y-1.5">
           <div class="font-bold text-brand-dark mb-1">Data Siswa</div>
           <div>NISN: <span class="font-semibold">{{ selectedUser.student_profile.student_number || '-' }}</span></div>
-          <div>Tingkat Kelas: <span class="font-semibold">Kelas {{ selectedUser.student_profile.current_grade_level }}</span></div>
+          <div>Tingkat / Jenjang: <span class="font-semibold">Tingkat {{ selectedUser.student_profile.current_grade_level }}</span></div>
+          <div class="flex items-center gap-2">
+            <span>Status Rombel:</span>
+            <span v-if="selectedUser.student_profile.class_name" class="font-semibold text-emerald-800 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 text-[11px]">
+              Terdaftar di Rombel {{ selectedUser.student_profile.class_name }}
+            </span>
+            <span v-else class="font-semibold text-amber-800 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 text-[11px]">
+              Belum Masuk Rombel (Tanpa Rombel)
+            </span>
+          </div>
           <div>Tanggal Lahir: <span class="font-semibold">{{ selectedUser.student_profile.birth_date ? selectedUser.student_profile.birth_date.substring(0, 10) : '-' }}</span></div>
         </div>
       </div>

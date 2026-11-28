@@ -172,7 +172,7 @@ const openDeleteClassModal = async (cls) => {
 const openRemoveStudentModal = async (student, cls) => {
   const confirmed = await confirmStore.ask({
     title: 'Keluarkan Siswa dari Rombel',
-    message: `Siswa "${student.student_name}" akan dikeluarkan dari kelas ${cls.name}.`,
+    message: `Siswa "${student.student_name}" akan dikeluarkan dari rombel ${cls.name}. Akun siswa tetap tersimpan di sistem dengan status tanpa rombel, dan dapat didaftarkan kembali ke rombel lain kapan saja.`,
     type: 'warning',
     confirmText: 'Keluarkan Siswa',
     cancelText: 'Batal'
@@ -181,7 +181,7 @@ const openRemoveStudentModal = async (student, cls) => {
 
   try {
     await academicApi.removeStudentFromClass(cls.id, student.student_id)
-    toastStore.info('Siswa Dikeluarkan', `${student.student_name} telah dikeluarkan dari kelas ${cls.name}.`)
+    toastStore.info('Siswa Dikeluarkan', `${student.student_name} telah dikeluarkan dari rombel ${cls.name}.`)
     const res = await academicApi.getClassStudents(cls.id)
     rombelStudents.value = res.data.data || []
     const cRes = await academicApi.getClasses()
@@ -320,11 +320,12 @@ const openAddStudentModal = async () => {
 const filteredAvailableStudents = computed(() => {
   if (!availableStudentSearch.value.trim()) return availableStudents.value
   const q = availableStudentSearch.value.toLowerCase().trim()
-  return availableStudents.value.filter(s => 
-    s.full_name?.toLowerCase().includes(q) ||
-    s.student_number?.toLowerCase().includes(q) ||
-    s.username?.toLowerCase().includes(q)
-  )
+  return availableStudents.value.filter(s => {
+    const name = (s.student_name || s.full_name || '').toLowerCase()
+    const nisn = (s.student_nisn || s.student_number || '').toLowerCase()
+    const uname = (s.username || '').toLowerCase()
+    return name.includes(q) || nisn.includes(q) || uname.includes(q)
+  })
 })
 
 const isAllAvailableSelected = computed(() => {
@@ -960,7 +961,7 @@ const handleActivateSemester = async (sem) => {
               <tr v-for="(st, idx) in displayedRombelStudents" :key="st.student_id" class="hover:bg-brand-cream/30">
                 <td class="p-2.5 text-center text-brand-muted font-mono">{{ idx + 1 }}</td>
                 <td class="p-2.5 font-bold text-brand-dark">{{ st.student_name }}</td>
-                <td class="p-2.5 font-mono text-brand-muted">{{ st.student_number || '-' }}</td>
+                <td class="p-2.5 font-mono text-brand-muted">{{ st.student_nisn || st.student_number || '-' }}</td>
                 <td class="p-2.5">{{ st.gender === 'P' ? 'Perempuan' : 'Laki-laki' }}</td>
                 <td class="p-2.5 text-right">
                   <button 
@@ -1049,9 +1050,9 @@ const handleActivateSemester = async (sem) => {
                     class="rounded border-brand-border text-brand-primary focus:ring-brand-primary accent-brand-primary cursor-pointer"
                   >
                 </td>
-                <td class="p-2.5 font-bold text-brand-dark">{{ st.full_name }}</td>
-                <td class="p-2.5 font-mono text-brand-muted">{{ st.student_number || '-' }}</td>
-                <td class="p-2.5">Kelas {{ st.current_grade_level }}</td>
+                <td class="p-2.5 font-bold text-brand-dark">{{ st.student_name || st.full_name }}</td>
+                <td class="p-2.5 font-mono text-brand-muted">{{ st.student_nisn || st.student_number || '-' }}</td>
+                <td class="p-2.5">Tingkat {{ st.grade_level || st.current_grade_level }}</td>
               </tr>
             </tbody>
           </table>

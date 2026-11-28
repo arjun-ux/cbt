@@ -518,7 +518,10 @@ func (r *AcademicRepository) GetAvailableStudentsForClass(ctx context.Context, c
 		WHERE sp.current_grade_level = $2 
 		  AND u.status = 'active'
 		  AND sp.id NOT IN (
-		      SELECT student_id FROM class_students WHERE class_id = $1
+		      SELECT cs.student_id 
+		      FROM class_students cs 
+		      JOIN classes c ON cs.class_id = c.id 
+		      WHERE c.semester_id = (SELECT semester_id FROM classes WHERE id = $1)
 		  )
 		ORDER BY u.full_name ASC;
 	`

@@ -48,6 +48,7 @@ type StudentProfile struct {
 	BirthDate         *string    `json:"birth_date,omitempty"`
 	Address           *string    `json:"address,omitempty"`
 	CurrentGradeLevel int        `json:"current_grade_level"`
+	ClassName         *string    `json:"class_name,omitempty"` // Rombel aktif jika terdaftar
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
 }
@@ -70,6 +71,7 @@ type UserListItem struct {
 	IdentifierNumber  *string    `json:"identifier_number,omitempty"` // NIP atau NISN
 	Specialization    *string    `json:"specialization,omitempty"`    // Untuk guru
 	CurrentGradeLevel *int       `json:"current_grade_level,omitempty"` // Untuk siswa
+	ClassName         *string    `json:"class_name,omitempty"`        // Nama rombel aktif (misal: "9A")
 	LastLoginAt       *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 }
