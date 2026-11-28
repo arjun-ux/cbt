@@ -15,7 +15,8 @@ import {
   ARABIC_PRESETS,
   JAVANESE_PRESETS,
   JAVANESE_PALETTE,
-  transliterateLatinToJavanese
+  transliterateLatinToJavanese,
+  MATH_CATEGORIES
 } from '@/utils/mathRenderer'
 import {
   ArrowLeft,
@@ -40,6 +41,7 @@ import {
   RefreshCw,
   HelpCircle,
   Languages,
+  Calculator,
   Table as TableIcon,
   LayoutGrid,
   Lock,
@@ -109,19 +111,28 @@ const questionForm = ref({
 const isUploadingMedia = ref(false)
 const isUploadingOptionImage = ref(null)
 
+// State & Modal Rumus KaTeX
+const showMathHelperModal = ref(false)
+const mathActiveTab = ref('shortcuts') // 'shortcuts', 'categories', 'playground'
+const mathPlaygroundInput = ref('\\frac{-b \\pm \\sqrt{b^2 - 4ac}}{2a}')
+
 // Pintasan Rumus KaTeX
 const mathShortcuts = [
-  { label: 'Pecahan', formula: '$\\frac{a}{b}$', snippet: '$\\frac{a}{b}$' },
-  { label: 'Akar', formula: '$\\sqrt{x}$', snippet: '$\\sqrt{x}$' },
-  { label: 'Pangkat', formula: '$x^2$', snippet: '$x^2$' },
-  { label: 'Subskrip', formula: '$x_1$', snippet: '$x_1$' },
-  { label: 'Pi', formula: '$\\pi$', snippet: '$\\pi$' },
-  { label: 'Plus Minus', formula: '$\\pm$', snippet: '$\\pm$' },
-  { label: 'Kurang Sama', formula: '$\\le$', snippet: '$\\le$' },
-  { label: 'Lebih Sama', formula: '$\\ge$', snippet: '$\\ge$' },
-  { label: 'Derajat', formula: '$^{\\circ}$', snippet: '$^{\\circ}$' },
-  { label: 'Tak Hingga', formula: '$\\infty$', snippet: '$\\infty$' },
-  { label: 'Blok Rumus', formula: '$f(x)$', snippet: '\n$$\nf(x) = ax^2 + bx + c\n$$\n' }
+  { label: 'Pecahan', formula: '\\frac{a}{b}', snippet: '$\\frac{a}{b}$' },
+  { label: 'Akar', formula: '\\sqrt{x}', snippet: '$\\sqrt{x}$' },
+  { label: 'Pangkat', formula: 'x^2', snippet: '$x^2$' },
+  { label: 'Subskrip', formula: 'x_1', snippet: '$x_1$' },
+  { label: 'Pi', formula: '\\pi', snippet: '$\\pi$' },
+  { label: 'Plus Minus', formula: '\\pm', snippet: '$\\pm$' },
+  { label: 'Kurang Sama', formula: '\\le', snippet: '$\\le$' },
+  { label: 'Lebih Sama', formula: '\\ge', snippet: '$\\ge$' },
+  { label: 'Derajat', formula: '^{\\circ}', snippet: '$^{\\circ}$' },
+  { label: 'Tak Hingga', formula: '\\infty', snippet: '$\\infty$' },
+  { label: 'Kali', formula: '\\times', snippet: '$\\times$' },
+  { label: 'Bagi', formula: '\\div', snippet: '$\\div$' },
+  { label: 'Sudut', formula: '\\angle ABC', snippet: '$\\angle ABC$' },
+  { label: 'Integral', formula: '\\int f(x) dx', snippet: '$\\int f(x) dx$' },
+  { label: 'Blok Rumus', formula: 'f(x) = ax^2 + bx + c', snippet: '\n$$\nf(x) = ax^2 + bx + c\n$$\n' }
 ]
 
 // State & Helper Aksara Arab
@@ -406,7 +417,9 @@ const setCorrectOption = (idx) => {
 const insertMathFormula = (snippet) => {
   const el = promptTextareaRef.value
   if (!el) {
-    questionForm.value.prompt += snippet
+    questionForm.value.prompt = (questionForm.value.prompt || '') + snippet
+    showMathHelperModal.value = false
+    toastStore.success('Rumus Disisipkan', 'Rumus KaTeX berhasil disisipkan.')
     return
   }
 
@@ -415,12 +428,14 @@ const insertMathFormula = (snippet) => {
   const text = questionForm.value.prompt || ''
 
   questionForm.value.prompt = text.substring(0, start) + snippet + text.substring(end)
+  showMathHelperModal.value = false
+  toastStore.success('Rumus Disisipkan', 'Rumus KaTeX berhasil disisipkan.')
 
   setTimeout(() => {
     el.focus()
     const newPos = start + snippet.length
     el.setSelectionRange(newPos, newPos)
-  }, 0)
+  }, 50)
 }
 
 // Upload Media Stimulus Gambar
@@ -1223,39 +1238,38 @@ const handleExecuteImport = async () => {
 
           <!-- Tampilan Tab Editor -->
           <div v-if="activeTab === 'editor'" class="space-y-2">
-            <!-- Toolbar KaTeX & Aksara Arab -->
-            <div class="flex items-center gap-1.5 flex-wrap p-2 bg-brand-cream/40 border border-brand-border rounded-md">
-              <span class="text-[10px] font-semibold text-brand-muted uppercase mr-1">KaTeX:</span>
-              <button
-                v-for="sym in mathShortcuts"
-                :key="sym.label"
-                type="button"
-                @click="insertMathFormula(sym.snippet)"
-                class="inline-flex items-center gap-1 px-2 py-0.5 bg-white border border-brand-border rounded text-[11px] text-brand-dark hover:bg-brand-cream hover:border-brand-primary transition-colors cursor-pointer"
-                :title="`Sisipkan ${sym.label}`"
-              >
-                <span class="text-[10px] text-brand-muted">{{ sym.label }}</span>
-                <span v-html="renderMathAndText(sym.formula.replace(/\$\$/g, '$'))"></span>
-              </button>
-              <div class="h-4 w-px bg-brand-border mx-0.5"></div>
-              <button
-                type="button"
-                @click="showArabicHelperModal = true"
-                class="inline-flex items-center gap-1 px-2 py-0.5 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded text-[11px] font-semibold hover:bg-emerald-100 transition-colors cursor-pointer shadow-2xs"
-                title="Buka panduan aksara Arab dan lafadz siap pakai"
-              >
-                <Languages class="w-3.5 h-3.5 text-emerald-600" />
-                <span>Aksara Arab</span>
-              </button>
-              <button
-                type="button"
-                @click="showJavaneseHelperModal = true"
-                class="inline-flex items-center gap-1 px-2 py-0.5 bg-amber-50 border border-amber-200 text-amber-900 rounded text-[11px] font-semibold hover:bg-amber-100 transition-colors cursor-pointer shadow-2xs"
-                title="Buka papan ketik & transliterasi aksara Jawa"
-              >
-                <Languages class="w-3.5 h-3.5 text-amber-600" />
-                <span>Aksara Jawa</span>
-              </button>
+            <!-- Toolbar Asisten Format (Rumus Matematika, Aksara Arab, Aksara Jawa) -->
+            <div class="flex items-center justify-between p-2 bg-brand-cream/30 border border-brand-border rounded-md">
+              <span class="text-[11px] font-semibold text-brand-muted">Bantuan Format Khusus:</span>
+              <div class="flex items-center gap-1.5 flex-wrap">
+                <button
+                  type="button"
+                  @click="showMathHelperModal = true"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-white border border-brand-border text-brand-dark rounded text-xs font-semibold hover:bg-brand-cream hover:border-brand-primary transition-colors cursor-pointer shadow-2xs"
+                  title="Buka panduan rumus matematika & simbol KaTeX"
+                >
+                  <Calculator class="w-3.5 h-3.5 text-blue-600" />
+                  <span>Rumus Matematika</span>
+                </button>
+                <button
+                  type="button"
+                  @click="showArabicHelperModal = true"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-emerald-50 border border-emerald-200 text-emerald-900 rounded text-xs font-semibold hover:bg-emerald-100 transition-colors cursor-pointer shadow-2xs"
+                  title="Buka panduan aksara Arab dan lafadz siap pakai"
+                >
+                  <Languages class="w-3.5 h-3.5 text-emerald-600" />
+                  <span>Aksara Arab</span>
+                </button>
+                <button
+                  type="button"
+                  @click="showJavaneseHelperModal = true"
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-amber-50 border border-amber-200 text-amber-900 rounded text-xs font-semibold hover:bg-amber-100 transition-colors cursor-pointer shadow-2xs"
+                  title="Buka papan ketik & transliterasi aksara Jawa"
+                >
+                  <Languages class="w-3.5 h-3.5 text-amber-600" />
+                  <span>Aksara Jawa</span>
+                </button>
+              </div>
             </div>
 
             <textarea
@@ -1880,6 +1894,218 @@ const handleExecuteImport = async () => {
               Tutup & Muat Bank Soal
             </button>
           </div>
+        </div>
+      </template>
+    </BaseModal>
+
+    <!-- MODAL BANTUAN RUMUS MATEMATIKA (KATEX) -->
+    <BaseModal
+      :isOpen="showMathHelperModal"
+      maxWidth="max-w-4xl"
+      @close="showMathHelperModal = false"
+    >
+      <template #header>
+        <div class="px-5 py-4 border-b border-brand-border flex items-center justify-between shrink-0 bg-white">
+          <div class="flex items-center gap-3">
+            <div>
+              <h3 class="text-sm font-bold text-brand-dark leading-tight flex items-center gap-2">
+                <Calculator class="w-4 h-4 text-brand-primary" />
+                <span>Panduan & Koleksi Rumus Matematika (KaTeX)</span>
+              </h3>
+              <p class="text-xs text-brand-muted mt-0.5">
+                Pilih simbol cepat, rumus terstruktur mapel Matematika/Fisika, atau gunakan playground untuk uji coba rumus KaTeX.
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            @click="showMathHelperModal = false"
+            aria-label="Tutup jendela modal"
+            class="p-1 rounded text-brand-muted hover:text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+      </template>
+
+      <!-- Isi Modal -->
+      <div class="space-y-4 text-sm">
+        <!-- Tab Navigasi -->
+        <div class="flex items-center gap-2 border-b border-brand-border pb-2">
+          <button
+            type="button"
+            @click="mathActiveTab = 'shortcuts'"
+            :class="['px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer', mathActiveTab === 'shortcuts' ? 'bg-brand-primary text-white' : 'bg-brand-cream text-brand-dark hover:bg-brand-sand']"
+          >
+            Simbol & Notasi Cepat
+          </button>
+          <button
+            type="button"
+            @click="mathActiveTab = 'categories'"
+            :class="['px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer', mathActiveTab === 'categories' ? 'bg-brand-primary text-white' : 'bg-brand-cream text-brand-dark hover:bg-brand-sand']"
+          >
+            Formula Mapel (SMP & SMA)
+          </button>
+          <button
+            type="button"
+            @click="mathActiveTab = 'playground'"
+            :class="['px-3 py-1.5 rounded-md text-xs font-semibold transition-colors cursor-pointer', mathActiveTab === 'playground' ? 'bg-brand-primary text-white' : 'bg-brand-cream text-brand-dark hover:bg-brand-sand']"
+          >
+            Uji Coba & Playground KaTeX
+          </button>
+        </div>
+
+        <!-- TAB 1: Simbol & Notasi Cepat -->
+        <div v-if="mathActiveTab === 'shortcuts'" class="space-y-3.5">
+          <p class="text-xs text-brand-muted">
+            Klik salah satu simbol atau rumus dasar di bawah ini untuk langsung menyisipkannya ke butir pertanyaan soal:
+          </p>
+          <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5">
+            <button
+              v-for="sym in mathShortcuts"
+              :key="sym.label"
+              type="button"
+              @click="insertMathFormula(sym.snippet)"
+              class="flex flex-col items-center justify-center p-3 rounded-lg border border-brand-border bg-white hover:border-brand-primary hover:bg-brand-cream/50 transition-all text-center group cursor-pointer shadow-2xs"
+            >
+              <div class="h-9 flex items-center justify-center text-brand-dark text-base" v-html="renderLatexOnly(sym.formula)"></div>
+              <span class="text-xs font-semibold text-brand-dark mt-1">{{ sym.label }}</span>
+              <span class="text-[10px] font-mono text-brand-muted truncate max-w-full px-1">{{ sym.snippet.trim() }}</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- TAB 2: Formula Mapel (SMP & SMA) -->
+        <div v-else-if="mathActiveTab === 'categories'" class="space-y-5">
+          <div v-for="cat in MATH_CATEGORIES" :key="cat.category" class="space-y-2.5">
+            <div class="flex items-center gap-2 border-b border-brand-border/60 pb-1.5">
+              <span class="w-2 h-2 rounded-full bg-brand-primary"></span>
+              <h4 class="text-xs sm:text-sm font-bold text-brand-dark uppercase tracking-wider">{{ cat.category }}</h4>
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3">
+              <div
+                v-for="f in cat.items"
+                :key="f.label"
+                class="p-3 bg-white rounded-lg border border-brand-border hover:border-brand-primary/80 transition-all flex flex-col justify-between shadow-2xs"
+              >
+                <div>
+                  <div class="flex items-center justify-between">
+                    <span class="text-xs font-bold text-brand-dark">{{ f.label }}</span>
+                    <span v-if="f.isBlock" class="text-[9px] px-1.5 py-0.5 rounded bg-brand-cream text-brand-muted font-mono">Blok</span>
+                    <span v-else class="text-[9px] px-1.5 py-0.5 rounded bg-brand-cream text-brand-muted font-mono">Inline</span>
+                  </div>
+                  <p class="text-[11px] text-brand-muted mt-0.5 line-clamp-1">{{ f.tip }}</p>
+                  <div
+                    class="my-2.5 p-2 bg-brand-cream/30 rounded border border-brand-border/50 flex items-center justify-center min-h-[44px] overflow-x-auto text-sm text-brand-dark"
+                    v-html="renderLatexOnly(f.latex, f.isBlock)"
+                  ></div>
+                </div>
+                <button
+                  type="button"
+                  @click="insertMathFormula(f.isBlock ? `\n$$\n${f.latex}\n$$\n` : `$${f.latex}$`)"
+                  class="w-full mt-2 py-1 px-2.5 bg-brand-primary/10 hover:bg-brand-primary text-brand-primary hover:text-white rounded text-xs font-semibold transition-colors cursor-pointer text-center"
+                >
+                  Sisipkan Rumus
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- TAB 3: Uji Coba & Playground KaTeX -->
+        <div v-else-if="mathActiveTab === 'playground'" class="space-y-4">
+          <p class="text-xs text-brand-muted">
+            Tuliskan kode LaTeX pada kolom input di bawah ini untuk melihat pratinjau langsung rumus matematika secara instan sebelum disisipkan:
+          </p>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="space-y-2">
+              <label class="block text-xs font-bold text-brand-dark uppercase tracking-wider">
+                Input Kode LaTeX:
+              </label>
+              <textarea
+                v-model="mathPlaygroundInput"
+                rows="6"
+                placeholder="Contoh: \frac{-b \pm \sqrt{b^2 - 4ac}}{2a}"
+                class="w-full px-3 py-2 rounded-md border border-brand-border bg-white text-brand-dark font-mono text-xs sm:text-sm focus:outline-none focus:ring-1 focus:ring-brand-primary"
+              ></textarea>
+              <div class="flex flex-wrap gap-1.5 text-[11px]">
+                <span class="text-brand-muted">Contoh cepat:</span>
+                <button
+                  type="button"
+                  @click="mathPlaygroundInput = '\\int_{0}^{\\pi} \\sin(x) \\, dx = 2'"
+                  class="text-brand-primary hover:underline cursor-pointer"
+                >
+                  Integral
+                </button>
+                <span>&bull;</span>
+                <button
+                  type="button"
+                  @click="mathPlaygroundInput = '\\lim_{x \\to 0} \\frac{\\sin x}{x} = 1'"
+                  class="text-brand-primary hover:underline cursor-pointer"
+                >
+                  Limit
+                </button>
+                <span>&bull;</span>
+                <button
+                  type="button"
+                  @click="mathPlaygroundInput = '\\begin{pmatrix} a & b \\\\ c & d \\end{pmatrix}'"
+                  class="text-brand-primary hover:underline cursor-pointer"
+                >
+                  Matriks
+                </button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <label class="block text-xs font-bold text-brand-dark uppercase tracking-wider">
+                Pratinjau Hasil KaTeX:
+              </label>
+              <div class="p-4 bg-brand-cream/30 rounded-md border border-brand-border min-h-[148px] flex items-center justify-center overflow-x-auto">
+                <div
+                  v-if="mathPlaygroundInput && mathPlaygroundInput.trim()"
+                  class="text-base sm:text-lg text-brand-dark"
+                  v-html="renderLatexOnly(mathPlaygroundInput, true)"
+                ></div>
+                <span v-else class="text-xs text-brand-muted italic">Ketikkan formula di sisi kiri untuk melihat pratinjau</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="flex items-center justify-end gap-2 pt-2 border-t border-brand-border">
+            <button
+              type="button"
+              @click="insertMathFormula(`$${mathPlaygroundInput.trim()}$`)"
+              :disabled="!mathPlaygroundInput || !mathPlaygroundInput.trim()"
+              class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark text-xs font-semibold hover:bg-brand-cream transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Sisipkan Inline ($...$)
+            </button>
+            <button
+              type="button"
+              @click="insertMathFormula(`\n$$\n${mathPlaygroundInput.trim()}\n$$\n`)"
+              :disabled="!mathPlaygroundInput || !mathPlaygroundInput.trim()"
+              class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors cursor-pointer disabled:opacity-50"
+            >
+              Sisipkan Blok ($$...$$)
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Footer Modal -->
+      <template #footer>
+        <div class="flex items-center justify-between w-full">
+          <p class="text-xs text-brand-muted">
+            Gunakan tanda dollar tunggal <code class="px-1 py-0.5 bg-brand-cream rounded text-brand-dark font-mono text-[11px]">$...$</code> untuk rumus inline atau ganda <code class="px-1 py-0.5 bg-brand-cream rounded text-brand-dark font-mono text-[11px]">$$...$$</code> untuk rumus blok.
+          </p>
+          <button
+            type="button"
+            @click="showMathHelperModal = false"
+            class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors cursor-pointer"
+          >
+            Tutup Panduan
+          </button>
         </div>
       </template>
     </BaseModal>
