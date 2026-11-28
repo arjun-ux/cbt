@@ -291,6 +291,10 @@ const openCreateModal = () => {
 
 // Buka Modal Edit
 const openEditModal = (bank) => {
+  if (isTeacherPortal.value) {
+    toastStore.error('Akses Dibatasi', 'Guru tidak dapat mengubah pengaturan bank soal. Pengaturan bank soal dikelola oleh Admin.')
+    return
+  }
   bankModalMode.value = 'edit'
   bankForm.value = {
     id: bank.id,
@@ -306,8 +310,8 @@ const openEditModal = (bank) => {
 
 // Simpan Bank Soal (Create / Update)
 const handleSaveBank = async (andOpen = false) => {
-  if (isTeacherPortal.value && bankModalMode.value === 'create') {
-    toastStore.error('Akses Dibatasi', 'Guru tidak dapat membuat bank soal baru. Bank soal disiapkan dan ditugaskan oleh Admin.')
+  if (isTeacherPortal.value) {
+    toastStore.error('Akses Dibatasi', 'Guru tidak dapat membuat atau mengubah pengaturan bank soal. Pengaturan bank soal dikelola oleh Admin.')
     return
   }
 
@@ -682,6 +686,7 @@ const handleExportBank = async (bank) => {
                     </button>
 
                     <button
+                      v-if="!isTeacherPortal"
                       @click="openEditModal(bank)"
                       class="p-1 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
                       title="Ubah Judul / Pengaturan"
@@ -785,6 +790,7 @@ const handleExportBank = async (bank) => {
                   <FileText class="w-3.5 h-3.5" />
                 </button>
                 <button
+                  v-if="!isTeacherPortal"
                   @click="openEditModal(bank)"
                   class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
                   title="Ubah Data Bank Soal"

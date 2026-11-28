@@ -104,12 +104,13 @@ func (h *AssessmentHandler) ListQuestionBanks(w http.ResponseWriter, r *http.Req
 }
 
 func (h *AssessmentHandler) UpdateQuestionBankStatus(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if err := h.checkBankAccess(r, id); err != nil {
-		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+	authUser := middleware.GetAuthUser(r)
+	if authUser == nil || !isSuperOrAcademicAdmin(authUser.Roles) {
+		models.RespondError(w, http.StatusForbidden, "Akses ditolak: Guru tidak diizinkan mengubah status bank soal. Status bank soal dikelola oleh Admin.", nil)
 		return
 	}
 
+	id := chi.URLParam(r, "id")
 	var req models.UpdateQuestionBankStatusRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
@@ -162,22 +163,20 @@ func (h *AssessmentHandler) CreateQuestionBank(w http.ResponseWriter, r *http.Re
 }
 
 func (h *AssessmentHandler) UpdateQuestionBank(w http.ResponseWriter, r *http.Request) {
-	id := chi.URLParam(r, "id")
-	if err := h.checkBankAccess(r, id); err != nil {
-		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+	authUser := middleware.GetAuthUser(r)
+	if authUser == nil || !isSuperOrAcademicAdmin(authUser.Roles) {
+		models.RespondError(w, http.StatusForbidden, "Akses ditolak: Guru tidak diizinkan mengubah pengaturan bank soal. Pengaturan bank soal dikelola oleh Admin.", nil)
 		return
 	}
 
-	authUser := middleware.GetAuthUser(r)
-	keepTeacherID := authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles)
-
+	id := chi.URLParam(r, "id")
 	var req models.UpdateQuestionBankRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
 		return
 	}
 
-	updated, err := h.service.UpdateQuestionBank(r.Context(), id, &req, keepTeacherID)
+	updated, err := h.service.UpdateQuestionBank(r.Context(), id, &req, false)
 	if err != nil {
 		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
 		return

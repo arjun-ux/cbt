@@ -754,19 +754,16 @@ const handleExecuteImport = async () => {
               <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-semibold border border-emerald-200">
                 {{ questionStats.total }} Butir Soal
               </span>
-              <button
-                type="button"
-                @click="handleToggleStatus"
-                :disabled="bankDetail?.is_locked || isTogglingStatus"
-                class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer disabled:cursor-not-allowed"
+              <span
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border select-none"
                 :class="bankDetail?.status === 'rilis'
-                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                  : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
-                :title="bankDetail?.is_locked ? 'Bank soal terkunci oleh jadwal ujian resmi' : `Klik untuk mengubah status ke ${bankDetail?.status === 'rilis' ? 'Draft' : 'Rilis'}`"
+                  ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                  : 'bg-amber-50 text-amber-800 border-amber-200'"
+                :title="bankDetail?.status === 'rilis' ? 'Status: Rilis' : 'Status: Draft'"
               >
                 <span class="w-1.5 h-1.5 rounded-full" :class="bankDetail?.status === 'rilis' ? 'bg-emerald-600' : 'bg-amber-600'"></span>
                 <span>{{ bankDetail?.status === 'rilis' ? 'Rilis' : 'Draft' }}</span>
-              </button>
+              </span>
               <span
                 v-if="bankDetail?.is_locked"
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-blue-50 text-blue-800 border border-blue-200"
