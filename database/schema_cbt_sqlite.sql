@@ -79,8 +79,6 @@ CREATE TABLE IF NOT EXISTS student_profiles (
     birth_date TEXT,
     address TEXT,
     current_grade_level INTEGER NOT NULL DEFAULT 7, -- Fleksibel SD, SMP, SMA (1-13)
-    enrollment_status TEXT NOT NULL DEFAULT 'active' CHECK (enrollment_status IN ('active', 'graduated', 'transferred', 'dropped_out')),
-    graduation_date TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
@@ -143,7 +141,7 @@ CREATE TABLE IF NOT EXISTS class_students (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     class_id TEXT NOT NULL REFERENCES classes(id) ON DELETE CASCADE,
     student_id TEXT NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
-    academic_status TEXT NOT NULL DEFAULT 'active' CHECK (academic_status IN ('active', 'promoted', 'graduated', 'transferred')),
+    academic_status TEXT NOT NULL DEFAULT 'active',
     enrolled_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     UNIQUE (class_id, student_id)
 );

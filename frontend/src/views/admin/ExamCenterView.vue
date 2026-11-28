@@ -354,46 +354,6 @@ const handleDeleteEvent = async (event) => {
         </div>
       </div>
 
-      <!-- Ringkasan Statistik Cepat -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Event</span>
-            <CalendarCheck class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalEvents }} Event</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Event Berlangsung</span>
-            <Activity class="w-4 h-4 text-emerald-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.activeEvents }} Aktif</p>
-        </div>
-        <router-link 
-          to="/admin/rooms" 
-          title="Kelola Master Ruang Ujian di Master Data"
-          class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs hover:border-brand-primary/50 transition-colors group cursor-pointer"
-        >
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted group-hover:text-brand-primary">Master Ruang</span>
-            <Building2 class="w-4 h-4 text-brand-goldDark" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalRooms }} Ruang</p>
-        </router-link>
-        <router-link 
-          to="/admin/sessions" 
-          title="Kelola Master Sesi Ujian di Master Data"
-          class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs hover:border-brand-primary/50 transition-colors group cursor-pointer"
-        >
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted group-hover:text-brand-primary">Master Sesi</span>
-            <Clock class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalSessions }} Sesi</p>
-        </router-link>
-      </div>
-
       <!-- Container Tabel Event Ujian Sekolah -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
 

@@ -70,16 +70,5 @@ export const academicApi = {
   },
   deleteSubject(id) {
     return apiClient.delete(`/academic/subjects/${id}`)
-  },
-
-  // Mesin Kenaikan Kelas & Kelulusan SMP (Promotion Engine)
-  getPromotionCandidates(classId) {
-    return apiClient.get(`/academic/promotions/candidates?class_id=${classId}`)
-  },
-  executePromotion(payload) {
-    return apiClient.post('/academic/promotions/execute', payload)
-  },
-  getPromotionHistory(params = {}) {
-    return apiClient.get('/academic/promotions/history', { params })
   }
 }

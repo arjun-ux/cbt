@@ -162,9 +162,7 @@ Data tambahan khusus pengguna yang berperan sebagai siswa/peserta didik.
 | `gender` | `VARCHAR(10)` | `L` (Laki-laki) / `P` (Perempuan) |
 | `birth_date` | `DATE` | Tanggal lahir |
 | `address` | `TEXT` | Alamat tempat tinggal |
-| `current_grade_level` | `INT` | Tingkat kelas aktif saat ini (10, 11, 12) |
-| `enrollment_status` | `VARCHAR(20)` | `active`, `graduated`, `transferred`, `dropped_out`, `DEFAULT 'active'` |
-| `graduation_date` | `DATE` | Tanggal kelulusan (khusus alumni) |
+| `current_grade_level` | `INT` | Tingkat kelas peserta ujian (7, 8, 9) |
 | `created_at` | `TIMESTAMPTZ` | `DEFAULT CURRENT_TIMESTAMP` |
 | `updated_at` | `TIMESTAMPTZ` | |
 

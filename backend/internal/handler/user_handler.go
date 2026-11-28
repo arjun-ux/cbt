@@ -33,12 +33,11 @@ func (h *UserHandler) ListUsers(w http.ResponseWriter, r *http.Request) {
 	}
 
 	query := models.UserListQuery{
-		Page:             page,
-		Limit:            limit,
-		Search:           r.URL.Query().Get("search"),
-		Role:             r.URL.Query().Get("role"),
-		Status:           r.URL.Query().Get("status"),
-		EnrollmentStatus: r.URL.Query().Get("enrollment_status"),
+		Page:   page,
+		Limit:  limit,
+		Search: r.URL.Query().Get("search"),
+		Role:   r.URL.Query().Get("role"),
+		Status: r.URL.Query().Get("status"),
 	}
 
 	result, err := h.userService.ListUsers(r.Context(), query)

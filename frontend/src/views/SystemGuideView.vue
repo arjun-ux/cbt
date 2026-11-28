@@ -66,7 +66,7 @@ const systemModules = [
     roleBadgeClass: 'bg-emerald-100 text-emerald-800 border-emerald-200',
     title: 'Rombongan Belajar (Rombel)',
     route: '/admin/classes',
-    summary: 'Pengaturan kelompok rombel kelas tempat siswa terdaftar dan penyelenggaraan kenaikan kelas.',
+    summary: 'Pengaturan kelompok rombel kelas tempat siswa terdaftar untuk pelaksanaan ujian.',
     purpose: 'Menentukan wadah kalender aktif dan kelompok rombel kelas tempat siswa belajar serta guru mengajar.',
     prerequisites: 'Tahun Ajaran aktif telah dibuat, dan akun guru wali kelas telah didaftarkan di modul Pengguna.',
     workflowSteps: [
@@ -76,21 +76,16 @@ const systemModules = [
       },
       {
         title: 'Pembentukan Rombongan Belajar (Rombel)',
-        desc: 'Buat kelas rombel (VII-A, VIII-B, IX-C) dengan memilih tingkat kelas, program keahlian/departemen, dan menunjuk guru wali kelas.'
+        desc: 'Buat kelas rombel (VII-A, VIII-B, IX-C) dengan memilih tingkat kelas dan menunjuk guru wali kelas.'
       },
       {
         title: 'Penempatan Siswa ke Rombel',
-        desc: 'Buka tab Rombel, klik "Kelola Siswa", lalu pilih siswa aktif yang akan dimasukkan ke rombel tersebut.'
-      },
-      {
-        title: 'Mesin Kenaikan Kelas (Promotion Engine)',
-        desc: 'Pada akhir semester genap, buka tombol "Kenaikan Kelas" untuk memproses siswa naik kelas, tinggal kelas, atau lulus. Jejak mutasi otomatis tercatat pada riwayat promosi.'
+        desc: 'Buka tab Rombel, klik "Kelola Siswa", lalu pilih siswa yang akan dimasukkan ke rombel tersebut.'
       }
     ],
     rules: [
-      'Rombel yang masih memiliki siswa aktif tidak dapat dihapus langsung untuk melindungi integritas nilai siswa.',
-      'Siswa hanya dapat terdaftar aktif pada 1 rombel dalam semester yang sama.',
-      'Kenaikan kelas memerlukan rapat pleno dewan guru sebelum dieksekusi di sistem.'
+      'Rombel yang masih memiliki siswa tidak dapat dihapus langsung untuk melindungi integritas data ujian siswa.',
+      'Siswa hanya dapat terdaftar pada 1 rombel dalam semester yang sama.'
     ]
   },
   {

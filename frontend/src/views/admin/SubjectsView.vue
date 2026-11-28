@@ -192,24 +192,6 @@ const openDeleteSubjectModal = async (subj) => {
         </div>
       </div>
 
-      <!-- Ringkasan Statistik -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Mata Pelajaran</span>
-            <BookOpen class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ subjects.length }} Mapel</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Status Terintegrasi</span>
-            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
-          </div>
-          <p class="text-xs font-medium text-brand-muted mt-2">Terhubung ke Bank Soal & Jadwal Ujian CBT</p>
-        </div>
-      </div>
-
       <!-- Container DataTable Mapel -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
         

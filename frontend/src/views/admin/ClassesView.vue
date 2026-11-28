@@ -435,45 +435,6 @@ const handleActivateSemester = async (sem) => {
         </div>
       </div>
 
-      <!-- Ringkasan Statistik Cepat Rombel -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Rombel</span>
-            <Layers class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ totalClasses }} Kelas</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Kelas VII (7)</span>
-            <GraduationCap class="w-4 h-4 text-emerald-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ countGrade7 }} Rombel</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Kelas VIII (8)</span>
-            <GraduationCap class="w-4 h-4 text-blue-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ countGrade8 }} Rombel</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Kelas IX (9)</span>
-            <GraduationCap class="w-4 h-4 text-purple-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ countGrade9 }} Rombel</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Siswa Terdaftar</span>
-            <Users class="w-4 h-4 text-brand-goldDark" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ totalStudentsInClasses }} Siswa</p>
-        </div>
-      </div>
-
       <!-- Navigation Sub-Tabs -->
       <div class="flex items-center gap-1 border-b border-brand-border pb-2 text-xs font-semibold overflow-x-auto">
         <button 

@@ -247,34 +247,7 @@ const handleDeleteRoom = async (room) => {
           </button>
         </div>
       </div>
-
-      <!-- Ringkasan Statistik -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Ruang Ujian</span>
-            <Building2 class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.total }} Ruang</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Kapasitas Kursi</span>
-            <Users class="w-4 h-4 text-brand-goldDark" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalCapacity }} Kursi</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Ruang Siap Pakai (Aktif)</span>
-            <CheckCircle2 class="w-4 h-4 text-emerald-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.activeCount }} Ruang</p>
-        </div>
-      </div>
-
+      
       <!-- Container DataTable Ruang -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
         

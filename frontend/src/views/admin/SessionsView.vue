@@ -248,33 +248,6 @@ const handleDeleteSession = async (session) => {
         </div>
       </div>
 
-      <!-- Ringkasan Statistik -->
-      <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Sesi Waktu</span>
-            <Clock class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.total }} Sesi</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Rentang Jam Operasional</span>
-            <CalendarCheck class="w-4 h-4 text-brand-goldDark" />
-          </div>
-          <p class="text-base font-bold text-brand-dark mt-1">{{ statsSummary.timeRange }}</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Status Terintegrasi</span>
-            <CheckCircle2 class="w-4 h-4 text-emerald-600" />
-          </div>
-          <p class="text-xs font-medium text-brand-muted mt-2">Terhubung ke Alokasi Meja & Kartu Ujian</p>
-        </div>
-      </div>
-
       <!-- Container DataTable Sesi -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
         

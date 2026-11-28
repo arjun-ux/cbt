@@ -48,8 +48,6 @@ type StudentProfile struct {
 	BirthDate         *string    `json:"birth_date,omitempty"`
 	Address           *string    `json:"address,omitempty"`
 	CurrentGradeLevel int        `json:"current_grade_level"`
-	EnrollmentStatus  string     `json:"enrollment_status"`
-	GraduationDate    *time.Time `json:"graduation_date,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 	UpdatedAt         time.Time  `json:"updated_at"`
 }
@@ -72,7 +70,6 @@ type UserListItem struct {
 	IdentifierNumber  *string    `json:"identifier_number,omitempty"` // NIP atau NISN
 	Specialization    *string    `json:"specialization,omitempty"`    // Untuk guru
 	CurrentGradeLevel *int       `json:"current_grade_level,omitempty"` // Untuk siswa
-	EnrollmentStatus  *string    `json:"enrollment_status,omitempty"`   // Khusus siswa: active, graduated, transferred
 	LastLoginAt       *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 }
@@ -118,7 +115,6 @@ type UpdateUserRequest struct {
 	BirthDate         *string `json:"birth_date,omitempty"`
 	Address           *string `json:"address,omitempty"`
 	CurrentGradeLevel *int    `json:"current_grade_level,omitempty"`
-	EnrollmentStatus  *string `json:"enrollment_status,omitempty"`
 }
 
 type BatchDeleteUsersRequest struct {
@@ -172,12 +168,11 @@ type ExecuteImportResponse struct {
 }
 
 type UserListQuery struct {
-	Page             int
-	Limit            int
-	Search           string
-	Role             string
-	Status           string
-	EnrollmentStatus string // Khusus siswa: 'active', 'graduated', dll
+	Page   int
+	Limit  int
+	Search string
+	Role   string
+	Status string
 }
 
 type LoginRequest struct {

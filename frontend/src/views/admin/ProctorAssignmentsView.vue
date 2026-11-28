@@ -323,43 +323,6 @@ const handleClearProctor = async (sr) => {
         </div>
       </div>
 
-      <!-- Ringkasan Statistik Pengawas -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Ruang Ujian</span>
-            <Building2 class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ proctorStats.total }} Ruang</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Pengawas Terisi</span>
-            <UserCheck class="w-4 h-4 text-emerald-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ proctorStats.assigned }} Ruang</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Belum Ada Pengawas</span>
-            <UserX class="w-4 h-4" :class="proctorStats.unassigned > 0 ? 'text-amber-600' : 'text-brand-muted'" />
-          </div>
-          <p class="text-xl font-bold mt-1" :class="proctorStats.unassigned > 0 ? 'text-amber-700' : 'text-brand-dark'">
-            {{ proctorStats.unassigned }} Ruang
-          </p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Guru Bertugas</span>
-            <GraduationCap class="w-4 h-4 text-brand-goldDark" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ proctorStats.uniqueTeachers }} Guru</p>
-        </div>
-      </div>
-
       <!-- Kontainer Utama DataTable Penugasan Pengawas -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
 

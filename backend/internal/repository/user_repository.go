@@ -279,12 +279,6 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 		argIndex++
 	}
 
-	if q.EnrollmentStatus != "" {
-		whereClauses = append(whereClauses, fmt.Sprintf("sp.enrollment_status = $%d", argIndex))
-		args = append(args, q.EnrollmentStatus)
-		argIndex++
-	}
-
 	whereSQL := strings.Join(whereClauses, " AND ")
 
 	countQuery := fmt.Sprintf(`
@@ -310,7 +304,6 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 			COALESCE(tp.employee_number, sp.student_number) AS identifier_number,
 			tp.specialization,
 			sp.current_grade_level,
-			COALESCE(sp.enrollment_status, u.status) AS enrollment_status,
 			u.last_login_at, u.created_at,
 			COALESCE(
 				(SELECT GROUP_CONCAT(r.name) 
@@ -342,7 +335,6 @@ func (r *UserRepository) ListUsers(ctx context.Context, q models.UserListQuery) 
 		err := rows.Scan(
 			&item.ID, &item.Username, &item.Email, &item.FullName, &item.Phone, &item.Status,
 			&item.IdentifierNumber, &item.Specialization, &item.CurrentGradeLevel,
-			&item.EnrollmentStatus,
 			&lastLoginStr, &createdAtStr, &rolesStr,
 		)
 		if err != nil {
@@ -402,17 +394,15 @@ func (r *UserRepository) GetUserDetail(ctx context.Context, id uuid.UUID) (*mode
 	// Cek Student Profile
 	var sp models.StudentProfile
 	var spCreatedStr, spUpdatedStr string
-	var spGraduationStr *string
 	spQuery := `
-		SELECT id, user_id, student_number, gender, birth_date, address, current_grade_level, enrollment_status, graduation_date, created_at, updated_at
+		SELECT id, user_id, student_number, gender, birth_date, address, current_grade_level, created_at, updated_at
 		FROM student_profiles WHERE user_id = $1 LIMIT 1;
 	`
 	err = r.db.Pool.QueryRow(ctx, spQuery, id).Scan(
 		&sp.ID, &sp.UserID, &sp.StudentNumber, &sp.Gender, &sp.BirthDate, &sp.Address,
-		&sp.CurrentGradeLevel, &sp.EnrollmentStatus, &spGraduationStr, &spCreatedStr, &spUpdatedStr,
+		&sp.CurrentGradeLevel, &spCreatedStr, &spUpdatedStr,
 	)
 	if err == nil {
-		sp.GraduationDate = parseSQLiteTime(spGraduationStr)
 		if t := parseSQLiteTime(&spCreatedStr); t != nil {
 			sp.CreatedAt = *t
 		}
@@ -494,8 +484,8 @@ func (r *UserRepository) CreateUser(ctx context.Context, req *models.CreateUserR
 
 		studentProfileID := uuid.New().String()
 		spSQL := `
-			INSERT INTO student_profiles (id, user_id, student_number, gender, birth_date, address, current_grade_level, enrollment_status)
-			VALUES ($1, $2, $3, $4, $5, $6, $7, 'active');
+			INSERT INTO student_profiles (id, user_id, student_number, gender, birth_date, address, current_grade_level)
+			VALUES ($1, $2, $3, $4, $5, $6, $7);
 		`
 		if _, err := tx.Exec(ctx, spSQL, studentProfileID, userID, req.StudentNumber, req.Gender, birthDate, req.Address, grade); err != nil {
 			return nil, err
@@ -602,7 +592,7 @@ func (r *UserRepository) UpdateUser(ctx context.Context, id uuid.UUID, req *mode
 	}
 
 	// 3. Update profil siswa jika ada
-	if req.StudentNumber != nil || req.Gender != nil || req.Address != nil || req.CurrentGradeLevel != nil || req.EnrollmentStatus != nil || req.BirthDate != nil {
+	if req.StudentNumber != nil || req.Gender != nil || req.Address != nil || req.CurrentGradeLevel != nil || req.BirthDate != nil {
 		var birthDate *string
 		if req.BirthDate != nil && strings.TrimSpace(*req.BirthDate) != "" {
 			cleanBD := strings.TrimSpace(*req.BirthDate)
@@ -616,11 +606,10 @@ func (r *UserRepository) UpdateUser(ctx context.Context, id uuid.UUID, req *mode
 			    birth_date = COALESCE($3, birth_date),
 			    address = COALESCE($4, address),
 			    current_grade_level = COALESCE($5, current_grade_level),
-			    enrollment_status = COALESCE($6, enrollment_status),
 			    updated_at = CURRENT_TIMESTAMP
-			WHERE user_id = $7;
+			WHERE user_id = $6;
 		`
-		_, _ = tx.Exec(ctx, updateStudentSQL, req.StudentNumber, req.Gender, birthDate, req.Address, req.CurrentGradeLevel, req.EnrollmentStatus, id)
+		_, _ = tx.Exec(ctx, updateStudentSQL, req.StudentNumber, req.Gender, birthDate, req.Address, req.CurrentGradeLevel, id)
 	}
 
 	if err := tx.Commit(ctx); err != nil {

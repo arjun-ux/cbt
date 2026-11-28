@@ -190,7 +190,7 @@ const handleLogout = async () => {
             <GraduationCap class="w-4 h-4" />
           </div>
           <div>
-            <h1 class="text-sm font-bold tracking-tight text-brand-dark leading-tight">LMSchool</h1>
+            <h1 class="text-sm font-bold tracking-tight text-brand-dark leading-tight">CBTSchool</h1>
           </div>
         </router-link>
         <button 

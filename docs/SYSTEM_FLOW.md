@@ -221,37 +221,23 @@ flowchart LR
 
 ---
 
-## 8. Alur 7: Kenaikan Kelas & Kelulusan Siswa (Promotion Flow)
+## 8. Alur Pendaftaran Peserta Ujian CBT (Fresh Exam Intake)
 
-Siklus transisi siswa antar tingkat kelas pada pergantian tahun ajaran baru (Semester Genap -> Ganjil):
+Platform difokuskan murni untuk pelaksanaan Computer-Based Test (CBT), di mana setiap periode ujian sekolah menerima masukan data peserta baru yang segar (fresh input):
 
 ```mermaid
 flowchart TD
-    Start([Akhir Tahun Ajaran / Rapat Dewan Guru]) --> Review[Wali Kelas & Admin Meninjau Nilai Akhir & Absensi Rombel]
-    Review --> Panel[Buka Panel Kenaikan Kelas di Menu Akademik]
-    Panel --> ActionChoice{Pilih Jenis Tindakan Siswa}
-
-    ActionChoice -->|Siswa Kelas 10 & 11: Lulus Syarat| Promote[Status: Naik Kelas 'promoted']
-    ActionChoice -->|Siswa Kelas 10 & 11: Belum Memenuhi| Retain[Status: Tinggal Kelas 'retained']
-    ActionChoice -->|Siswa Kelas 12: Menuntaskan Studi| Graduate[Status: Lulus Sekolah 'graduated']
-
-    Promote --> TargetClass[Tentukan Rombel Baru di Tahun Ajaran Baru e.g. X RPL 1 ke XI RPL 1]
-    Retain --> StayClass[Tetap di Tingkat yang Sama pada Rombel Tahun Ajaran Baru]
-    Graduate --> AlumniStatus[Perbarui Profil Siswa: enrollment_status = 'graduated']
-
-    TargetClass --> Commit[Eksekusi Kenaikan Kelas Massal]
-    StayClass --> Commit
-    AlumniStatus --> Commit
-
-    Commit --> LogHistory[(Simpan Riwayat di 'student_promotions' & 'class_students')]
-    LogHistory --> Finish([Riwayat Nilai Rombel Lama Tetap Utuh & Siswa Aktif di Kelas Baru])
+    Start([Persiapan Periode Ujian Baru]) --> Intake[Input / Impor Data Siswa Peserta Ujian via CSV atau Manual]
+    Intake --> Register[Akun Pengguna & Profil Siswa Dibuat dengan Status 'active']
+    Register --> AssignClass[Alokasi Siswa ke Rombongan Belajar Terkait]
+    AssignClass --> ExamAlloc[Plotting Meja, Ruang Ujian & Sesi di Pusat Ujian Sekolah]
+    ExamAlloc --> Ready([Siswa Siap Mengikuti Ujian CBT dengan Token Ruang])
 ```
 
-### Aturan Bisnis Kenaikan Kelas:
-1. **Preservasi Riwayat Akademik:** Data nilai tugas, kuis, dan presensi siswa di kelas lama **tidak pernah dihapus atau ditimpa**. Record di `class_students` kelas lama diperbarui statusnya menjadi `promoted`.
-2. **Penempatan Rombel Baru:** Siswa yang naik kelas dibuatkan record baru di tabel `class_students` untuk kelas baru pada tahun ajaran dan semester yang baru.
-3. **Siswa Tinggal Kelas:** Siswa didaftarkan kembali pada rombel tingkat yang sama di tahun ajaran baru dengan penanda riwayat `retained`.
-4. **Kelulusan Siswa Akhir (Kelas 12):** Siswa tingkat akhir yang lulus diubah status profilnya menjadi `graduated`. Akun tetap dapat login untuk mengunduh transkrip/sertifikat, namun tidak lagi didaftarkan ke rombel kelas aktif baru.
+### Aturan Bisnis Manajemen Pengguna CBT:
+1. **Fokus Murni CBT:** Tidak menggunakan mesin kenaikan kelas/kelulusan manual karena setiap siklus ujian menerima pendaftaran peserta yang relevan secara berkala.
+2. **Kategori Pengguna Terstandar:** Sistem mengelompokkan pengguna ke dalam 3 peran utama: Administrator, Guru (Pengawas/Pembuat Soal), dan Siswa (Peserta Ujian).
+3. **Status Operasional Akun:** Kontrol akses masuk dikendalikan secara sentral melalui `users.status` (`active`, `suspended`, `inactive`).
 
 ---
 

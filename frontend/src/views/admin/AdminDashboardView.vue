@@ -255,10 +255,10 @@ onMounted(() => {
                 class="flex items-center justify-between p-2.5 rounded-md border border-brand-border bg-white hover:bg-brand-cream/50 transition-colors group cursor-pointer"
               >
                 <div class="flex items-center gap-2">
-                  <TrendingUp class="w-4 h-4 text-amber-700" />
-                  <span class="font-semibold text-brand-dark">Kenaikan Kelas & Kelulusan</span>
+                  <GraduationCap class="w-4 h-4 text-brand-primary" />
+                  <span class="font-semibold text-brand-dark">Rombongan Belajar (Rombel)</span>
                 </div>
-                <ArrowRight class="w-3.5 h-3.5 text-brand-muted group-hover:text-amber-700 transition-colors" />
+                <ArrowRight class="w-3.5 h-3.5 text-brand-muted group-hover:text-brand-primary transition-colors" />
               </router-link>
 
               <router-link 

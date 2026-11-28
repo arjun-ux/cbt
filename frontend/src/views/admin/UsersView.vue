@@ -44,7 +44,7 @@ const totalPages = ref(1)
 const currentPage = ref(1)
 const perPage = ref(10)
 const searchQuery = ref('')
-const selectedRole = ref('all') // 'all', 'student_active', 'student_graduated', 'teacher', 'admin'
+const selectedRole = ref('all') // 'all', 'student', 'teacher', 'admin'
 const selectedStatus = ref('all') // 'all', 'active', 'suspended', 'inactive'
 const viewMode = ref('table') // 'table' | 'cards'
 const sortColumn = ref('full_name')
@@ -53,11 +53,10 @@ const isLoading = ref(false)
 
 // Konfigurasi pemetaan filter kategori/peran (DRY)
 const roleFilterConfig = {
-  all: { role: undefined, enrollment_status: undefined },
-  student_active: { role: 'student', enrollment_status: 'active' },
-  student_graduated: { role: 'student', enrollment_status: 'graduated' },
-  teacher: { role: 'teacher', enrollment_status: undefined },
-  admin: { role: 'super_admin', enrollment_status: undefined }
+  all: { role: undefined },
+  student: { role: 'student' },
+  teacher: { role: 'teacher' },
+  admin: { role: 'super_admin' }
 }
 
 const getRoleFilterParams = (categoryKey) => {
@@ -68,7 +67,6 @@ const getRoleFilterParams = (categoryKey) => {
 const userStats = ref({
   total: 0,
   students: 0,
-  alumni: 0,
   teachers: 0,
   admins: 0
 })
@@ -149,7 +147,6 @@ const editUserData = ref({
   gender: 'L',
   birth_date: '',
   current_grade_level: 7,
-  enrollment_status: 'active',
   address: ''
 })
 
@@ -166,8 +163,7 @@ const fetchUsers = async () => {
       limit: perPage.value,
       search: searchQuery.value.trim() || undefined,
       role: filter.role,
-      status: selectedStatus.value === 'all' ? undefined : selectedStatus.value,
-      enrollment_status: filter.enrollment_status
+      status: selectedStatus.value === 'all' ? undefined : selectedStatus.value
     }
 
     const response = await usersApi.getUsers(params)
@@ -184,10 +180,9 @@ const fetchUsers = async () => {
 
 const fetchUserStats = async () => {
   try {
-    const [statsRes, adminRes, alumniRes] = await Promise.all([
+    const [statsRes, adminRes] = await Promise.all([
       dashboardApi.getAdminStats().catch(() => null),
-      usersApi.getUsers({ role: 'super_admin', limit: 1 }).catch(() => null),
-      usersApi.getUsers({ role: 'student', enrollment_status: 'graduated', limit: 1 }).catch(() => null)
+      usersApi.getUsers({ role: 'super_admin', limit: 1 }).catch(() => null)
     ])
     if (statsRes?.data?.data) {
       const d = statsRes.data.data
@@ -197,10 +192,7 @@ const fetchUserStats = async () => {
     if (adminRes?.data?.data?.meta) {
       userStats.value.admins = adminRes.data.data.meta.total_items || 1
     }
-    if (alumniRes?.data?.data?.meta) {
-      userStats.value.alumni = alumniRes.data.data.meta.total_items || 0
-    }
-    userStats.value.total = (userStats.value.students || 0) + (userStats.value.alumni || 0) + (userStats.value.teachers || 0) + (userStats.value.admins || 0)
+    userStats.value.total = (userStats.value.students || 0) + (userStats.value.teachers || 0) + (userStats.value.admins || 0)
   } catch (err) {
     console.error('Gagal memuat statistik pengguna:', err)
   }
@@ -263,11 +255,11 @@ const sortedUsers = computed(() => {
     let valB = b[sortColumn.value]
 
     if (sortColumn.value === 'unit') {
-      valA = a.enrollment_status === 'graduated' ? 'Alumni' : (a.specialization || (a.current_grade_level ? `Kelas ${a.current_grade_level}` : (a.roles?.includes('super_admin') ? 'Biro TI & Data' : '')))
-      valB = b.enrollment_status === 'graduated' ? 'Alumni' : (b.specialization || (b.current_grade_level ? `Kelas ${b.current_grade_level}` : (b.roles?.includes('super_admin') ? 'Biro TI & Data' : '')))
+      valA = a.specialization || (a.current_grade_level ? `Kelas ${a.current_grade_level}` : (a.roles?.includes('super_admin') ? 'Biro TI & Data' : ''))
+      valB = b.specialization || (b.current_grade_level ? `Kelas ${b.current_grade_level}` : (b.roles?.includes('super_admin') ? 'Biro TI & Data' : ''))
     } else if (sortColumn.value === 'role') {
-      valA = a.enrollment_status === 'graduated' ? 'Alumni' : (a.roles?.[0] || '')
-      valB = b.enrollment_status === 'graduated' ? 'Alumni' : (b.roles?.[0] || '')
+      valA = a.roles?.[0] || ''
+      valB = b.roles?.[0] || ''
     }
 
     if (valA === null || valA === undefined) valA = ''
@@ -372,7 +364,6 @@ const openEditModal = async (user) => {
       gender: detail.student_profile?.gender || 'L',
       birth_date: detail.student_profile?.birth_date ? detail.student_profile.birth_date.substring(0, 10) : '',
       current_grade_level: detail.student_profile?.current_grade_level || 7,
-      enrollment_status: detail.student_profile?.enrollment_status || 'active',
       address: detail.student_profile?.address || ''
     }
     isEditModalOpen.value = true
@@ -397,7 +388,6 @@ const handleUpdateUser = async () => {
       gender: editUserData.value.gender || undefined,
       birth_date: editUserData.value.birth_date || undefined,
       current_grade_level: editUserData.value.current_grade_level ? Number(editUserData.value.current_grade_level) : undefined,
-      enrollment_status: editUserData.value.enrollment_status || undefined,
       address: editUserData.value.address || undefined
     }
 
@@ -482,8 +472,7 @@ const handleExportCSV = async (onlySelected = false) => {
         limit: 1000,
         search: searchQuery.value.trim() || undefined,
         role: filter.role,
-        status: selectedStatus.value === 'all' ? undefined : selectedStatus.value,
-        enrollment_status: filter.enrollment_status
+        status: selectedStatus.value === 'all' ? undefined : selectedStatus.value
       })
       exportItems = res.data.data.items || []
     }
@@ -507,13 +496,12 @@ const handleExportCSV = async (onlySelected = false) => {
 
     const rows = exportItems.map((u, index) => {
       let unit = '-'
-      if (u.enrollment_status === 'graduated') unit = 'Alumni / Lulus'
-      else if (u.specialization) unit = u.specialization
+      if (u.specialization) unit = u.specialization
       else if (u.current_grade_level) unit = `Kelas ${u.current_grade_level}`
       else if (u.roles?.includes('super_admin')) unit = 'Biro TI & Data'
 
       const statusLabel = u.status === 'active' ? 'Aktif' : (u.status === 'suspended' ? 'Ditangguhkan' : 'Nonaktif')
-      const roleLabel = getRoleBadge(u.roles, u.enrollment_status).label
+      const roleLabel = getRoleBadge(u.roles).label
       const createdAtStr = u.created_at ? new Date(u.created_at).toLocaleDateString('id-ID') : '-'
 
       return [
@@ -704,25 +692,14 @@ const handleExecuteImport = async () => {
   }
 }
 
-const getRoleBadge = (roles, enrollmentStatus) => {
+const getRoleBadge = (roles) => {
   if (!roles || roles.length === 0) return { label: 'User', class: 'bg-brand-cream text-brand-dark' }
   if (roles.includes('super_admin')) return { label: 'Admin', class: 'bg-brand-sand text-brand-dark font-bold' }
   if (roles.includes('teacher')) return { label: 'Guru', class: 'bg-emerald-50 text-emerald-800 border border-emerald-200' }
   if (roles.includes('student')) {
-    if (enrollmentStatus === 'graduated') {
-      return { label: 'Alumni', class: 'bg-purple-50 text-purple-800 border border-purple-200 font-semibold' }
-    }
     return { label: 'Siswa', class: 'bg-blue-50 text-blue-800 border border-blue-200' }
   }
   return { label: roles[0], class: 'bg-brand-cream text-brand-dark' }
-}
-
-const getEnrollmentStatusLabel = (status) => {
-  if (status === 'graduated') return 'Alumni / Lulus'
-  if (status === 'active') return 'Aktif'
-  if (status === 'transferred') return 'Pindah Sekolah'
-  if (status === 'dropped_out') return 'Keluar (DO)'
-  return status || '-'
 }
 </script>
 
@@ -769,46 +746,7 @@ const getEnrollmentStatusLabel = (status) => {
           </button>
         </div>
       </div>
-
-      <!-- Ringkasan Statistik Pengguna Cepat -->
-      <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Total Pengguna</span>
-            <Users class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ userStats.total }}</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Siswa Aktif</span>
-            <GraduationCap class="w-4 h-4 text-emerald-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ userStats.students }}</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Alumni / Lulus</span>
-            <Award class="w-4 h-4 text-purple-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ userStats.alumni }}</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Guru Pengampu</span>
-            <BookOpen class="w-4 h-4 text-brand-goldDark" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ userStats.teachers }}</p>
-        </div>
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Administrator</span>
-            <ShieldCheck class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ userStats.admins }}</p>
-        </div>
-      </div>
-
+      
       <!-- Container DataTable / Card View -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
         
@@ -824,8 +762,7 @@ const getEnrollmentStatusLabel = (status) => {
                 class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
               >
                 <option value="all">Semua Pengguna ({{ userStats.total }})</option>
-                <option value="student_active">Siswa Aktif ({{ userStats.students }})</option>
-                <option value="student_graduated">Alumni / Lulus ({{ userStats.alumni }})</option>
+                <option value="student">Siswa Peserta Ujian ({{ userStats.students }})</option>
                 <option value="teacher">Guru Pengampu ({{ userStats.teachers }})</option>
                 <option value="admin">Administrator ({{ userStats.admins }})</option>
               </select>
@@ -1040,16 +977,15 @@ const getEnrollmentStatusLabel = (status) => {
                   </div>
                 </td>
                 <td class="p-3">
-                  <span :class="['px-2 py-0.5 rounded text-[10px] font-semibold', getRoleBadge(u.roles, u.enrollment_status).class]">
-                    {{ getRoleBadge(u.roles, u.enrollment_status).label }}
+                  <span :class="['px-2 py-0.5 rounded text-[10px] font-semibold', getRoleBadge(u.roles).class]">
+                    {{ getRoleBadge(u.roles).label }}
                   </span>
                 </td>
                 <td class="p-3 font-mono font-medium text-brand-dark">
                   {{ u.identifier_number || '-' }}
                 </td>
                 <td class="p-3 text-brand-muted">
-                  <span v-if="u.enrollment_status === 'graduated'" class="font-medium text-purple-700">Alumni / Lulus</span>
-                  <span v-else-if="u.specialization" class="font-medium text-brand-dark">{{ u.specialization }}</span>
+                  <span v-if="u.specialization" class="font-medium text-brand-dark">{{ u.specialization }}</span>
                   <span v-else-if="u.current_grade_level" class="font-medium text-brand-dark">Kelas {{ u.current_grade_level }}</span>
                   <span v-else-if="u.roles?.includes('super_admin')" class="font-medium text-brand-dark">Biro TI & Data</span>
                   <span v-else class="text-brand-muted">-</span>
@@ -1123,8 +1059,8 @@ const getEnrollmentStatusLabel = (status) => {
                     :aria-label="'Pilih akun ' + u.full_name"
                     class="rounded border-brand-border text-brand-primary focus:ring-brand-primary accent-brand-primary cursor-pointer"
                   >
-                  <span :class="['px-2 py-0.5 rounded text-[10px] font-semibold', getRoleBadge(u.roles, u.enrollment_status).class]">
-                    {{ getRoleBadge(u.roles, u.enrollment_status).label }}
+                  <span :class="['px-2 py-0.5 rounded text-[10px] font-semibold', getRoleBadge(u.roles).class]">
+                    {{ getRoleBadge(u.roles).label }}
                   </span>
                 </div>
                 <span 
@@ -1161,9 +1097,9 @@ const getEnrollmentStatusLabel = (status) => {
                   <span class="font-mono font-medium text-brand-dark">{{ u.identifier_number || '-' }}</span>
                 </div>
                 <div class="flex items-center justify-between text-brand-muted">
-                  <span>Unit / Status:</span>
-                  <span class="font-medium" :class="u.enrollment_status === 'graduated' ? 'text-purple-700 font-semibold' : 'text-brand-dark'">
-                    {{ u.enrollment_status === 'graduated' ? 'Alumni / Lulus' : (u.specialization || (u.current_grade_level ? `Kelas ${u.current_grade_level}` : (u.roles?.includes('super_admin') ? 'Biro TI & Data' : '-'))) }}
+                  <span>Unit / Kelas:</span>
+                  <span class="font-medium text-brand-dark">
+                    {{ u.specialization || (u.current_grade_level ? `Kelas ${u.current_grade_level}` : (u.roles?.includes('super_admin') ? 'Biro TI & Data' : '-')) }}
                   </span>
                 </div>
                 <div class="flex items-center justify-between text-brand-muted">
@@ -1556,15 +1492,13 @@ const getEnrollmentStatusLabel = (status) => {
               </select>
             </div>
             <div>
-              <label class="block text-[11px] text-brand-muted mb-0.5">Status Siswa</label>
+              <label class="block text-[11px] text-brand-muted mb-0.5">Jenis Kelamin</label>
               <select 
-                v-model="editUserData.enrollment_status" 
+                v-model="editUserData.gender" 
                 class="w-full px-2.5 py-1.5 rounded-md border border-brand-border bg-white text-xs"
               >
-                <option value="active">Aktif</option>
-                <option value="graduated">Lulus</option>
-                <option value="transferred">Pindah Sekolah</option>
-                <option value="dropped_out">Keluar (DO)</option>
+                <option value="L">Laki-laki</option>
+                <option value="P">Perempuan</option>
               </select>
             </div>
           </div>
@@ -1645,7 +1579,6 @@ const getEnrollmentStatusLabel = (status) => {
           <div>NISN: <span class="font-semibold">{{ selectedUser.student_profile.student_number || '-' }}</span></div>
           <div>Tingkat Kelas: <span class="font-semibold">Kelas {{ selectedUser.student_profile.current_grade_level }}</span></div>
           <div>Tanggal Lahir: <span class="font-semibold">{{ selectedUser.student_profile.birth_date ? selectedUser.student_profile.birth_date.substring(0, 10) : '-' }}</span></div>
-          <div>Status Akademik: <span class="font-semibold">{{ getEnrollmentStatusLabel(selectedUser.student_profile.enrollment_status) }}</span></div>
         </div>
       </div>
 

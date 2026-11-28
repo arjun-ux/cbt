@@ -449,43 +449,6 @@ const handleSaveEditAllocation = async () => {
         </div>
       </div>
 
-      <!-- Ringkasan Statistik Cepat -->
-      <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Siswa Terplot</span>
-            <Award class="w-4 h-4 text-brand-primary" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalAllocated }} Siswa</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Antrean Belum Terplot</span>
-            <UserX class="w-4 h-4" :class="statsSummary.totalUnallocated > 0 ? 'text-amber-600' : 'text-brand-muted'" />
-          </div>
-          <p class="text-xl font-bold mt-1" :class="statsSummary.totalUnallocated > 0 ? 'text-amber-700' : 'text-brand-dark'">
-            {{ statsSummary.totalUnallocated }} Siswa
-          </p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Kapasitas Ruang Lab</span>
-            <Building2 class="w-4 h-4 text-brand-goldDark" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.totalCapacity }} Meja</p>
-        </div>
-
-        <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-xs">
-          <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold text-brand-muted">Sesi Waktu Terdaftar</span>
-            <Clock class="w-4 h-4 text-emerald-600" />
-          </div>
-          <p class="text-xl font-bold text-brand-dark mt-1">{{ statsSummary.activeSessionsCount }} Sesi</p>
-        </div>
-      </div>
-
       <!-- Kontainer Utama Sub-Tab Alokasi -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
 
