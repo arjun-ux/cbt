@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"lms-backend/internal/database"
@@ -426,7 +427,7 @@ func (r *AcademicRepository) DeleteClass(ctx context.Context, id string) error {
 func (r *AcademicRepository) GetClassStudents(ctx context.Context, classID string) ([]models.ClassStudent, error) {
 	query := `
 		SELECT 
-			cs.id, cs.class_id, cs.student_id, cs.academic_status, cs.enrolled_at, COALESCE(cs.notes, ''),
+			cs.id, cs.class_id, cs.student_id, cs.academic_status, cs.enrolled_at, '' AS notes,
 			u.full_name, COALESCE(sp.student_number, ''), COALESCE(sp.gender, '-'), sp.current_grade_level
 		FROM class_students cs
 		JOIN student_profiles sp ON cs.student_id = sp.id
@@ -440,14 +441,22 @@ func (r *AcademicRepository) GetClassStudents(ctx context.Context, classID strin
 	}
 	defer rows.Close()
 
-	var students []models.ClassStudent
+	var students = make([]models.ClassStudent, 0)
 	for rows.Next() {
 		var s models.ClassStudent
+		var enrolledAtStr string
 		if err := rows.Scan(
-			&s.ID, &s.ClassID, &s.StudentID, &s.AcademicStatus, &s.EnrolledAt, &s.Notes,
+			&s.ID, &s.ClassID, &s.StudentID, &s.AcademicStatus, &enrolledAtStr, &s.Notes,
 			&s.StudentName, &s.StudentNISN, &s.Gender, &s.GradeLevel,
 		); err != nil {
 			return nil, err
+		}
+		if t, err := time.Parse("2006-01-02 15:04:05", enrolledAtStr); err == nil {
+			s.EnrolledAt = t
+		} else if t, err := time.Parse(time.RFC3339, enrolledAtStr); err == nil {
+			s.EnrolledAt = t
+		} else {
+			s.EnrolledAt = time.Now()
 		}
 		students = append(students, s)
 	}
@@ -519,14 +528,22 @@ func (r *AcademicRepository) GetAvailableStudentsForClass(ctx context.Context, c
 	}
 	defer rows.Close()
 
-	var students []models.ClassStudent
+	var students = make([]models.ClassStudent, 0)
 	for rows.Next() {
 		var s models.ClassStudent
+		var enrolledAtStr string
 		if err := rows.Scan(
-			&s.ID, &s.ClassID, &s.StudentID, &s.AcademicStatus, &s.EnrolledAt, &s.Notes,
+			&s.ID, &s.ClassID, &s.StudentID, &s.AcademicStatus, &enrolledAtStr, &s.Notes,
 			&s.StudentName, &s.StudentNISN, &s.Gender, &s.GradeLevel,
 		); err != nil {
 			return nil, err
+		}
+		if t, err := time.Parse("2006-01-02 15:04:05", enrolledAtStr); err == nil {
+			s.EnrolledAt = t
+		} else if t, err := time.Parse(time.RFC3339, enrolledAtStr); err == nil {
+			s.EnrolledAt = t
+		} else {
+			s.EnrolledAt = time.Now()
 		}
 		students = append(students, s)
 	}

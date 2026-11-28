@@ -205,7 +205,7 @@ CREATE INDEX IF NOT EXISTS idx_questions_bank ON questions(bank_id);
 -- 13. Table: exam_rooms (Master Ruangan Ujian)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS exam_rooms (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     name TEXT NOT NULL,
     room_code TEXT NOT NULL UNIQUE,
     capacity INTEGER NOT NULL DEFAULT 36,
@@ -220,7 +220,7 @@ CREATE TABLE IF NOT EXISTS exam_rooms (
 -- 14. Table: exam_sessions (Master Sesi Waktu Ujian)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS exam_sessions (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     name TEXT NOT NULL,
     session_code TEXT NOT NULL UNIQUE,
     start_time TEXT NOT NULL, -- e.g. "07:30"
@@ -234,7 +234,7 @@ CREATE TABLE IF NOT EXISTS exam_sessions (
 -- 15. Table: exam_events (Induk Kegiatan Ujian Sekolah: PTS, PAS, PAT, US, ANBK)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS exam_events (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     academic_year_id TEXT NOT NULL REFERENCES academic_years(id) ON DELETE CASCADE,
     semester_id TEXT NOT NULL REFERENCES semesters(id) ON DELETE CASCADE,
     title TEXT NOT NULL,
@@ -267,7 +267,7 @@ CREATE INDEX IF NOT EXISTS idx_eec_class ON exam_event_classes(class_id);
 -- 17. Table: exam_event_allocations (Plotting Meja Siswa Tetap Sepekan)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS exam_event_allocations (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     event_id TEXT NOT NULL REFERENCES exam_events(id) ON DELETE CASCADE,
     student_id TEXT NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
     room_id TEXT NOT NULL REFERENCES exam_rooms(id) ON DELETE CASCADE,
@@ -288,7 +288,7 @@ CREATE INDEX IF NOT EXISTS idx_eea_room_session ON exam_event_allocations(room_i
 -- 18. Table: exam_schedules (Jadwal Mata Pelajaran di Dalam Event)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS exam_schedules (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     event_id TEXT NOT NULL REFERENCES exam_events(id) ON DELETE CASCADE,
     subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
     bank_soal_id TEXT REFERENCES question_banks(id) ON DELETE SET NULL,
@@ -333,7 +333,7 @@ CREATE INDEX IF NOT EXISTS idx_esc_class ON exam_schedule_classes(class_id);
 -- 20. Table: exam_schedule_rooms (Kontrol Ruangan, Pengawas & Token Ujian)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS exam_schedule_rooms (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     schedule_id TEXT NOT NULL REFERENCES exam_schedules(id) ON DELETE CASCADE,
     room_id TEXT NOT NULL REFERENCES exam_rooms(id) ON DELETE CASCADE,
     session_id TEXT NOT NULL REFERENCES exam_sessions(id) ON DELETE CASCADE,
@@ -357,7 +357,7 @@ CREATE INDEX IF NOT EXISTS idx_esr_proctor ON exam_schedule_rooms(proctor_teache
 -- 21. Table: student_exam_attempts (Lembar Pengerjaan, Timer, Jawaban & Nilai Siswa)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS student_exam_attempts (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     schedule_id TEXT NOT NULL REFERENCES exam_schedules(id) ON DELETE CASCADE,
     student_id TEXT NOT NULL REFERENCES student_profiles(id) ON DELETE CASCADE,
     room_id TEXT NOT NULL REFERENCES exam_rooms(id) ON DELETE CASCADE,

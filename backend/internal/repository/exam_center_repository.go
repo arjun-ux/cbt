@@ -81,14 +81,15 @@ func (r *ExamCenterRepository) GetRoomByID(ctx context.Context, id string) (*mod
 }
 
 func (r *ExamCenterRepository) CreateRoom(ctx context.Context, req *models.CreateExamRoomRequest) (*models.ExamRoom, error) {
+	newID := uuid.New().String()
 	query := `
-		INSERT INTO exam_rooms (name, room_code, capacity, location, description, is_active)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO exam_rooms (id, name, room_code, capacity, location, description, is_active)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id, name, room_code, capacity, location, description, is_active, created_at, updated_at
 	`
 	var rm models.ExamRoom
 	err := r.db.Pool.QueryRow(ctx, query,
-		req.Name, strings.ToUpper(strings.TrimSpace(req.RoomCode)), req.Capacity,
+		newID, req.Name, strings.ToUpper(strings.TrimSpace(req.RoomCode)), req.Capacity,
 		req.Location, req.Description, req.IsActive,
 	).Scan(
 		&rm.ID, &rm.Name, &rm.RoomCode, &rm.Capacity, &rm.Location,
@@ -183,14 +184,15 @@ func (r *ExamCenterRepository) GetSessionByID(ctx context.Context, id string) (*
 }
 
 func (r *ExamCenterRepository) CreateSession(ctx context.Context, req *models.CreateExamSessionRequest) (*models.ExamSession, error) {
+	newID := uuid.New().String()
 	query := `
-		INSERT INTO exam_sessions (name, session_code, start_time, end_time, description)
-		VALUES ($1, $2, $3, $4, $5)
+		INSERT INTO exam_sessions (id, name, session_code, start_time, end_time, description)
+		VALUES ($1, $2, $3, $4, $5, $6)
 		RETURNING id, name, session_code, start_time, end_time, description, created_at, updated_at
 	`
 	var s models.ExamSession
 	err := r.db.Pool.QueryRow(ctx, query,
-		req.Name, strings.ToUpper(strings.TrimSpace(req.SessionCode)),
+		newID, req.Name, strings.ToUpper(strings.TrimSpace(req.SessionCode)),
 		req.StartTime, req.EndTime, req.Description,
 	).Scan(
 		&s.ID, &s.Name, &s.SessionCode, &s.StartTime, &s.EndTime,
@@ -375,17 +377,18 @@ func (r *ExamCenterRepository) CreateEvent(ctx context.Context, req *models.Crea
 	}
 	defer tx.Rollback(ctx)
 
+	newEventID := uuid.New().String()
 	insertEvent := `
 		INSERT INTO exam_events (
-			academic_year_id, semester_id, title, exam_type,
+			id, academic_year_id, semester_id, title, exam_type,
 			start_date, end_date, status, description
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, 'draft', $7)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, 'draft', $8)
 		RETURNING id
 	`
 	var eventID string
 	err = tx.QueryRow(ctx, insertEvent,
-		req.AcademicYearID, req.SemesterID, req.Title, req.ExamType,
+		newEventID, req.AcademicYearID, req.SemesterID, req.Title, req.ExamType,
 		req.StartDate, req.EndDate, req.Description,
 	).Scan(&eventID)
 	if err != nil {
@@ -709,8 +712,8 @@ func (r *ExamCenterRepository) ManualAllocateStudents(ctx context.Context, event
 
 	// 6. Alokasikan kursi
 	insertAllocQuery := `
-		INSERT INTO exam_event_allocations (event_id, student_id, room_id, session_id, seat_number, updated_at)
-		VALUES ($1, $2, $3, $4, $5, CURRENT_TIMESTAMP)
+		INSERT INTO exam_event_allocations (id, event_id, student_id, room_id, session_id, seat_number, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, CURRENT_TIMESTAMP)
 		ON CONFLICT (event_id, student_id) DO UPDATE
 		SET room_id = EXCLUDED.room_id,
 		    session_id = EXCLUDED.session_id,
@@ -761,7 +764,8 @@ func (r *ExamCenterRepository) ManualAllocateStudents(ctx context.Context, event
 
 		occupiedSeats[assignedSeat] = pair.StudentID
 
-		_, err := tx.Exec(ctx, insertAllocQuery, eventID, pair.StudentID, req.RoomID, req.SessionID, assignedSeat)
+		newAllocID := uuid.New().String()
+		_, err := tx.Exec(ctx, insertAllocQuery, newAllocID, eventID, pair.StudentID, req.RoomID, req.SessionID, assignedSeat)
 		if err != nil {
 			return fmt.Errorf("simpan alokasi siswa %s: %w", pair.StudentID, err)
 		}
@@ -772,8 +776,8 @@ func (r *ExamCenterRepository) ManualAllocateStudents(ctx context.Context, event
 
 	// 8. Sinkronisasi jadwal ruangan & pengerjaan siswa
 	syncExistingRoomsQuery := `
-		INSERT INTO exam_schedule_rooms (schedule_id, room_id, session_id, room_token)
-		SELECT DISTINCT es.id, eea.room_id, eea.session_id, upper(substr(hex(randomblob(4)), 1, 6))
+		INSERT INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, room_token)
+		SELECT lower(hex(randomblob(16))), es.id, eea.room_id, eea.session_id, upper(substr(hex(randomblob(4)), 1, 6))
 		FROM exam_schedules es
 		JOIN exam_event_allocations eea ON es.event_id = eea.event_id
 		JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
@@ -787,10 +791,10 @@ func (r *ExamCenterRepository) ManualAllocateStudents(ctx context.Context, event
 
 	syncExistingAttemptsQuery := `
 		INSERT INTO student_exam_attempts (
-			schedule_id, student_id, room_id, session_id,
+			id, schedule_id, student_id, room_id, session_id,
 			attendance_status, attempt_status, remaining_seconds, total_questions
 		)
-		SELECT es.id, eea.student_id, eea.room_id, eea.session_id,
+		SELECT lower(hex(randomblob(16))), es.id, eea.student_id, eea.room_id, eea.session_id,
 		       'pending', 'not_started', es.duration_minutes * 60,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = es.bank_soal_id), 0)
 		FROM exam_schedules es
@@ -899,8 +903,8 @@ func (r *ExamCenterRepository) UpdateStudentAllocation(ctx context.Context, even
 
 	// Pastikan jadwal ruangan terhubung
 	syncRoom := `
-		INSERT INTO exam_schedule_rooms (schedule_id, room_id, session_id, room_token)
-		SELECT DISTINCT es.id, $1, $2, upper(substr(hex(randomblob(4)), 1, 6))
+		INSERT INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, room_token)
+		SELECT lower(hex(randomblob(16))), es.id, $1, $2, upper(substr(hex(randomblob(4)), 1, 6))
 		FROM exam_schedules es
 		JOIN exam_schedule_classes esc ON es.id = esc.schedule_id
 		JOIN class_students cs ON esc.class_id = cs.class_id AND cs.academic_status = 'active'
@@ -1239,14 +1243,15 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 		initialStatus = "ready"
 	}
 
+	newSchedID := uuid.New().String()
 	insertSched := `
 		INSERT INTO exam_schedules (
-			event_id, subject_id, bank_soal_id, exam_date, start_time, end_time,
+			id, event_id, subject_id, bank_soal_id, exam_date, start_time, end_time,
 			duration_minutes, min_duration_minutes, passing_grade, mc_weight, essay_weight,
 			randomize_questions, randomize_options, allow_student_review,
 			status, instructions
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
 		RETURNING id
 	`
 	startTime := strings.TrimSpace(req.StartTime)
@@ -1276,7 +1281,7 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 
 	var schedID string
 	err = tx.QueryRow(ctx, insertSched,
-		eventID, req.SubjectID, bankSoalID, req.ExamDate, startTime, endTime,
+		newSchedID, eventID, req.SubjectID, bankSoalID, req.ExamDate, startTime, endTime,
 		req.DurationMinutes, minDuration, passingGrade, mcWeight, essayWeight,
 		req.RandomizeQuestions, req.RandomizeOptions, req.AllowStudentReview,
 		initialStatus, req.Instructions,
