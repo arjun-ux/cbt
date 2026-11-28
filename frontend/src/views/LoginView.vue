@@ -210,16 +210,10 @@ const handleSubmit = async () => {
 
       <!-- Petunjuk Format Masuk Singkat -->
       <div class="mt-6 pt-5 border-t border-brand-border/70 text-center space-y-1 text-[11px] text-brand-muted">
-        <p>
-          <span class="font-semibold text-brand-dark">Panduan:</span>
-          Siswa (<span class="text-brand-primary font-medium">NISN</span>) &bull;
-          Guru (<span class="text-brand-primary font-medium">NIP/Email</span>) &bull;
-          Admin (<span class="text-brand-primary font-medium">Email</span>)
-        </p>
         <p class="text-[10px] text-brand-muted/75 pt-1">
           Butuh bantuan akses? Hubungi Panitia Ujian CBT Sekolah.
         </p>
-      </div>
+    </div>
 
     </div>
 

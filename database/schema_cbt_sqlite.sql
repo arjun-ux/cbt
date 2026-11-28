@@ -167,7 +167,7 @@ CREATE INDEX IF NOT EXISTS idx_subjects_code ON subjects(code);
 -- 11. Table: question_banks (Bank Naskah Soal)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS question_banks (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
     class_id TEXT REFERENCES classes(id) ON DELETE SET NULL,
     teacher_id TEXT REFERENCES teacher_profiles(id) ON DELETE SET NULL,
@@ -186,7 +186,7 @@ CREATE INDEX IF NOT EXISTS idx_qb_status ON question_banks(status);
 -- 12. Table: questions (Butir Pertanyaan: PG & Esai, LaTeX, Media)
 -- -----------------------------------------------------------------------------
 CREATE TABLE IF NOT EXISTS questions (
-    id TEXT PRIMARY KEY,
+    id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     bank_id TEXT NOT NULL REFERENCES question_banks(id) ON DELETE CASCADE,
     type TEXT NOT NULL CHECK (type IN ('multiple_choice', 'essay')),
     prompt TEXT NOT NULL,

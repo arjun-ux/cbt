@@ -24,7 +24,8 @@ import {
   LayoutGrid,
   FileText,
   Lock,
-  Unlock
+  Unlock,
+  ArrowRight
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -46,14 +47,14 @@ const activeLayout = computed(() => {
 const isLoading = ref(false)
 const questionBanks = ref([])
 const subjects = ref([])
-const classes = ref([])
 const teachers = ref([])
 
 // Tampilan: 'table' atau 'cards'
 const viewMode = ref('table')
 
 // Filter, Pencarian, & Pagination
-const selectedClass = ref('all')
+const selectedGrade = ref('all') // 'all' | '7' | '8' | '9'
+const selectedStatus = ref('all') // 'all' | 'rilis' | 'draft'
 const searchQuery = ref('')
 const currentPage = ref(1)
 const pageSize = ref(10)
@@ -68,10 +69,55 @@ const bankForm = ref({
   id: '',
   title: '',
   subject_id: '',
-  class_id: '',
   teacher_id: '',
   description: ''
 })
+
+// Saran Preset Judul Bank Soal
+const titlePresets = [
+  'PTS Ganjil',
+  'PAS / SAS Ganjil',
+  'PTS Genap',
+  'PAT / SAS Genap',
+  'Ulangan Harian'
+]
+
+// Pengelompokan Mata Pelajaran berdasarkan Jenjang SMP
+const groupedSubjects = computed(() => {
+  const g7 = []
+  const g8 = []
+  const g9 = []
+  const other = []
+
+  subjects.value.forEach(s => {
+    const name = (s.name || '').toLowerCase()
+    const code = (s.code || '').toLowerCase()
+    if (name.includes('kelas 7') || code.endsWith('-7')) {
+      g7.push(s)
+    } else if (name.includes('kelas 8') || code.endsWith('-8')) {
+      g8.push(s)
+    } else if (name.includes('kelas 9') || code.endsWith('-9')) {
+      g9.push(s)
+    } else {
+      other.push(s)
+    }
+  })
+
+  return { g7, g8, g9, other }
+})
+
+// Auto format preset judul berdasarkan mapel yang dipilih
+const applyTitlePreset = (preset) => {
+  const selectedSub = subjects.value.find(s => s.id === bankForm.value.subject_id)
+  let cleanName = selectedSub ? selectedSub.name : ''
+  // Bersihkan teks panjang redundan untuk judul yang ringkas
+  cleanName = cleanName.replace(/Pendidikan Agama Islam dan Budi Pekerti/i, 'PAI')
+  cleanName = cleanName.replace(/Pendidikan Pancasila/i, 'Pancasila')
+  cleanName = cleanName.replace(/Ilmu Pengetahuan Alam/i, 'IPA')
+  cleanName = cleanName.replace(/Ilmu Pengetahuan Sosial/i, 'IPS')
+
+  bankForm.value.title = `${preset} ${cleanName}`.trim()
+}
 
 const navigateToDetail = (bankId) => {
   if (isTeacherPortal.value) {
@@ -85,17 +131,15 @@ const navigateToDetail = (bankId) => {
 const fetchInitialData = async () => {
   isLoading.value = true
   try {
-    const [subRes, teachRes, qbRes, clRes] = await Promise.all([
+    const [subRes, teachRes, qbRes] = await Promise.all([
       academicApi.getSubjects(),
       academicApi.getTeachers(),
-      assessmentApi.getQuestionBanks(),
-      academicApi.getClasses({ limit: 100 })
+      assessmentApi.getQuestionBanks()
     ])
 
     subjects.value = Array.isArray(subRes.data?.data) ? subRes.data.data : (subRes.data?.data?.items || [])
     teachers.value = Array.isArray(teachRes.data?.data) ? teachRes.data.data : (teachRes.data?.data?.items || [])
     questionBanks.value = Array.isArray(qbRes.data?.data) ? qbRes.data.data : []
-    classes.value = Array.isArray(clRes.data?.data) ? clRes.data.data : (clRes.data?.data?.items || [])
   } catch (err) {
     console.error('Gagal memuat data bank soal:', err)
     toastStore.error('Gagal Memuat Data', 'Terjadi kesalahan saat memuat data bank soal.')
@@ -125,18 +169,30 @@ const statsSummary = computed(() => {
 // Penyaringan dan Pengurutan Data Bank Soal
 const filteredBanks = computed(() => {
   let list = questionBanks.value.filter(item => {
-    const matchesClass = selectedClass.value === 'all' || item.class_id === selectedClass.value
+    // Filter Jenjang Kelas
+    if (selectedGrade.value !== 'all') {
+      const g = selectedGrade.value
+      const subName = (item.subject_name || '').toLowerCase()
+      const subCode = (item.subject_code || '').toLowerCase()
+      const matchesGrade = subName.includes(`kelas ${g}`) || subCode.endsWith(`-${g}`)
+      if (!matchesGrade) return false
+    }
 
+    // Filter Status
+    if (selectedStatus.value !== 'all') {
+      if (item.status !== selectedStatus.value) return false
+    }
+
+    // Pencarian Teks
     const q = searchQuery.value.toLowerCase().trim()
     const matchesSearch = !q ||
       item.title.toLowerCase().includes(q) ||
       (item.description && item.description.toLowerCase().includes(q)) ||
       (item.subject_name && item.subject_name.toLowerCase().includes(q)) ||
       (item.subject_code && item.subject_code.toLowerCase().includes(q)) ||
-      (item.class_name && item.class_name.toLowerCase().includes(q)) ||
       (item.teacher_name && item.teacher_name.toLowerCase().includes(q))
 
-    return matchesClass && matchesSearch
+    return matchesSearch
   })
 
   list.sort((a, b) => {
@@ -194,7 +250,6 @@ const openCreateModal = () => {
     id: '',
     title: '',
     subject_id: subjects.value[0]?.id || '',
-    class_id: '',
     teacher_id: isTeacherPortal.value ? (authStore.user?.teacher_profile?.id || '') : '',
     description: ''
   }
@@ -208,7 +263,6 @@ const openEditModal = (bank) => {
     id: bank.id,
     title: bank.title,
     subject_id: bank.subject_id,
-    class_id: bank.class_id || '',
     teacher_id: bank.teacher_id || '',
     description: bank.description || ''
   }
@@ -216,7 +270,7 @@ const openEditModal = (bank) => {
 }
 
 // Simpan Bank Soal (Create / Update)
-const handleSaveBank = async () => {
+const handleSaveBank = async (andOpen = false) => {
   if (!bankForm.value.subject_id || !bankForm.value.title.trim()) {
     toastStore.error('Validasi Gagal', 'Mata pelajaran dan judul bank soal wajib diisi.')
     return
@@ -230,17 +284,20 @@ const handleSaveBank = async () => {
 
     const payload = {
       subject_id: bankForm.value.subject_id,
-      class_id: bankForm.value.class_id ? bankForm.value.class_id : null,
+      class_id: null, // Di CBT murni, bank soal melekat pada mapel, bukan per rombel
       teacher_id: teacherIdPayload,
       title: bankForm.value.title.trim(),
       description: bankForm.value.description ? bankForm.value.description.trim() : null
     }
+
+    let createdId = null
 
     if (bankModalMode.value === 'create') {
       const res = await assessmentApi.createQuestionBank(payload)
       toastStore.success('Bank Soal Dibuat', 'Bank soal baru berhasil ditambahkan.')
       if (res.data?.data) {
         questionBanks.value.unshift(res.data.data)
+        createdId = res.data.data.id
       } else {
         await refreshBanks()
       }
@@ -250,12 +307,18 @@ const handleSaveBank = async () => {
       const idx = questionBanks.value.findIndex(b => b.id === bankForm.value.id)
       if (idx !== -1 && res.data?.data) {
         questionBanks.value[idx] = res.data.data
+        createdId = res.data.data.id
       } else {
         await refreshBanks()
       }
     }
 
     showBankModal.value = false
+
+    // Jika memilih Simpan & Buka Soal, langsung navigasi ke halaman editor
+    if (andOpen && createdId) {
+      navigateToDetail(createdId)
+    }
   } catch (err) {
     const msg = err.response?.data?.message || err.message || 'Gagal menyimpan bank soal'
     toastStore.error('Gagal Menyimpan', msg)
@@ -376,7 +439,7 @@ const handleToggleStatus = async (bank) => {
           <p class="text-xs text-brand-muted mt-0.5">
             {{ isTeacherPortal
               ? 'Kelola butir pertanyaan, stimulus multimedia, dan kunci jawaban untuk mata pelajaran yang Anda ampu.'
-              : 'Repositori butir pertanyaan, stimulus multimedia, dan kunci jawaban per mata pelajaran.' }}
+              : 'Repositori butir pertanyaan, stimulus multimedia, dan kunci jawaban per mata pelajaran sekolah.' }}
           </p>
         </div>
         <div class="flex items-center gap-2">
@@ -411,18 +474,32 @@ const handleToggleStatus = async (bank) => {
               </select>
             </div>
 
-            <!-- Filter Kelas / Rombel (Dropdown) -->
+            <!-- Filter Tingkat / Jenjang SMP -->
             <div class="flex items-center gap-1.5 text-brand-muted">
-              <span>Kelas:</span>
+              <span>Jenjang:</span>
               <select
-                v-model="selectedClass"
+                v-model="selectedGrade"
                 @change="currentPage = 1"
                 class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
               >
-                <option value="all">Semua Kelas</option>
-                <option v-for="cls in classes" :key="cls.id" :value="cls.id">
-                  Kelas {{ cls.name }}
-                </option>
+                <option value="all">Semua Jenjang</option>
+                <option value="7">Kelas 7</option>
+                <option value="8">Kelas 8</option>
+                <option value="9">Kelas 9</option>
+              </select>
+            </div>
+
+            <!-- Filter Status -->
+            <div class="flex items-center gap-1.5 text-brand-muted">
+              <span>Status:</span>
+              <select
+                v-model="selectedStatus"
+                @change="currentPage = 1"
+                class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
+              >
+                <option value="all">Semua Status</option>
+                <option value="rilis">Rilis (Siap Ujian)</option>
+                <option value="draft">Draft</option>
               </select>
             </div>
           </div>
@@ -465,9 +542,9 @@ const handleToggleStatus = async (bank) => {
 
         </div>
 
-        <!-- TAMPILAN 1: DATATABLE -->
+        <!-- TAMPILAN 1: DATATABLE (DIPERINGKAS TANPA TARGET KELAS) -->
         <div v-if="viewMode === 'table'" class="overflow-x-auto w-full">
-          <table class="min-w-[840px] w-full text-left text-xs border-collapse">
+          <table class="min-w-[800px] w-full text-left text-xs border-collapse">
             <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted text-[11px] font-bold">
               <tr>
                 <th @click="handleSort('title')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
@@ -482,20 +559,14 @@ const handleToggleStatus = async (bank) => {
                     <ArrowUpDown class="w-3 h-3 text-brand-muted" />
                   </div>
                 </th>
-                <th @click="handleSort('class_name')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
-                  <div class="flex items-center gap-1 whitespace-nowrap">
-                    <span>Target Kelas</span>
-                    <ArrowUpDown class="w-3 h-3 text-brand-muted" />
-                  </div>
-                </th>
                 <th @click="handleSort('teacher_name')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
                   <div class="flex items-center gap-1 whitespace-nowrap">
                     <span>Penyusun / Guru</span>
                     <ArrowUpDown class="w-3 h-3 text-brand-muted" />
                   </div>
                 </th>
-                <th class="p-3 whitespace-nowrap text-center">Status & Akses</th>
-                <th class="p-3 whitespace-nowrap text-center">Butir Pertanyaan</th>
+                <th class="p-3 whitespace-nowrap text-center">Status</th>
+                <th class="p-3 whitespace-nowrap text-center">Butir Soal</th>
                 <th @click="handleSort('created_at')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
                   <div class="flex items-center gap-1 whitespace-nowrap">
                     <span>Tanggal Dibuat</span>
@@ -507,13 +578,13 @@ const handleToggleStatus = async (bank) => {
             </thead>
             <tbody class="divide-y divide-brand-border">
               <tr v-if="isLoading">
-                <td colspan="8" class="p-8 text-center text-brand-muted">
+                <td colspan="7" class="p-8 text-center text-brand-muted">
                   Memuat data bank soal...
                 </td>
               </tr>
               <tr v-else-if="paginatedBanks.length === 0">
-                <td colspan="8" class="p-8 text-center text-brand-muted">
-                  Tidak ada bank soal yang sesuai dengan kriteria filter atau pencarian.
+                <td colspan="7" class="p-8 text-center text-brand-muted">
+                  Tidak ada bank soal yang sesuai dengan filter atau pencarian.
                 </td>
               </tr>
               <tr
@@ -536,31 +607,15 @@ const handleToggleStatus = async (bank) => {
                     class="text-[10px] text-brand-muted line-clamp-1 mt-0.5"
                     v-html="renderMathAndText(bank.description)"
                   ></div>
-                  <span v-else class="text-[10px] text-brand-muted line-clamp-1">
-                    Tidak ada deskripsi tambahan.
+                  <span v-else class="text-[10px] text-brand-muted/70 line-clamp-1">
+                    Tidak ada deskripsi.
                   </span>
                 </td>
 
                 <!-- Kolom Mata Pelajaran -->
                 <td class="p-3 whitespace-nowrap">
                   <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-semibold text-[10px] border border-brand-border">
-                    {{ bank.subject_name }} ({{ bank.subject_code }})
-                  </span>
-                </td>
-
-                <!-- Kolom Target Kelas -->
-                <td class="p-3 whitespace-nowrap">
-                  <span
-                    v-if="bank.class_name"
-                    class="px-2 py-0.5 rounded bg-blue-50 text-blue-800 font-semibold text-[10px] border border-blue-200"
-                  >
-                    {{ bank.class_name }}
-                  </span>
-                  <span
-                    v-else
-                    class="px-2 py-0.5 rounded bg-brand-sand text-brand-muted font-medium text-[10px] border border-brand-border"
-                  >
-                    Semua Rombel
+                    {{ bank.subject_name }}
                   </span>
                 </td>
 
@@ -581,18 +636,18 @@ const handleToggleStatus = async (bank) => {
                       type="button"
                       @click="handleToggleStatus(bank)"
                       :disabled="bank.is_locked || isTogglingStatus[bank.id]"
-                      class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer disabled:cursor-not-allowed"
+                      class="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1"
                       :class="bank.status === 'rilis'
                         ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
                         : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
-                      :title="bank.is_locked ? 'Bank soal terkunci oleh jadwal ujian resmi' : `Klik untuk mengubah status ke ${bank.status === 'rilis' ? 'Draft' : 'Rilis'}`"
+                      :title="bank.is_locked ? 'Bank soal terkunci oleh jadwal ujian resmi' : `Klik untuk mengubah status`"
                     >
                       <span class="w-1.5 h-1.5 rounded-full" :class="bank.status === 'rilis' ? 'bg-emerald-600' : 'bg-amber-600'"></span>
                       <span>{{ bank.status === 'rilis' ? 'Rilis' : 'Draft' }}</span>
                     </button>
                     <span
                       v-if="bank.is_locked"
-                      class="inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200"
+                      class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200 inline-flex items-center gap-0.5"
                       title="Terkunci oleh jadwal ujian resmi"
                     >
                       <Lock class="w-2.5 h-2.5" />
@@ -601,16 +656,10 @@ const handleToggleStatus = async (bank) => {
                   </div>
                 </td>
 
-                <!-- Kolom Jumlah Butir Soal -->
+                <!-- Kolom Butir Pertanyaan -->
                 <td class="p-3 whitespace-nowrap text-center">
-                  <button
-                    @click="navigateToDetail(bank.id)"
-                    class="inline-flex items-center gap-1.5 text-xs text-brand-primary hover:underline font-semibold cursor-pointer"
-                    title="Buka Halaman Kelola Soal"
-                  >
-                    <Layers class="w-3.5 h-3.5" />
-                    <span>{{ bank.question_count }} Soal</span>
-                  </button>
+                  <span class="font-semibold text-brand-dark">{{ bank.question_count || 0 }}</span>
+                  <span class="text-brand-muted text-[10px] ml-1">Soal</span>
                 </td>
 
                 <!-- Kolom Tanggal Dibuat -->
@@ -619,35 +668,38 @@ const handleToggleStatus = async (bank) => {
                 </td>
 
                 <!-- Kolom Aksi -->
-                <td class="p-3 text-right whitespace-nowrap">
-                  <div class="inline-flex items-center justify-end gap-1">
+                <td class="p-3 whitespace-nowrap text-right">
+                  <div class="inline-flex items-center gap-1">
                     <button
                       @click="navigateToDetail(bank.id)"
-                      class="p-1.5 rounded hover:bg-brand-cream text-brand-primary transition-colors cursor-pointer"
-                      title="Kelola Butir Soal"
+                      class="px-2.5 py-1 rounded bg-brand-cream border border-brand-border text-brand-dark hover:bg-brand-primary hover:text-white transition-colors cursor-pointer inline-flex items-center gap-1 font-semibold text-[11px]"
+                      title="Kelola butir soal dan kunci jawaban"
                     >
-                      <BookOpen class="w-3.5 h-3.5" />
+                      <Layers class="w-3 h-3" />
+                      <span>Kelola Soal</span>
                     </button>
+
                     <button
                       @click="handleExportBank(bank)"
                       :disabled="isExportingId === bank.id"
-                      class="p-1.5 rounded hover:bg-brand-cream text-blue-700 transition-colors cursor-pointer disabled:opacity-40"
-                      title="Ekspor Seluruh Butir Soal ke Word (.docx)"
+                      class="p-1 rounded hover:bg-brand-cream text-blue-700 transition-colors cursor-pointer disabled:opacity-40"
+                      title="Ekspor ke Word (.docx)"
                     >
                       <FileText class="w-3.5 h-3.5" />
                     </button>
+
                     <button
                       @click="openEditModal(bank)"
-                      :disabled="bank.is_locked"
-                      class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                      :title="bank.is_locked ? 'Bank soal terkunci (sedang digunakan ujian)' : 'Ubah Data Bank Soal'"
+                      class="p-1 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
+                      title="Ubah Judul / Pengaturan"
                     >
                       <Edit3 class="w-3.5 h-3.5" />
                     </button>
+
                     <button
                       @click="handleDeleteBank(bank)"
                       :disabled="bank.is_locked"
-                      class="p-1.5 rounded hover:bg-red-50 text-red-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
+                      class="p-1 rounded hover:bg-red-50 text-red-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
                       :title="bank.is_locked ? 'Bank soal terkunci (sedang digunakan ujian)' : 'Hapus Bank Soal'"
                     >
                       <Trash2 class="w-3.5 h-3.5" />
@@ -659,17 +711,30 @@ const handleToggleStatus = async (bank) => {
           </table>
         </div>
 
-        <!-- TAMPILAN 2: GRID KARTU -->
+        <!-- TAMPILAN 2: GRID KARTU (CARD VIEW) -->
         <div v-else class="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+          <div
+            v-if="isLoading"
+            class="col-span-full p-8 text-center text-brand-muted"
+          >
+            Memuat data bank soal...
+          </div>
+          <div
+            v-else-if="paginatedBanks.length === 0"
+            class="col-span-full p-8 text-center text-brand-muted"
+          >
+            Tidak ada bank soal yang sesuai dengan kriteria filter atau pencarian.
+          </div>
+
           <div
             v-for="bank in paginatedBanks"
             :key="bank.id"
-            class="bg-white rounded-lg border border-brand-border p-4 flex flex-col justify-between hover:shadow-md transition-shadow"
+            class="p-4 rounded-lg border border-brand-border bg-white hover:shadow-md transition-shadow flex flex-col justify-between"
           >
             <div>
               <div class="flex items-start justify-between gap-2 mb-2">
                 <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-semibold text-[10px] border border-brand-border">
-                  {{ bank.subject_name }} ({{ bank.subject_code }})
+                  {{ bank.subject_name }}
                 </span>
                 <div class="flex items-center gap-1">
                   <button
@@ -691,25 +756,20 @@ const handleToggleStatus = async (bank) => {
                     title="Terkunci oleh jadwal ujian resmi"
                   >
                     <Lock class="w-2.5 h-2.5" />
-                    <span>Terkunci</span>
                   </span>
                 </div>
               </div>
 
               <h4 class="font-bold text-sm text-brand-dark line-clamp-1" dir="auto" v-html="renderMathAndText(bank.title)"></h4>
               <div v-if="bank.description" class="text-xs text-brand-muted mt-2 line-clamp-2" dir="auto" v-html="renderMathAndText(bank.description)"></div>
-              <p v-else class="text-xs text-brand-muted mt-2 line-clamp-2">
+              <p v-else class="text-xs text-brand-muted/70 mt-2 line-clamp-2">
                 Tidak ada deskripsi bank soal.
               </p>
 
               <div class="mt-3.5 pt-3 border-t border-brand-border/60 space-y-1.5 text-xs">
                 <div class="flex items-center justify-between text-brand-muted">
                   <span>Jumlah Butir:</span>
-                  <span class="font-medium text-brand-dark">{{ bank.question_count }} Soal</span>
-                </div>
-                <div class="flex items-center justify-between text-brand-muted">
-                  <span>Target Kelas:</span>
-                  <span class="font-medium text-brand-dark">{{ bank.class_name ? `${bank.class_name}` : 'Semua Rombel' }}</span>
+                  <span class="font-medium text-brand-dark">{{ bank.question_count || 0 }} Soal</span>
                 </div>
                 <div class="flex items-center justify-between text-brand-muted">
                   <span>Penyusun:</span>
@@ -742,9 +802,8 @@ const handleToggleStatus = async (bank) => {
                 </button>
                 <button
                   @click="openEditModal(bank)"
-                  :disabled="bank.is_locked"
-                  class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
-                  :title="bank.is_locked ? 'Bank soal terkunci (sedang digunakan ujian)' : 'Ubah Bank Soal'"
+                  class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
+                  title="Ubah Data Bank Soal"
                 >
                   <Edit3 class="w-3.5 h-3.5" />
                 </button>
@@ -799,114 +858,154 @@ const handleToggleStatus = async (bank) => {
 
     </div>
 
-    <!-- MODAL: FORM BUAT / UBAH BANK SOAL -->
+    <!-- ===================================================================
+         MODAL: FORM BUAT / UBAH BANK SOAL (DIPERINGKAS CEPAT & RINGKAS)
+         =================================================================== -->
     <BaseModal
       :isOpen="showBankModal"
       :title="bankModalMode === 'create' ? 'Buat Bank Soal Baru' : 'Ubah Data Bank Soal'"
-      subtitle="Pengaturan mata pelajaran, guru pengampu, dan judul repositori soal"
-      maxWidth="max-w-lg"
+      subtitle="Tentukan mata pelajaran dan judul bank soal untuk repositori ujian"
+      maxWidth="max-w-md"
       @close="showBankModal = false"
     >
-      <form id="bankForm" @submit.prevent="handleSaveBank" class="space-y-3.5 text-xs">
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-          <!-- Pilih Mata Pelajaran -->
-          <div>
-            <label class="block font-semibold text-brand-dark mb-1">Mata Pelajaran</label>
-            <select
-              v-model="bankForm.subject_id"
-              required
-              class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
-            >
-              <option value="" disabled>Pilih Mata Pelajaran...</option>
-              <option v-for="sub in subjects" :key="sub.id" :value="sub.id">
+      <form id="bankForm" @submit.prevent="handleSaveBank(false)" class="space-y-4 text-xs">
+        
+        <!-- 1. Pilih Mata Pelajaran (Dikelompokkan berdasarkan Jenjang SMP) -->
+        <div>
+          <label class="block font-semibold text-brand-dark mb-1">
+            Mata Pelajaran <span class="text-red-500">*</span>
+          </label>
+          <select
+            v-model="bankForm.subject_id"
+            required
+            class="w-full px-3 py-2 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
+          >
+            <option value="" disabled>Pilih Mata Pelajaran...</option>
+            <optgroup label="Jenjang Kelas 7" v-if="groupedSubjects.g7.length > 0">
+              <option v-for="sub in groupedSubjects.g7" :key="sub.id" :value="sub.id">
                 {{ sub.name }} ({{ sub.code }})
               </option>
-            </select>
-          </div>
-
-          <!-- Target Kelas / Rombel -->
-          <div>
-            <label class="block font-semibold text-brand-dark mb-1">Target Kelas (Opsional)</label>
-            <select
-              v-model="bankForm.class_id"
-              class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
-            >
-              <option value="">Semua Kelas / Umum</option>
-              <option v-for="cls in classes" :key="cls.id" :value="cls.id">
-                Kelas {{ cls.name }} (Tingkat {{ cls.grade_level }})
+            </optgroup>
+            <optgroup label="Jenjang Kelas 8" v-if="groupedSubjects.g8.length > 0">
+              <option v-for="sub in groupedSubjects.g8" :key="sub.id" :value="sub.id">
+                {{ sub.name }} ({{ sub.code }})
               </option>
-            </select>
-          </div>
-        </div>
-
-        <!-- Pilih Guru Pengampu (Hanya Admin) -->
-        <div v-if="!isTeacherPortal">
-          <label class="block font-semibold text-brand-dark mb-1">Penyusun / Guru Pengampu (Opsional)</label>
-          <select
-            v-model="bankForm.teacher_id"
-            class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
-          >
-            <option value="">Umum / Dikelola Sekolah (Super Admin)</option>
-            <option v-for="t in teachers" :key="t.id" :value="t.id">
-              {{ t.full_name }} {{ t.specialization ? `(${t.specialization})` : '' }}
-            </option>
+            </optgroup>
+            <optgroup label="Jenjang Kelas 9" v-if="groupedSubjects.g9.length > 0">
+              <option v-for="sub in groupedSubjects.g9" :key="sub.id" :value="sub.id">
+                {{ sub.name }} ({{ sub.code }})
+              </option>
+            </optgroup>
+            <optgroup label="Lainnya" v-if="groupedSubjects.other.length > 0">
+              <option v-for="sub in groupedSubjects.other" :key="sub.id" :value="sub.id">
+                {{ sub.name }} ({{ sub.code }})
+              </option>
+            </optgroup>
           </select>
-          <p class="text-[11px] text-brand-muted mt-1">
-            Biarkan opsi umum terpilih jika bank soal ini merupakan bank soal master bersama milik sekolah.
-          </p>
         </div>
 
-        <!-- Judul Bank Soal -->
+        <!-- 2. Judul Bank Soal & Preset Judul Cepat -->
         <div>
-          <label class="block font-semibold text-brand-dark mb-1">Judul Bank Soal</label>
+          <div class="flex items-center justify-between mb-1">
+            <label class="block font-semibold text-brand-dark">
+              Judul Bank Soal <span class="text-red-500">*</span>
+            </label>
+          </div>
+          
+          <!-- Chips Preset Cepat untuk menghemat ketikan guru/admin -->
+          <div class="flex flex-wrap items-center gap-1.5 mb-2">
+            <span class="text-[10px] text-brand-muted">Saran Cepat:</span>
+            <button
+              type="button"
+              v-for="preset in titlePresets"
+              :key="preset"
+              @click="applyTitlePreset(preset)"
+              class="px-2 py-0.5 rounded-md text-[10px] bg-brand-cream border border-brand-border text-brand-dark hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
+            >
+              + {{ preset }}
+            </button>
+          </div>
+
           <input
             type="text"
             v-model="bankForm.title"
             required
             dir="auto"
-            style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Amiri', 'Traditional Arabic', sans-serif;"
-            placeholder="Contoh: Soal Bab 1 Struktur Aljabar & Persamaan Linear"
-            class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
+            placeholder="Contoh: Penilaian Tengah Semester (PTS) Matematika Kelas 7"
+            class="w-full px-3 py-2 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
           />
-          <!-- Live Preview Judul jika diisi -->
-          <div v-if="bankForm.title" class="mt-1.5 px-3 py-1.5 bg-brand-cream/30 rounded border border-brand-border text-xs" dir="auto">
-            <span class="text-[10px] text-brand-muted font-bold mr-1.5 uppercase">Pratinjau:</span>
+
+          <!-- Live Preview Judul LaTeX jika ada rumus -->
+          <div v-if="bankForm.title && (bankForm.title.includes('$') || bankForm.title.includes('\\'))" class="mt-1.5 px-2.5 py-1 bg-brand-cream/40 rounded border border-brand-border text-xs" dir="auto">
+            <span class="text-[10px] text-brand-muted font-bold mr-1 uppercase">Pratinjau:</span>
             <span v-html="renderMathAndText(bankForm.title)"></span>
           </div>
         </div>
 
-        <!-- Deskripsi Bank Soal -->
+        <!-- 3. Penyusun / Guru Pengampu (Hanya Tampil di Admin, Default: Terpusat Sekolah) -->
+        <div v-if="!isTeacherPortal">
+          <label class="block font-semibold text-brand-dark mb-1">
+            Penyusun / Guru Pengampu (Opsional)
+          </label>
+          <select
+            v-model="bankForm.teacher_id"
+            class="w-full px-3 py-2 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
+          >
+            <option value="">Terpusat / Panitia Ujian Sekolah (Super Admin)</option>
+            <option v-for="t in teachers" :key="t.id" :value="t.id">
+              {{ t.full_name }} {{ t.specialization ? `(${t.specialization})` : '' }}
+            </option>
+          </select>
+        </div>
+
+        <!-- 4. Deskripsi Singkat / Catatan Kompetensi (Opsional) -->
         <div>
-          <label class="block font-semibold text-brand-dark mb-1">Deskripsi Singkat / Catatan Kompetensi</label>
+          <label class="block font-semibold text-brand-dark mb-1">
+            Keterangan / Catatan Tambahan (Opsional)
+          </label>
           <textarea
             v-model="bankForm.description"
-            rows="3"
+            rows="2"
             dir="auto"
-            style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Amiri', 'Traditional Arabic', sans-serif;"
-            placeholder="Keterangan cakupan materi atau kompetensi dasar yang diujikan..."
-            class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
+            placeholder="Keterangan materi bab atau kompetensi yang diujikan..."
+            class="w-full px-3 py-1.5 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
           ></textarea>
         </div>
       </form>
 
       <!-- Tombol Aksi Footer -->
       <template #footer>
-        <button
-          type="button"
-          @click="showBankModal = false"
-          class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
-        >
-          Batal
-        </button>
-        <button
-          type="submit"
-          form="bankForm"
-          :disabled="isSavingBank"
-          class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors inline-flex items-center gap-2 cursor-pointer disabled:opacity-50"
-        >
-          <span v-if="isSavingBank">Menyimpan...</span>
-          <span v-else>{{ bankModalMode === 'create' ? 'Simpan Bank Soal' : 'Simpan Perubahan' }}</span>
-        </button>
+        <div class="w-full flex items-center justify-between gap-2">
+          <button
+            type="button"
+            @click="showBankModal = false"
+            class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
+          >
+            Batal
+          </button>
+          <div class="flex items-center gap-2">
+            <button
+              type="button"
+              @click="handleSaveBank(false)"
+              :disabled="isSavingBank"
+              class="px-3.5 py-1.5 rounded-md border border-brand-primary text-brand-primary bg-white text-xs font-semibold hover:bg-brand-primary/10 transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+            >
+              <span v-if="isSavingBank">Menyimpan...</span>
+              <span v-else>{{ bankModalMode === 'create' ? 'Simpan' : 'Simpan Perubahan' }}</span>
+            </button>
+
+            <button
+              v-if="bankModalMode === 'create'"
+              type="button"
+              @click="handleSaveBank(true)"
+              :disabled="isSavingBank"
+              class="px-3.5 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
+            >
+              <span>Simpan & Buka Soal</span>
+              <ArrowRight class="w-3.5 h-3.5" />
+            </button>
+          </div>
+        </div>
       </template>
     </BaseModal>
 

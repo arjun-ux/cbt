@@ -12,6 +12,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/google/uuid"
+
 	"lms-backend/internal/database"
 	"lms-backend/internal/models"
 )
@@ -282,13 +284,14 @@ func (r *AssessmentRepository) CreateQuestionBank(ctx context.Context, req *mode
 		}
 	}
 
+	newID := uuid.New().String()
 	query := `
-		INSERT INTO question_banks (subject_id, class_id, teacher_id, created_by_user_id, title, description)
-		VALUES ($1, $2, $3, $4, $5, $6)
+		INSERT INTO question_banks (id, subject_id, class_id, teacher_id, created_by_user_id, title, description)
+		VALUES ($1, $2, $3, $4, $5, $6, $7)
 		RETURNING id
 	`
 	var id string
-	err := r.db.Pool.QueryRow(ctx, query, req.SubjectID, classIDParam, teacherIDParam, createdByParam, req.Title, req.Description).Scan(&id)
+	err := r.db.Pool.QueryRow(ctx, query, newID, req.SubjectID, classIDParam, teacherIDParam, createdByParam, req.Title, req.Description).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("insert question_bank: %w", err)
 	}
@@ -544,14 +547,15 @@ func (r *AssessmentRepository) CreateQuestion(ctx context.Context, bankID string
 		mediaType = "none"
 	}
 
+	newID := uuid.New().String()
 	query := `
-		INSERT INTO questions (bank_id, type, prompt, media_type, media_url, media_settings, options, explanation)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+		INSERT INTO questions (id, bank_id, type, prompt, media_type, media_url, media_settings, options, explanation)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id
 	`
 	var id string
 	err = r.db.Pool.QueryRow(ctx, query,
-		bankID, req.Type, req.Prompt, mediaType, req.MediaURL, mediaSettingsJSON, optionsJSON, req.Explanation,
+		newID, bankID, req.Type, req.Prompt, mediaType, req.MediaURL, mediaSettingsJSON, optionsJSON, req.Explanation,
 	).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("insert question: %w", err)
@@ -604,8 +608,8 @@ func (r *AssessmentRepository) CreateQuestionsBatch(ctx context.Context, bankID 
 	}
 
 	insertQuery := `
-		INSERT INTO questions (bank_id, type, prompt, media_type, media_url, media_settings, options, explanation, created_at, updated_at)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+		INSERT INTO questions (id, bank_id, type, prompt, media_type, media_url, media_settings, options, explanation, created_at, updated_at)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
 	`
 
 	baseTime := time.Now()
@@ -636,8 +640,9 @@ func (r *AssessmentRepository) CreateQuestionsBatch(ctx context.Context, bankID 
 			mediaType = "none"
 		}
 
+		newQID := uuid.New().String()
 		qTime := baseTime.Add(time.Duration(idx) * time.Millisecond)
-		_, err = tx.Exec(ctx, insertQuery, bankID, q.Type, q.Prompt, mediaType, q.MediaURL, mediaSettingsJSON, optionsJSON, q.Explanation, qTime, qTime)
+		_, err = tx.Exec(ctx, insertQuery, newQID, bankID, q.Type, q.Prompt, mediaType, q.MediaURL, mediaSettingsJSON, optionsJSON, q.Explanation, qTime, qTime)
 		if err != nil {
 			return inserted, fmt.Errorf("eksekusi simpan butir soal %d: %w", inserted+1, err)
 		}

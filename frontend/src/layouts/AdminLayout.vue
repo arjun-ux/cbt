@@ -77,8 +77,8 @@ const navItems = [
 ]
 
 const assessmentNavItems = [
+  { name: 'Pusat Ujian', to: '/admin/exam-center', icon: CalendarCheck },
   { name: 'Bank Soal', to: '/admin/question-banks', icon: FileQuestion },
-  { name: 'Pusat Ujian Sekolah', to: '/admin/exam-center', icon: CalendarCheck },
   { name: 'Jadwal Ujian', to: '/admin/exam-schedules', icon: CalendarDays },
   { name: 'Plotting Siswa', to: '/admin/student-allocations', icon: UserCheck },
   { name: 'Plotting Pengawas', to: '/admin/proctor-assignments', icon: ShieldCheck },
