@@ -61,11 +61,14 @@ func main() {
 func runSQLite(ctx context.Context, cfg *config.Config, dbDir string, isFresh bool, seedOnly bool) {
 	dbPath := cfg.DBPath
 	if isFresh {
-		fmt.Printf("\n[PROSES] Membersihkan berkas basis data SQLite lama: %s...\n", dbPath)
-		_ = os.Remove(dbPath)
-		_ = os.Remove(dbPath + "-wal")
-		_ = os.Remove(dbPath + "-shm")
-		fmt.Println("[BERHASIL] Berkas SQLite lama berhasil dihapus.")
+		fmt.Printf("\n[PROSES] Membersihkan berkas basis data SQLite: %s...\n", dbPath)
+		if err := os.Remove(dbPath); err == nil {
+			_ = os.Remove(dbPath + "-wal")
+			_ = os.Remove(dbPath + "-shm")
+			fmt.Println("[BERHASIL] Berkas fisik basis data lama berhasil dihapus.")
+		} else {
+			fmt.Println("[INFO] Berkas SQLite terkunci oleh proses aktif, pembersihan skema akan dilakukan via transaksi SQL.")
+		}
 	}
 
 	db, err := database.NewSQLiteDB(dbPath)
@@ -73,6 +76,40 @@ func runSQLite(ctx context.Context, cfg *config.Config, dbDir string, isFresh bo
 		log.Fatalf("[FATAL] Gagal inisialisasi basis data SQLite: %v", err)
 	}
 	defer db.Close()
+
+	if isFresh {
+		dropQuery := `
+			PRAGMA foreign_keys = OFF;
+			DROP TABLE IF EXISTS student_exam_answers;
+			DROP TABLE IF EXISTS student_exam_attempts;
+			DROP TABLE IF EXISTS exam_schedule_rooms;
+			DROP TABLE IF EXISTS exam_schedule_classes;
+			DROP TABLE IF EXISTS exam_schedules;
+			DROP TABLE IF EXISTS exam_event_allocations;
+			DROP TABLE IF EXISTS exam_event_classes;
+			DROP TABLE IF EXISTS exam_events;
+			DROP TABLE IF EXISTS exam_sessions;
+			DROP TABLE IF EXISTS exam_rooms;
+			DROP TABLE IF EXISTS questions;
+			DROP TABLE IF EXISTS question_banks;
+			DROP TABLE IF EXISTS subjects;
+			DROP TABLE IF EXISTS class_students;
+			DROP TABLE IF EXISTS classes;
+			DROP TABLE IF EXISTS semesters;
+			DROP TABLE IF EXISTS academic_years;
+			DROP TABLE IF EXISTS student_profiles;
+			DROP TABLE IF EXISTS teacher_profiles;
+			DROP TABLE IF EXISTS user_roles;
+			DROP TABLE IF EXISTS roles;
+			DROP TABLE IF EXISTS users;
+			DROP TABLE IF EXISTS system_settings;
+			PRAGMA foreign_keys = ON;
+		`
+		if _, err := db.Write.ExecContext(ctx, dropQuery); err != nil {
+			log.Fatalf("[FATAL] Gagal membersihkan tabel lama: %v", err)
+		}
+		fmt.Println("[BERHASIL] Seluruh tabel lama berhasil dibersihkan (Clean Slate).")
+	}
 
 	if !seedOnly {
 		schemaPath := filepath.Join(dbDir, "schema_cbt_sqlite.sql")
