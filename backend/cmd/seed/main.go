@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 
+	"golang.org/x/crypto/bcrypt"
+
 	"lms-backend/internal/config"
 	"lms-backend/internal/database"
 )
@@ -135,7 +137,33 @@ func runSQLite(ctx context.Context, cfg *config.Config, dbDir string, isFresh bo
 	if _, err := db.Write.ExecContext(ctx, string(seedBytes)); err != nil {
 		log.Fatalf("[FATAL] Gagal mengeksekusi seeder SQLite: %v", err)
 	}
-	fmt.Println("  -> [BERHASIL] Data awal akun Super Admin, Guru, Siswa, Rombel, dan Ruangan terpasang.")
+	fmt.Println("  -> [BERHASIL] Data awal Master Data, Rombel, Mapel, dan Ruangan terpasang.")
+
+	// Sinkronisasi Kredensial Super Admin dari .env (Password dinamis di-hash secara real-time)
+	adminEmail := cfg.DefaultAdminEmail
+	adminPassword := cfg.DefaultAdminPassword
+	if adminEmail != "" && adminPassword != "" {
+		hash, err := bcrypt.GenerateFromPassword([]byte(adminPassword), 12)
+		if err != nil {
+			log.Printf("[WARNING] Gagal membuat hash password admin dari .env: %v", err)
+		} else {
+			syncAdminQuery := `
+				INSERT INTO users (id, username, email, password_hash, full_name, phone, status, email_verified_at)
+				VALUES ('10000000-0000-0000-0000-000000000001', 'superadmin', $1, $2, 'Super Administrator', '082336659202', 'active', datetime('now'))
+				ON CONFLICT (id) DO UPDATE SET
+					email = excluded.email,
+					password_hash = excluded.password_hash;
+
+				INSERT OR IGNORE INTO user_roles (user_id, role_id)
+				VALUES ('10000000-0000-0000-0000-000000000001', '00000000-0000-0000-0000-000000000001');
+			`
+			if _, err := db.Write.ExecContext(ctx, syncAdminQuery, adminEmail, string(hash)); err != nil {
+				log.Printf("[WARNING] Gagal sinkronisasi akun admin dari .env: %v", err)
+			} else {
+				fmt.Printf("  -> [BERHASIL] Akun Super Admin disinkronisasi dari .env: %s (Password dari DEFAULT_ADMIN_PASSWORD)\n", adminEmail)
+			}
+		}
+	}
 }
 
 func findDatabaseDir() string {
