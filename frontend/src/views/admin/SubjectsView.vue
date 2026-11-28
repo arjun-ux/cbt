@@ -24,8 +24,9 @@ const subjects = ref([])
 
 // DataTable State
 const subjectsSearch = ref('')
+const selectedGrade = ref('all') // 'all', '7', '8', '9'
 const subjectsPage = ref(1)
-const subjectsPageSize = ref(10)
+const subjectsPageSize = ref(12)
 const subjectsSortCol = ref('code') // 'code', 'name'
 const subjectsSortDir = ref('asc')
 
@@ -47,6 +48,11 @@ onMounted(() => {
 
 const filteredSubjects = computed(() => {
   let list = subjects.value.filter(item => {
+    if (selectedGrade.value !== 'all') {
+      const matchCode = item.code.endsWith(`-${selectedGrade.value}`)
+      const matchName = item.name.includes(`Kelas ${selectedGrade.value}`)
+      if (!matchCode && !matchName) return false
+    }
     const q = subjectsSearch.value.toLowerCase().trim()
     if (!q) return true
     return (
@@ -91,7 +97,7 @@ const handleSortSubjects = (col) => {
   }
 }
 
-watch([subjectsSearch, subjectsPageSize], () => {
+watch([subjectsSearch, subjectsPageSize, selectedGrade], () => {
   subjectsPage.value = 1
 })
 
@@ -195,19 +201,34 @@ const openDeleteSubjectModal = async (subj) => {
       <!-- Container DataTable Mapel -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
         
-        <!-- Toolbar: Baris per halaman & Pencarian -->
+        <!-- Toolbar: Filter Tingkat, Baris per halaman & Pencarian -->
         <div class="p-3.5 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
-          <div class="flex items-center gap-1.5 text-brand-muted">
-            <span>Baris per halaman:</span>
-            <select 
-              v-model.number="subjectsPageSize" 
-              class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
-            >
-              <option :value="5">5</option>
-              <option :value="10">10</option>
-              <option :value="25">25</option>
-              <option :value="50">50</option>
-            </select>
+          <div class="flex flex-wrap items-center gap-3">
+            <div class="flex items-center gap-1.5 text-brand-muted">
+              <span>Tingkat:</span>
+              <select 
+                v-model="selectedGrade" 
+                class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
+              >
+                <option value="all">Semua Tingkat</option>
+                <option value="7">Kelas 7</option>
+                <option value="8">Kelas 8</option>
+                <option value="9">Kelas 9</option>
+              </select>
+            </div>
+
+            <div class="flex items-center gap-1.5 text-brand-muted">
+              <span>Baris:</span>
+              <select 
+                v-model.number="subjectsPageSize" 
+                class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
+              >
+                <option :value="10">10</option>
+                <option :value="12">12</option>
+                <option :value="25">25</option>
+                <option :value="50">50</option>
+              </select>
+            </div>
           </div>
 
           <div class="relative w-full sm:w-72">
