@@ -64,6 +64,13 @@ func (s *AssessmentService) UpdateQuestionBank(ctx context.Context, id string, r
 	if strings.TrimSpace(req.SubjectID) == "" {
 		return nil, errors.New("mata pelajaran wajib dipilih")
 	}
+	if req.Status != nil && *req.Status != "" {
+		st := strings.ToLower(strings.TrimSpace(*req.Status))
+		if st != "draft" && st != "rilis" {
+			return nil, errors.New("status bank soal tidak valid, pilih 'draft' atau 'rilis'")
+		}
+		req.Status = &st
+	}
 
 	return s.repo.UpdateQuestionBank(ctx, id, req)
 }

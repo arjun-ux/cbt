@@ -160,10 +160,6 @@ onMounted(() => {
       <!-- Header Selamat Datang -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-brand-border">
         <div>
-          <div class="inline-flex items-center gap-1.5 text-[11px] font-semibold text-brand-muted mb-1">
-            <span class="w-2 h-2 rounded-full bg-brand-gold shrink-0"></span>
-            Selamat Datang, Bapak/Ibu Guru
-          </div>
           <h2 class="text-xl font-bold text-brand-dark">{{ authStore.user?.full_name || 'Guru' }}</h2>
           <p class="text-xs text-brand-muted mt-0.5">
             <span v-if="teacherStats?.nip">NIP: {{ teacherStats.nip }} &#183; </span>

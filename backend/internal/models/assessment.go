@@ -76,6 +76,7 @@ type UpdateQuestionBankRequest struct {
 	TeacherID   *string `json:"teacher_id"`
 	Title       string  `json:"title"`
 	Description *string `json:"description"`
+	Status      *string `json:"status"`
 }
 
 // UpdateQuestionBankStatusRequest DTO

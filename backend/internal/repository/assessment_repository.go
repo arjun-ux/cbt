@@ -358,7 +358,9 @@ func (r *AssessmentRepository) UpdateQuestionBankStatus(ctx context.Context, id 
 func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string, req *models.UpdateQuestionBankRequest) (*models.QuestionBankDetail, error) {
 	locked, err := r.IsBankLocked(ctx, id)
 	if err == nil && locked {
-		return nil, errors.New("bank soal tidak dapat diubah karena sedang digunakan pada jadwal ujian aktif atau selesai")
+		if req.Status != nil && *req.Status == "draft" {
+			return nil, errors.New("bank soal tidak dapat dikembalikan ke draft karena sedang digunakan pada jadwal ujian aktif atau selesai")
+		}
 	}
 
 	var classIDParam *string = req.ClassID
@@ -373,10 +375,11 @@ func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string
 
 	query := `
 		UPDATE question_banks
-		SET subject_id = $1, class_id = $2, teacher_id = $3, title = $4, description = $5, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $6
+		SET subject_id = $1, class_id = $2, teacher_id = $3, title = $4, description = $5,
+		    status = COALESCE($6, status), updated_at = CURRENT_TIMESTAMP
+		WHERE id = $7
 	`
-	cmd, err := r.db.Pool.Exec(ctx, query, req.SubjectID, classIDParam, teacherIDParam, req.Title, req.Description, id)
+	cmd, err := r.db.Pool.Exec(ctx, query, req.SubjectID, classIDParam, teacherIDParam, req.Title, req.Description, req.Status, id)
 	if err != nil {
 		return nil, fmt.Errorf("update question_bank: %w", err)
 	}

@@ -70,7 +70,9 @@ const bankForm = ref({
   title: '',
   subject_id: '',
   teacher_id: '',
-  description: ''
+  description: '',
+  status: 'draft',
+  is_locked: false
 })
 
 // Saran Preset Judul Bank Soal
@@ -276,7 +278,9 @@ const openCreateModal = () => {
     title: '',
     subject_id: subjects.value[0]?.id || '',
     teacher_id: isTeacherPortal.value ? (authStore.user?.teacher_profile?.id || '') : '',
-    description: ''
+    description: '',
+    status: 'draft',
+    is_locked: false
   }
   showBankModal.value = true
 }
@@ -289,7 +293,9 @@ const openEditModal = (bank) => {
     title: bank.title,
     subject_id: bank.subject_id,
     teacher_id: bank.teacher_id || '',
-    description: bank.description || ''
+    description: bank.description || '',
+    status: bank.status || 'draft',
+    is_locked: !!bank.is_locked
   }
   showBankModal.value = true
 }
@@ -312,7 +318,8 @@ const handleSaveBank = async (andOpen = false) => {
       class_id: null, // Di CBT murni, bank soal melekat pada mapel, bukan per rombel
       teacher_id: teacherIdPayload,
       title: bankForm.value.title.trim(),
-      description: bankForm.value.description ? bankForm.value.description.trim() : null
+      description: bankForm.value.description ? bankForm.value.description.trim() : null,
+      status: bankForm.value.status || 'draft'
     }
 
     let createdId = null
@@ -410,43 +417,6 @@ const handleExportBank = async (bank) => {
     toastStore.error('Gagal Mengekspor', 'Terjadi kesalahan saat mengekspor bank soal.')
   } finally {
     isExportingId.value = null
-  }
-}
-
-// Toggle Status Bank Soal (Draft <-> Rilis)
-const isTogglingStatus = ref({})
-const handleToggleStatus = async (bank) => {
-  if (bank.is_locked) {
-    toastStore.warning(
-      'Bank Soal Terkunci',
-      'Bank soal ini sedang ditautkan pada jadwal ujian aktif/selesai sehingga statusnya tidak dapat diubah ke draft.'
-    )
-    return
-  }
-
-  const nextStatus = bank.status === 'rilis' ? 'draft' : 'rilis'
-  const actionLabel = nextStatus === 'rilis' ? 'Rilis Bank Soal' : 'Kembalikan ke Draft'
-  const message = nextStatus === 'rilis'
-    ? `Rilis bank soal "${bank.title}" agar siap ditautkan ke jadwal ujian sekolah?`
-    : `Kembalikan bank soal "${bank.title}" ke status Draft? Bank soal tidak akan muncul pada pilihan jadwal ujian.`
-
-  const confirmed = await confirmStore.ask({
-    title: actionLabel,
-    message,
-    confirmText: actionLabel,
-    confirmVariant: nextStatus === 'rilis' ? 'primary' : 'warning'
-  })
-  if (!confirmed) return
-
-  isTogglingStatus.value[bank.id] = true
-  try {
-    await assessmentApi.updateQuestionBankStatus(bank.id, nextStatus)
-    bank.status = nextStatus
-    toastStore.success('Status Diperbarui', `Bank soal kini berstatus ${nextStatus.toUpperCase()}.`)
-  } catch (err) {
-    toastStore.error('Gagal Mengubah Status', err.response?.data?.message || 'Terjadi kesalahan sistem saat mengubah status.')
-  } finally {
-    isTogglingStatus.value[bank.id] = false
   }
 }
 </script>
@@ -657,19 +627,15 @@ const handleToggleStatus = async (bank) => {
                 <!-- Kolom Status & Akses -->
                 <td class="p-3 whitespace-nowrap text-center">
                   <div class="inline-flex flex-col items-center gap-1">
-                    <button
-                      type="button"
-                      @click="handleToggleStatus(bank)"
-                      :disabled="bank.is_locked || isTogglingStatus[bank.id]"
-                      class="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1"
+                    <span
+                      class="px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-1 select-none"
                       :class="bank.status === 'rilis'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                        : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
-                      :title="bank.is_locked ? 'Bank soal terkunci oleh jadwal ujian resmi' : `Klik untuk mengubah status`"
+                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                        : 'bg-amber-50 text-amber-800 border-amber-200'"
                     >
                       <span class="w-1.5 h-1.5 rounded-full" :class="bank.status === 'rilis' ? 'bg-emerald-600' : 'bg-amber-600'"></span>
                       <span>{{ bank.status === 'rilis' ? 'Rilis' : 'Draft' }}</span>
-                    </button>
+                    </span>
                     <span
                       v-if="bank.is_locked"
                       class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200 inline-flex items-center gap-0.5"
@@ -762,19 +728,15 @@ const handleToggleStatus = async (bank) => {
                   {{ bank.subject_name }}
                 </span>
                 <div class="flex items-center gap-1">
-                  <button
-                    type="button"
-                    @click="handleToggleStatus(bank)"
-                    :disabled="bank.is_locked || isTogglingStatus[bank.id]"
-                    class="px-2 py-0.5 rounded text-[10px] font-bold border transition-colors cursor-pointer disabled:cursor-not-allowed inline-flex items-center gap-1"
+                  <span
+                    class="px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-1 select-none"
                     :class="bank.status === 'rilis'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200 hover:bg-emerald-100'
-                      : 'bg-amber-50 text-amber-800 border-amber-200 hover:bg-amber-100'"
-                    :title="bank.is_locked ? 'Bank soal terkunci oleh jadwal ujian resmi' : `Klik untuk mengubah status`"
+                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
+                      : 'bg-amber-50 text-amber-800 border-amber-200'"
                   >
                     <span class="w-1.5 h-1.5 rounded-full" :class="bank.status === 'rilis' ? 'bg-emerald-600' : 'bg-amber-600'"></span>
                     <span>{{ bank.status === 'rilis' ? 'Rilis' : 'Draft' }}</span>
-                  </button>
+                  </span>
                   <span
                     v-if="bank.is_locked"
                     class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200 inline-flex items-center gap-0.5"
@@ -981,6 +943,64 @@ const handleToggleStatus = async (bank) => {
             placeholder="Keterangan materi bab atau kompetensi yang diujikan..."
             class="w-full px-3 py-1.5 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
           ></textarea>
+        </div>
+
+        <!-- 5. Status Bank Soal (Hanya Muncul saat Mode Edit) -->
+        <div v-if="bankModalMode === 'edit'" class="pt-2 border-t border-brand-border/60">
+          <label class="block font-semibold text-brand-dark mb-1.5">
+            Status Publikasi Bank Soal <span class="text-red-500">*</span>
+          </label>
+          <div class="grid grid-cols-2 gap-2">
+            <label
+              class="flex items-start gap-2 p-2.5 rounded-lg border transition-colors"
+              :class="[
+                bankForm.is_locked ? 'opacity-60 cursor-not-allowed bg-slate-50 border-slate-200' : 'cursor-pointer',
+                bankForm.status === 'draft'
+                  ? 'border-amber-400 bg-amber-50/70 text-amber-900 font-semibold shadow-2xs'
+                  : 'border-brand-border bg-white text-brand-dark hover:bg-brand-cream/40'
+              ]"
+            >
+              <input
+                type="radio"
+                value="draft"
+                v-model="bankForm.status"
+                :disabled="bankForm.is_locked"
+                class="mt-0.5 text-amber-600 focus:ring-amber-500 disabled:cursor-not-allowed"
+              />
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-amber-500"></span>
+                  <span class="text-xs">Draft</span>
+                </div>
+                <p class="text-[10px] text-brand-muted font-normal mt-0.5">Tahap penyusunan butir soal</p>
+              </div>
+            </label>
+
+            <label
+              class="flex items-start gap-2 p-2.5 rounded-lg border transition-colors cursor-pointer"
+              :class="bankForm.status === 'rilis'
+                ? 'border-emerald-500 bg-emerald-50/70 text-emerald-900 font-semibold shadow-2xs'
+                : 'border-brand-border bg-white text-brand-dark hover:bg-brand-cream/40'"
+            >
+              <input
+                type="radio"
+                value="rilis"
+                v-model="bankForm.status"
+                class="mt-0.5 text-emerald-600 focus:ring-emerald-500"
+              />
+              <div>
+                <div class="flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full bg-emerald-600"></span>
+                  <span class="text-xs">Rilis</span>
+                </div>
+                <p class="text-[10px] text-brand-muted font-normal mt-0.5">Siap digunakan di jadwal ujian</p>
+              </div>
+            </label>
+          </div>
+          <p v-if="bankForm.is_locked" class="text-[10px] text-blue-700 mt-1.5 flex items-center gap-1 font-medium">
+            <Lock class="w-3 h-3 shrink-0" />
+            <span>Bank soal terkunci oleh jadwal ujian resmi sehingga status tidak dapat dikembalikan ke Draft.</span>
+          </p>
         </div>
       </form>
 
