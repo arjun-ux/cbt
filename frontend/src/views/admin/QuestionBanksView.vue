@@ -609,7 +609,7 @@ const handleExportBank = async (bank) => {
 
                 <!-- Kolom Mata Pelajaran -->
                 <td class="p-3 whitespace-nowrap">
-                  <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-semibold text-[10px] border border-brand-border">
+                  <span class="font-medium text-brand-dark text-xs">
                     {{ bank.subject_name }}
                   </span>
                 </td>
@@ -626,24 +626,12 @@ const handleExportBank = async (bank) => {
 
                 <!-- Kolom Status & Akses -->
                 <td class="p-3 whitespace-nowrap text-center">
-                  <div class="inline-flex flex-col items-center gap-1">
-                    <span
-                      class="px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-1 select-none"
-                      :class="bank.status === 'rilis'
-                        ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                        : 'bg-amber-50 text-amber-800 border-amber-200'"
-                    >
-                      <span class="w-1.5 h-1.5 rounded-full" :class="bank.status === 'rilis' ? 'bg-emerald-600' : 'bg-amber-600'"></span>
-                      <span>{{ bank.status === 'rilis' ? 'Rilis' : 'Draft' }}</span>
+                  <div class="inline-flex items-center gap-1.5">
+                    <span class="w-2 h-2 rounded-full shrink-0" :class="bank.status === 'rilis' ? 'bg-emerald-500' : 'bg-amber-400'"></span>
+                    <span class="text-xs font-medium" :class="bank.status === 'rilis' ? 'text-emerald-800' : 'text-amber-800'">
+                      {{ bank.status === 'rilis' ? 'Rilis' : 'Draft' }}
                     </span>
-                    <span
-                      v-if="bank.is_locked"
-                      class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200 inline-flex items-center gap-0.5"
-                      title="Terkunci oleh jadwal ujian resmi"
-                    >
-                      <Lock class="w-2.5 h-2.5" />
-                      <span>Terkunci</span>
-                    </span>
+                    <Lock v-if="bank.is_locked" class="w-3 h-3 text-blue-600 shrink-0" title="Terkunci oleh jadwal ujian resmi" />
                   </div>
                 </td>
 
@@ -724,26 +712,15 @@ const handleExportBank = async (bank) => {
           >
             <div>
               <div class="flex items-start justify-between gap-2 mb-2">
-                <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-semibold text-[10px] border border-brand-border">
+                <span class="text-xs font-semibold text-brand-primary tracking-wide">
                   {{ bank.subject_name }}
                 </span>
-                <div class="flex items-center gap-1">
-                  <span
-                    class="px-2 py-0.5 rounded text-[10px] font-bold border inline-flex items-center gap-1 select-none"
-                    :class="bank.status === 'rilis'
-                      ? 'bg-emerald-50 text-emerald-800 border-emerald-200'
-                      : 'bg-amber-50 text-amber-800 border-amber-200'"
-                  >
-                    <span class="w-1.5 h-1.5 rounded-full" :class="bank.status === 'rilis' ? 'bg-emerald-600' : 'bg-amber-600'"></span>
-                    <span>{{ bank.status === 'rilis' ? 'Rilis' : 'Draft' }}</span>
+                <div class="inline-flex items-center gap-1.5">
+                  <span class="w-2 h-2 rounded-full shrink-0" :class="bank.status === 'rilis' ? 'bg-emerald-500' : 'bg-amber-400'"></span>
+                  <span class="text-xs font-medium" :class="bank.status === 'rilis' ? 'text-emerald-800' : 'text-amber-800'">
+                    {{ bank.status === 'rilis' ? 'Rilis' : 'Draft' }}
                   </span>
-                  <span
-                    v-if="bank.is_locked"
-                    class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-blue-50 text-blue-800 border border-blue-200 inline-flex items-center gap-0.5"
-                    title="Terkunci oleh jadwal ujian resmi"
-                  >
-                    <Lock class="w-2.5 h-2.5" />
-                  </span>
+                  <Lock v-if="bank.is_locked" class="w-3 h-3 text-blue-600 shrink-0" title="Terkunci oleh jadwal ujian resmi" />
                 </div>
               </div>
 
@@ -1014,27 +991,41 @@ const handleExportBank = async (bank) => {
           >
             Batal
           </button>
+          
           <div class="flex items-center gap-2">
+            <!-- Mode Edit: Tombol Simpan Perubahan Utama Solid Selaras -->
             <button
+              v-if="bankModalMode === 'edit'"
               type="button"
               @click="handleSaveBank(false)"
               :disabled="isSavingBank"
-              class="px-3.5 py-1.5 rounded-md border border-brand-primary text-brand-primary bg-white text-xs font-semibold hover:bg-brand-primary/10 transition-colors inline-flex items-center gap-1 cursor-pointer disabled:opacity-50"
+              class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
             >
-              <span v-if="isSavingBank">Menyimpan...</span>
-              <span v-else>{{ bankModalMode === 'create' ? 'Simpan' : 'Simpan Perubahan' }}</span>
+              <span>{{ isSavingBank ? 'Menyimpan...' : 'Simpan Perubahan' }}</span>
             </button>
 
-            <button
-              v-if="bankModalMode === 'create'"
-              type="button"
-              @click="handleSaveBank(true)"
-              :disabled="isSavingBank"
-              class="px-3.5 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
-            >
-              <span>Simpan & Buka Soal</span>
-              <ArrowRight class="w-3.5 h-3.5" />
-            </button>
+            <!-- Mode Create: Simpan Draf & Simpan Buka Soal -->
+            <template v-else>
+              <button
+                type="button"
+                @click="handleSaveBank(false)"
+                :disabled="isSavingBank"
+                class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer disabled:opacity-50"
+              >
+                <span v-if="isSavingBank">Menyimpan...</span>
+                <span v-else>Simpan Draf</span>
+              </button>
+
+              <button
+                type="button"
+                @click="handleSaveBank(true)"
+                :disabled="isSavingBank"
+                class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50 shadow-xs"
+              >
+                <span>Simpan & Buka Soal</span>
+                <ArrowRight class="w-3.5 h-3.5" />
+              </button>
+            </template>
           </div>
         </div>
       </template>
