@@ -329,28 +329,6 @@ const isItemActive = (path) => {
           </nav>
         </div>
       </div>
-
-      <!-- Area Bawah / Footer Sidebar: Profil Guru & Tombol Keluar (Mode Responsif & Desktop) -->
-      <div class="shrink-0 p-3 border-t border-brand-border bg-brand-cream/30 space-y-2">
-        <div class="flex items-center gap-2.5 px-2 py-1.5 rounded-md bg-white border border-brand-border shadow-2xs">
-          <div class="w-8 h-8 rounded-full bg-brand-primary text-white font-bold text-xs flex items-center justify-center shrink-0 border border-brand-border">
-            {{ authStore.user?.full_name?.substring(0, 2).toUpperCase() || 'GR' }}
-          </div>
-          <div class="min-w-0 flex-1">
-            <p class="text-xs font-bold text-brand-dark truncate leading-tight">{{ authStore.user?.full_name || 'Guru' }}</p>
-            <p class="text-[10px] text-brand-muted truncate leading-tight mt-0.5">{{ authStore.user?.email || authStore.user?.identifier || 'Guru Pengampu' }}</p>
-          </div>
-        </div>
-
-        <button
-          type="button"
-          @click="handleLogout"
-          class="w-full flex items-center justify-center gap-2 min-h-[44px] px-3 py-2 rounded-md text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 transition-colors cursor-pointer"
-        >
-          <LogOut class="w-4 h-4 text-red-600" />
-          <span>Keluar Sesi</span>
-        </button>
-      </div>
     </aside>
 
     <!-- Main Content Area -->

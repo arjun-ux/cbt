@@ -131,18 +131,40 @@ const navigateToDetail = (bankId) => {
 const fetchInitialData = async () => {
   isLoading.value = true
   try {
-    const [subRes, teachRes, qbRes] = await Promise.all([
+    const [subRes, teachRes, qbRes] = await Promise.allSettled([
       academicApi.getSubjects(),
       academicApi.getTeachers(),
       assessmentApi.getQuestionBanks()
     ])
 
-    subjects.value = Array.isArray(subRes.data?.data) ? subRes.data.data : (subRes.data?.data?.items || [])
-    teachers.value = Array.isArray(teachRes.data?.data) ? teachRes.data.data : (teachRes.data?.data?.items || [])
-    questionBanks.value = Array.isArray(qbRes.data?.data) ? qbRes.data.data : []
+    if (subRes.status === 'fulfilled') {
+      const data = subRes.value.data
+      subjects.value = Array.isArray(data?.data) ? data.data : (data?.data?.items || [])
+      // Set default subject jika form belum memilih
+      if (!bankForm.value.subject_id && subjects.value.length > 0) {
+        bankForm.value.subject_id = subjects.value[0].id
+      }
+    } else {
+      console.error('Gagal memuat mata pelajaran:', subRes.reason)
+    }
+
+    if (teachRes.status === 'fulfilled') {
+      const data = teachRes.value.data
+      teachers.value = Array.isArray(data?.data) ? data.data : (data?.data?.items || [])
+    } else {
+      console.error('Gagal memuat guru:', teachRes.reason)
+    }
+
+    if (qbRes.status === 'fulfilled') {
+      const data = qbRes.value.data
+      questionBanks.value = Array.isArray(data?.data) ? data.data : []
+    } else {
+      console.error('Gagal memuat bank soal:', qbRes.reason)
+      toastStore.error('Gagal Memuat Bank Soal', 'Terjadi kendala saat memuat repositori bank soal.')
+    }
   } catch (err) {
     console.error('Gagal memuat data bank soal:', err)
-    toastStore.error('Gagal Memuat Data', 'Terjadi kesalahan saat memuat data bank soal.')
+    toastStore.error('Gagal Memuat Data', 'Terjadi kesalahan saat memuat data.')
   } finally {
     isLoading.value = false
   }
@@ -246,6 +268,9 @@ const formatDate = (dateStr) => {
 // Buka Modal Tambah
 const openCreateModal = () => {
   bankModalMode.value = 'create'
+  if (subjects.value.length === 0) {
+    fetchInitialData()
+  }
   bankForm.value = {
     id: '',
     title: '',
@@ -864,7 +889,7 @@ const handleToggleStatus = async (bank) => {
     <BaseModal
       :isOpen="showBankModal"
       :title="bankModalMode === 'create' ? 'Buat Bank Soal Baru' : 'Ubah Data Bank Soal'"
-      subtitle="Tentukan mata pelajaran dan judul bank soal untuk repositori ujian"
+      subtitle="Tentukan mata pelajaran dan judul bank soal"
       maxWidth="max-w-md"
       @close="showBankModal = false"
     >
@@ -910,20 +935,6 @@ const handleToggleStatus = async (bank) => {
             <label class="block font-semibold text-brand-dark">
               Judul Bank Soal <span class="text-red-500">*</span>
             </label>
-          </div>
-          
-          <!-- Chips Preset Cepat untuk menghemat ketikan guru/admin -->
-          <div class="flex flex-wrap items-center gap-1.5 mb-2">
-            <span class="text-[10px] text-brand-muted">Saran Cepat:</span>
-            <button
-              type="button"
-              v-for="preset in titlePresets"
-              :key="preset"
-              @click="applyTitlePreset(preset)"
-              class="px-2 py-0.5 rounded-md text-[10px] bg-brand-cream border border-brand-border text-brand-dark hover:bg-brand-primary hover:text-white transition-colors cursor-pointer"
-            >
-              + {{ preset }}
-            </button>
           </div>
 
           <input
