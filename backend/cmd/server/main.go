@@ -211,10 +211,10 @@ func main() {
 			r.With(middleware.RequirePermission("question_banks.view")).Get("/", assessmentHandler.ListQuestionBanks)
 			r.With(middleware.RequirePermission("question_banks.view")).Get("/import-template", assessmentHandler.DownloadQuestionImportTemplate)
 			r.With(middleware.RequirePermission("question_banks.view")).Get("/{id}", assessmentHandler.GetQuestionBank)
-			r.With(middleware.RequirePermission("question_banks.manage")).Post("/", assessmentHandler.CreateQuestionBank)
+			r.With(middleware.RequireRole("super_admin", "academic_admin")).Post("/", assessmentHandler.CreateQuestionBank)
 			r.With(middleware.RequirePermission("question_banks.manage")).Put("/{id}", assessmentHandler.UpdateQuestionBank)
 			r.With(middleware.RequirePermission("question_banks.manage")).Patch("/{id}/status", assessmentHandler.UpdateQuestionBankStatus)
-			r.With(middleware.RequirePermission("question_banks.manage")).Delete("/{id}", assessmentHandler.DeleteQuestionBank)
+			r.With(middleware.RequireRole("super_admin", "academic_admin")).Delete("/{id}", assessmentHandler.DeleteQuestionBank)
 
 			// Impor & Ekspor Butir Soal Word DOCX
 			r.With(middleware.RequirePermission("question_banks.manage")).Post("/{id}/import/validate", assessmentHandler.ValidateQuestionImport)

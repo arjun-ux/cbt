@@ -269,6 +269,10 @@ const formatDate = (dateStr) => {
 
 // Buka Modal Tambah
 const openCreateModal = () => {
+  if (isTeacherPortal.value) {
+    toastStore.error('Akses Dibatasi', 'Guru tidak dapat membuat bank soal baru. Bank soal disiapkan dan ditugaskan oleh Admin.')
+    return
+  }
   bankModalMode.value = 'create'
   if (subjects.value.length === 0) {
     fetchInitialData()
@@ -277,7 +281,7 @@ const openCreateModal = () => {
     id: '',
     title: '',
     subject_id: subjects.value[0]?.id || '',
-    teacher_id: isTeacherPortal.value ? (authStore.user?.teacher_profile?.id || '') : '',
+    teacher_id: '',
     description: '',
     status: 'draft',
     is_locked: false
@@ -302,6 +306,11 @@ const openEditModal = (bank) => {
 
 // Simpan Bank Soal (Create / Update)
 const handleSaveBank = async (andOpen = false) => {
+  if (isTeacherPortal.value && bankModalMode.value === 'create') {
+    toastStore.error('Akses Dibatasi', 'Guru tidak dapat membuat bank soal baru. Bank soal disiapkan dan ditugaskan oleh Admin.')
+    return
+  }
+
   if (!bankForm.value.subject_id || !bankForm.value.title.trim()) {
     toastStore.error('Validasi Gagal', 'Mata pelajaran dan judul bank soal wajib diisi.')
     return
@@ -310,7 +319,7 @@ const handleSaveBank = async (andOpen = false) => {
   isSavingBank.value = true
   try {
     const teacherIdPayload = isTeacherPortal.value
-      ? (authStore.user?.teacher_profile?.id || null)
+      ? (bankForm.value.teacher_id || null)
       : (bankForm.value.teacher_id ? bankForm.value.teacher_id : null)
 
     const payload = {
@@ -433,11 +442,11 @@ const handleExportBank = async (bank) => {
           </h2>
           <p class="text-xs text-brand-muted mt-0.5">
             {{ isTeacherPortal
-              ? 'Kelola butir pertanyaan, stimulus multimedia, dan kunci jawaban untuk mata pelajaran yang Anda ampu.'
+              ? 'Daftar bank soal yang ditugaskan oleh Admin kepada Anda untuk dikelola dan diisi butir pertanyaan.'
               : 'Repositori butir pertanyaan, stimulus multimedia, dan kunci jawaban per mata pelajaran sekolah.' }}
           </p>
         </div>
-        <div class="flex items-center gap-2">
+        <div v-if="!isTeacherPortal" class="flex items-center gap-2">
           <button
             @click="openCreateModal"
             class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors shadow-xs cursor-pointer"
@@ -579,7 +588,12 @@ const handleExportBank = async (bank) => {
               </tr>
               <tr v-else-if="paginatedBanks.length === 0">
                 <td colspan="7" class="p-8 text-center text-brand-muted">
-                  Tidak ada bank soal yang sesuai dengan filter atau pencarian.
+                  <span v-if="isTeacherPortal">
+                    Belum ada bank soal yang ditugaskan oleh Admin kepada Anda. Silakan hubungi Administrator atau Panitia Ujian untuk penugasan bank soal mata pelajaran.
+                  </span>
+                  <span v-else>
+                    Tidak ada bank soal yang sesuai dengan filter atau pencarian.
+                  </span>
                 </td>
               </tr>
               <tr
@@ -676,6 +690,7 @@ const handleExportBank = async (bank) => {
                     </button>
 
                     <button
+                      v-if="!isTeacherPortal"
                       @click="handleDeleteBank(bank)"
                       :disabled="bank.is_locked"
                       class="p-1 rounded hover:bg-red-50 text-red-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
@@ -702,7 +717,12 @@ const handleExportBank = async (bank) => {
             v-else-if="paginatedBanks.length === 0"
             class="col-span-full p-8 text-center text-brand-muted"
           >
-            Tidak ada bank soal yang sesuai dengan kriteria filter atau pencarian.
+            <span v-if="isTeacherPortal">
+              Belum ada bank soal yang ditugaskan oleh Admin kepada Anda. Silakan hubungi Administrator atau Panitia Ujian untuk penugasan bank soal mata pelajaran.
+            </span>
+            <span v-else>
+              Tidak ada bank soal yang sesuai dengan kriteria filter atau pencarian.
+            </span>
           </div>
 
           <div
@@ -772,6 +792,7 @@ const handleExportBank = async (bank) => {
                   <Edit3 class="w-3.5 h-3.5" />
                 </button>
                 <button
+                  v-if="!isTeacherPortal"
                   @click="handleDeleteBank(bank)"
                   :disabled="bank.is_locked"
                   class="p-1.5 rounded hover:bg-red-50 text-red-600 transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"

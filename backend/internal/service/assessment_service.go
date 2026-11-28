@@ -53,7 +53,7 @@ func (s *AssessmentService) CreateQuestionBank(ctx context.Context, req *models.
 	return s.repo.CreateQuestionBank(ctx, req, createdByUserID)
 }
 
-func (s *AssessmentService) UpdateQuestionBank(ctx context.Context, id string, req *models.UpdateQuestionBankRequest) (*models.QuestionBankDetail, error) {
+func (s *AssessmentService) UpdateQuestionBank(ctx context.Context, id string, req *models.UpdateQuestionBankRequest, keepTeacherID bool) (*models.QuestionBankDetail, error) {
 	if strings.TrimSpace(id) == "" {
 		return nil, errors.New("id bank soal tidak valid")
 	}
@@ -72,7 +72,21 @@ func (s *AssessmentService) UpdateQuestionBank(ctx context.Context, id string, r
 		req.Status = &st
 	}
 
-	return s.repo.UpdateQuestionBank(ctx, id, req)
+	return s.repo.UpdateQuestionBank(ctx, id, req, keepTeacherID)
+}
+
+func (s *AssessmentService) CanTeacherAccessBank(ctx context.Context, bankID string, userID string) (bool, error) {
+	if strings.TrimSpace(bankID) == "" || strings.TrimSpace(userID) == "" {
+		return false, errors.New("id tidak valid")
+	}
+	return s.repo.CanTeacherAccessBank(ctx, bankID, userID)
+}
+
+func (s *AssessmentService) CanTeacherAccessQuestion(ctx context.Context, questionID string, userID string) (bool, error) {
+	if strings.TrimSpace(questionID) == "" || strings.TrimSpace(userID) == "" {
+		return false, errors.New("id tidak valid")
+	}
+	return s.repo.CanTeacherAccessQuestion(ctx, questionID, userID)
 }
 
 func (s *AssessmentService) DeleteQuestionBank(ctx context.Context, id string) error {

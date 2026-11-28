@@ -355,7 +355,7 @@ func (r *AssessmentRepository) UpdateQuestionBankStatus(ctx context.Context, id 
 	return r.GetQuestionBankByID(ctx, id)
 }
 
-func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string, req *models.UpdateQuestionBankRequest) (*models.QuestionBankDetail, error) {
+func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string, req *models.UpdateQuestionBankRequest, keepTeacherID bool) (*models.QuestionBankDetail, error) {
 	locked, err := r.IsBankLocked(ctx, id)
 	if err == nil && locked {
 		if req.Status != nil && *req.Status == "draft" {
@@ -368,18 +368,32 @@ func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string
 		classIDParam = nil
 	}
 
-	var teacherIDParam *string = req.TeacherID
-	if teacherIDParam != nil && *teacherIDParam == "" {
-		teacherIDParam = nil
+	var query string
+	var args []interface{}
+	if keepTeacherID {
+		query = `
+			UPDATE question_banks
+			SET subject_id = $1, class_id = $2, title = $3, description = $4,
+			    status = COALESCE($5, status), updated_at = CURRENT_TIMESTAMP
+			WHERE id = $6
+		`
+		args = []interface{}{req.SubjectID, classIDParam, req.Title, req.Description, req.Status, id}
+	} else {
+		var teacherIDParam *string = req.TeacherID
+		if teacherIDParam != nil && *teacherIDParam == "" {
+			teacherIDParam = nil
+		}
+
+		query = `
+			UPDATE question_banks
+			SET subject_id = $1, class_id = $2, teacher_id = $3, title = $4, description = $5,
+			    status = COALESCE($6, status), updated_at = CURRENT_TIMESTAMP
+			WHERE id = $7
+		`
+		args = []interface{}{req.SubjectID, classIDParam, teacherIDParam, req.Title, req.Description, req.Status, id}
 	}
 
-	query := `
-		UPDATE question_banks
-		SET subject_id = $1, class_id = $2, teacher_id = $3, title = $4, description = $5,
-		    status = COALESCE($6, status), updated_at = CURRENT_TIMESTAMP
-		WHERE id = $7
-	`
-	cmd, err := r.db.Pool.Exec(ctx, query, req.SubjectID, classIDParam, teacherIDParam, req.Title, req.Description, req.Status, id)
+	cmd, err := r.db.Pool.Exec(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("update question_bank: %w", err)
 	}
@@ -763,4 +777,33 @@ func (r *AssessmentRepository) DeleteQuestion(ctx context.Context, id string) er
 	}
 
 	return nil
+}
+
+// CanTeacherAccessBank mengecek apakah seorang guru berwenang mengakses/mengisi bank soal (ditugaskan oleh admin)
+func (r *AssessmentRepository) CanTeacherAccessBank(ctx context.Context, bankID string, userID string) (bool, error) {
+	query := `
+		SELECT EXISTS (
+			SELECT 1 FROM question_banks qb
+			LEFT JOIN teacher_profiles tp ON tp.id = qb.teacher_id
+			WHERE qb.id = $1 AND (tp.user_id = $2 OR qb.created_by_user_id = $2)
+		)
+	`
+	var allowed bool
+	err := r.db.Pool.QueryRow(ctx, query, bankID, userID).Scan(&allowed)
+	return allowed, err
+}
+
+// CanTeacherAccessQuestion mengecek apakah butir soal berada di bank soal yang ditugaskan kepada guru
+func (r *AssessmentRepository) CanTeacherAccessQuestion(ctx context.Context, questionID string, userID string) (bool, error) {
+	query := `
+		SELECT EXISTS (
+			SELECT 1 FROM questions q
+			JOIN question_banks qb ON qb.id = q.bank_id
+			LEFT JOIN teacher_profiles tp ON tp.id = qb.teacher_id
+			WHERE q.id = $1 AND (tp.user_id = $2 OR qb.created_by_user_id = $2)
+		)
+	`
+	var allowed bool
+	err := r.db.Pool.QueryRow(ctx, query, questionID, userID).Scan(&allowed)
+	return allowed, err
 }

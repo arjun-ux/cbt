@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -41,6 +42,44 @@ func isSuperOrAcademicAdmin(roles []string) bool {
 	return false
 }
 
+// checkBankAccess memverifikasi apakah pengguna (terutama guru) berwenang mengakses bank soal tertentu
+func (h *AssessmentHandler) checkBankAccess(r *http.Request, bankID string) error {
+	authUser := middleware.GetAuthUser(r)
+	if authUser == nil {
+		return errors.New("pengguna belum diautentikasi")
+	}
+	if isSuperOrAcademicAdmin(authUser.Roles) {
+		return nil
+	}
+	allowed, err := h.service.CanTeacherAccessBank(r.Context(), bankID, authUser.UserID.String())
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return errors.New("Akses ditolak: Bank soal ini tidak ditugaskan kepada Anda")
+	}
+	return nil
+}
+
+// checkQuestionAccess memverifikasi apakah butir soal berada pada bank soal yang ditugaskan kepada guru
+func (h *AssessmentHandler) checkQuestionAccess(r *http.Request, questionID string) error {
+	authUser := middleware.GetAuthUser(r)
+	if authUser == nil {
+		return errors.New("pengguna belum diautentikasi")
+	}
+	if isSuperOrAcademicAdmin(authUser.Roles) {
+		return nil
+	}
+	allowed, err := h.service.CanTeacherAccessQuestion(r.Context(), questionID, authUser.UserID.String())
+	if err != nil {
+		return err
+	}
+	if !allowed {
+		return errors.New("Akses ditolak: Butir soal ini tidak termasuk dalam bank soal yang ditugaskan kepada Anda")
+	}
+	return nil
+}
+
 // ============================================================================
 // 1. BANK SOAL (QUESTION BANKS)
 // ============================================================================
@@ -66,6 +105,11 @@ func (h *AssessmentHandler) ListQuestionBanks(w http.ResponseWriter, r *http.Req
 
 func (h *AssessmentHandler) UpdateQuestionBankStatus(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := h.checkBankAccess(r, id); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
+
 	var req models.UpdateQuestionBankStatusRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
@@ -82,6 +126,11 @@ func (h *AssessmentHandler) UpdateQuestionBankStatus(w http.ResponseWriter, r *h
 
 func (h *AssessmentHandler) GetQuestionBank(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := h.checkBankAccess(r, id); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
+
 	detail, err := h.service.GetQuestionBankByID(r.Context(), id)
 	if err != nil {
 		models.RespondError(w, http.StatusNotFound, "Bank soal tidak ditemukan", err.Error())
@@ -91,6 +140,12 @@ func (h *AssessmentHandler) GetQuestionBank(w http.ResponseWriter, r *http.Reque
 }
 
 func (h *AssessmentHandler) CreateQuestionBank(w http.ResponseWriter, r *http.Request) {
+	authUser := middleware.GetAuthUser(r)
+	if authUser == nil || !isSuperOrAcademicAdmin(authUser.Roles) {
+		models.RespondError(w, http.StatusForbidden, "Akses ditolak: Guru tidak diizinkan membuat bank soal baru. Bank soal disiapkan dan ditugaskan oleh Admin.", nil)
+		return
+	}
+
 	var req models.CreateQuestionBankRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
@@ -108,13 +163,21 @@ func (h *AssessmentHandler) CreateQuestionBank(w http.ResponseWriter, r *http.Re
 
 func (h *AssessmentHandler) UpdateQuestionBank(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := h.checkBankAccess(r, id); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
+
+	authUser := middleware.GetAuthUser(r)
+	keepTeacherID := authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles)
+
 	var req models.UpdateQuestionBankRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
 		return
 	}
 
-	updated, err := h.service.UpdateQuestionBank(r.Context(), id, &req)
+	updated, err := h.service.UpdateQuestionBank(r.Context(), id, &req, keepTeacherID)
 	if err != nil {
 		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
 		return
@@ -123,6 +186,12 @@ func (h *AssessmentHandler) UpdateQuestionBank(w http.ResponseWriter, r *http.Re
 }
 
 func (h *AssessmentHandler) DeleteQuestionBank(w http.ResponseWriter, r *http.Request) {
+	authUser := middleware.GetAuthUser(r)
+	if authUser == nil || !isSuperOrAcademicAdmin(authUser.Roles) {
+		models.RespondError(w, http.StatusForbidden, "Akses ditolak: Hanya Admin yang berwenang menghapus bank soal", nil)
+		return
+	}
+
 	id := chi.URLParam(r, "id")
 	if err := h.service.DeleteQuestionBank(r.Context(), id); err != nil {
 		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
@@ -149,6 +218,10 @@ func (h *AssessmentHandler) DownloadQuestionImportTemplate(w http.ResponseWriter
 // ValidateQuestionImport memvalidasi berkas naskah soal .docx sebelum dieksekusi simpan
 func (h *AssessmentHandler) ValidateQuestionImport(w http.ResponseWriter, r *http.Request) {
 	bankID := chi.URLParam(r, "id")
+	if err := h.checkBankAccess(r, bankID); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
 
 	if err := r.ParseMultipartForm(50 << 20); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Ukuran form unggahan terlalu besar atau tidak valid", err.Error())
@@ -180,6 +253,10 @@ func (h *AssessmentHandler) ValidateQuestionImport(w http.ResponseWriter, r *htt
 // ExecuteQuestionImport mengeksekusi komitmen butir soal hasil validasi ke database
 func (h *AssessmentHandler) ExecuteQuestionImport(w http.ResponseWriter, r *http.Request) {
 	bankID := chi.URLParam(r, "id")
+	if err := h.checkBankAccess(r, bankID); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
 
 	var req models.ExecuteQuestionImportRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
@@ -199,6 +276,10 @@ func (h *AssessmentHandler) ExecuteQuestionImport(w http.ResponseWriter, r *http
 // ExportQuestionBank mengunduh seluruh butir soal dalam format dokumen Word .docx
 func (h *AssessmentHandler) ExportQuestionBank(w http.ResponseWriter, r *http.Request) {
 	bankID := chi.URLParam(r, "id")
+	if err := h.checkBankAccess(r, bankID); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
 
 	docxBytes, filename, err := h.service.ExportQuestionBankToDOCX(r.Context(), bankID)
 	if err != nil {
@@ -219,6 +300,11 @@ func (h *AssessmentHandler) ExportQuestionBank(w http.ResponseWriter, r *http.Re
 
 func (h *AssessmentHandler) GetQuestion(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := h.checkQuestionAccess(r, id); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
+
 	detail, err := h.service.GetQuestionByID(r.Context(), id)
 	if err != nil {
 		models.RespondError(w, http.StatusNotFound, "Butir soal tidak ditemukan", err.Error())
@@ -229,6 +315,11 @@ func (h *AssessmentHandler) GetQuestion(w http.ResponseWriter, r *http.Request) 
 
 func (h *AssessmentHandler) CreateQuestion(w http.ResponseWriter, r *http.Request) {
 	bankID := chi.URLParam(r, "bankId")
+	if err := h.checkBankAccess(r, bankID); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
+
 	var req models.CreateQuestionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
@@ -245,6 +336,11 @@ func (h *AssessmentHandler) CreateQuestion(w http.ResponseWriter, r *http.Reques
 
 func (h *AssessmentHandler) UpdateQuestion(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := h.checkQuestionAccess(r, id); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
+
 	var req models.UpdateQuestionRequest
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
 		models.RespondError(w, http.StatusBadRequest, "Payload request tidak valid", err.Error())
@@ -261,6 +357,11 @@ func (h *AssessmentHandler) UpdateQuestion(w http.ResponseWriter, r *http.Reques
 
 func (h *AssessmentHandler) DeleteQuestion(w http.ResponseWriter, r *http.Request) {
 	id := chi.URLParam(r, "id")
+	if err := h.checkQuestionAccess(r, id); err != nil {
+		models.RespondError(w, http.StatusForbidden, err.Error(), nil)
+		return
+	}
+
 	if err := h.service.DeleteQuestion(r.Context(), id); err != nil {
 		models.RespondError(w, http.StatusBadRequest, err.Error(), nil)
 		return
