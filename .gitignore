@@ -7,6 +7,10 @@ backend/server.exe
 backend/seed.exe
 backend/server.exe~
 
+# Linux deploy binaries (dibuat saat cross-compile, lihat docs/DEPLOYMENT.md)
+deploy/server
+deploy/seed
+
 # Dependencies
 node_modules/
 vendor/

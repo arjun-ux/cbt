@@ -1,0 +1,27 @@
+# =============================================================================
+# Template systemd - CBT School Exam Center API
+# Salin ke /etc/systemd/system/cbt.service, lalu:
+#   sudo systemctl daemon-reload
+#   sudo systemctl enable --now cbt
+# =============================================================================
+[Unit]
+Description=CBT School Exam Center API (Go/SQLite)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=cbt
+Group=cbt
+WorkingDirectory=/opt/cbt/backend
+EnvironmentFile=/opt/cbt/backend/.env
+ExecStart=/opt/cbt/backend/server
+Restart=on-failure
+RestartSec=3
+LimitNOFILE=65536
+StandardOutput=journal
+StandardError=journal
+SyslogIdentifier=cbt
+
+[Install]
+WantedBy=multi-user.target
