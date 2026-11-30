@@ -1121,7 +1121,7 @@ onMounted(async () => {
                       title="Lihat nomor soal PG yang benar/salah dan jawaban siswa"
                     >
                       <Eye class="w-3 h-3 text-blue-700" />
-                      <span>Lihat PG</span>
+                      <span>PG</span>
                     </button>
                     <button
                       v-if="hasEssayQuestions && st.attempt_status !== 'not_started'"
@@ -1131,7 +1131,7 @@ onMounted(async () => {
                       :title="isScheduleRecapitulated ? 'Lihat lembar jawaban esai (mode baca)' : 'Koreksi jawaban esai siswa'"
                     >
                       <component :is="isScheduleRecapitulated ? Eye : Edit3" class="w-3 h-3 text-brand-muted" />
-                      <span>{{ isScheduleRecapitulated ? 'Lihat Esai' : 'Koreksi Esai' }}</span>
+                      <span>{{ isScheduleRecapitulated ? 'Lihat' : 'Koreksi' }}</span>
                     </button>
                     <span v-if="st.attempt_status === 'not_started'" class="text-brand-muted text-[11px]">-</span>
                   </div>
