@@ -64,7 +64,7 @@ const scheduleFormData = ref({
   id: '',
   event_id: '',
   subject_id: '',
-  class_ids: [],
+  class_id: '',
   bank_soal_id: '',
   exam_date: new Date().toISOString().split('T')[0],
   order_index: 1,
@@ -149,35 +149,42 @@ const selectedBankSoalInfo = computed(() => {
   return questionBanks.value.find(qb => qb.id === scheduleFormData.value.bank_soal_id) || null
 })
 
-// Rombel/Kelas yang aktif pada event ujian yang sedang dipilih
-const currentEventClasses = computed(() => {
-  if (!scheduleFormData.value.event_id) return classes.value
-  const ev = events.value.find(e => e.id === scheduleFormData.value.event_id)
-  if (!ev) return classes.value
-
-  if (ev.target_class_ids && ev.target_class_ids.length > 0) {
-    const idSet = new Set(ev.target_class_ids)
-    return classes.value.filter(c => idSet.has(c.id))
-  }
-  if (ev.target_class_names && ev.target_class_names.length > 0) {
-    const nameSet = new Set(ev.target_class_names)
-    return classes.value.filter(c => nameSet.has(c.name))
-  }
-  return classes.value
+// Rombel/Kelas yang dapat dipilih pada form jadwal.
+// Memakai seluruh master kelas (bukan hanya target event) agar kelas baru seperti 7B langsung tersedia.
+const selectableClasses = computed(() => {
+  return [...classes.value].sort((a, b) => {
+    const gradeA = Number(a.grade_level || 0)
+    const gradeB = Number(b.grade_level || 0)
+    if (gradeA !== gradeB) return gradeA - gradeB
+    return String(a.name || '').localeCompare(String(b.name || ''), 'id')
+  })
 })
+
+// Jika jadwal lama menyimpan kelas yang sudah tidak ada di master, tetap tampilkan sebagai opsi.
+const missingSelectedClass = computed(() => {
+  const id = scheduleFormData.value.class_id
+  return Boolean(id && !classes.value.some(c => c.id === id))
+})
+
+const refreshClasses = async () => {
+  try {
+    const res = await academicApi.getClasses()
+    classes.value = res.data?.data || []
+  } catch (err) {
+    console.warn('Gagal memuat ulang daftar kelas:', err)
+  }
+}
 
 // Bank soal yang sesuai dengan mapel yang dipilih di form modal (Hanya yang berstatus 'rilis')
 const availableQuestionBanks = computed(() => {
   if (!scheduleFormData.value.subject_id) return []
   const selectedSub = subjects.value.find(s => s.id === scheduleFormData.value.subject_id)
 
-  // Ambil jenjang tingkat (grade level) dari rombel yang sedang dicentang
+  // Ambil jenjang tingkat (grade level) dari rombel yang sedang dipilih
   const selectedGradeLevels = new Set()
-  if (scheduleFormData.value.class_ids && scheduleFormData.value.class_ids.length > 0) {
-    scheduleFormData.value.class_ids.forEach(cid => {
-      const cls = classes.value.find(c => c.id === cid)
-      if (cls && cls.grade_level) selectedGradeLevels.add(Number(cls.grade_level))
-    })
+  const selectedClass = classes.value.find(c => c.id === scheduleFormData.value.class_id)
+  if (selectedClass && selectedClass.grade_level) {
+    selectedGradeLevels.add(Number(selectedClass.grade_level))
   }
 
   return questionBanks.value.filter(qb => {
@@ -299,8 +306,18 @@ const formatIndoDate = (dateStr) => {
   }
 }
 
+// Pilih rombel pertama yang sesuai dengan tingkat mapel, atau rombel pertama yang tersedia.
+const pickFirstMatchingClass = () => {
+  const subObj = subjects.value.find(s => s.id === scheduleFormData.value.subject_id)
+  if (subObj?.grade_level) {
+    const matching = selectableClasses.value.find(c => Number(c.grade_level) === Number(subObj.grade_level))
+    if (matching) return matching.id
+  }
+  return selectableClasses.value[0]?.id || ''
+}
+
 // Modal Handlers: Tambah & Ubah Jadwal
-const openCreateModal = () => {
+const openCreateModal = async () => {
   if (readyEvents.value.length === 0) {
     toastStore.warning(
       'Tidak Ada Kegiatan Ujian Aktif/Siap',
@@ -312,19 +329,19 @@ const openCreateModal = () => {
   isEditingSchedule.value = false
   isReadOnlySchedule.value = false
   modalError.value = ''
+  await refreshClasses()
 
   const defaultEvent = (selectedEventFilter.value !== 'all' && readyEventIds.value.has(selectedEventFilter.value))
     ? selectedEventFilter.value 
     : (readyEvents.value[0]?.id || '')
 
   const defaultSubject = subjects.value[0]?.id || ''
-  const subObj = subjects.value.find(s => s.id === defaultSubject)
 
   scheduleFormData.value = {
     id: '',
     event_id: defaultEvent,
     subject_id: defaultSubject,
-    class_ids: [],
+    class_id: '',
     bank_soal_id: '',
     exam_date: new Date().toISOString().split('T')[0],
     order_index: 1,
@@ -339,16 +356,8 @@ const openCreateModal = () => {
     instructions: 'Bacalah setiap soal dengan teliti dan periksa kembali jawaban sebelum mengakhiri ujian.'
   }
 
-  // Pre-select rombel yang sesuai dengan jenjang tingkat mapel (e.g. Tingkat 7 -> 7A, 7B)
-  if (subObj?.grade_level) {
-    const matching = currentEventClasses.value.filter(c => c.grade_level === subObj.grade_level)
-    if (matching.length > 0) {
-      scheduleFormData.value.class_ids = matching.map(c => c.id)
-    }
-  }
-  if (scheduleFormData.value.class_ids.length === 0 && currentEventClasses.value.length > 0) {
-    scheduleFormData.value.class_ids = [currentEventClasses.value[0].id]
-  }
+  // Pre-select satu rombel yang sesuai dengan jenjang tingkat mapel (e.g. Tingkat 7 -> 7A atau 7B)
+  scheduleFormData.value.class_id = pickFirstMatchingClass()
 
   // Naskah bank soal dibiarkan kosong secara default (opsional / dipilih manual oleh admin)
   scheduleFormData.value.bank_soal_id = ''
@@ -356,15 +365,16 @@ const openCreateModal = () => {
   isScheduleModalOpen.value = true
 }
 
-const openEditModal = (sched, readOnly = false) => {
+const openEditModal = async (sched, readOnly = false) => {
   isEditingSchedule.value = true
   isReadOnlySchedule.value = readOnly || sched.status === 'completed'
   modalError.value = ''
+  await refreshClasses()
   scheduleFormData.value = {
     id: sched.id,
     event_id: sched.event_id,
     subject_id: sched.subject_id,
-    class_ids: sched.target_class_ids ? [...sched.target_class_ids] : [],
+    class_id: sched.target_class_ids?.[0] || '',
     bank_soal_id: sched.bank_soal_id || '',
     exam_date: sched.exam_date,
     order_index: sched.order_index || 1,
@@ -384,13 +394,7 @@ const openEditModal = (sched, readOnly = false) => {
 // Handler saat event diubah di modal form
 const handleEventChange = () => {
   if (!isEditingSchedule.value) {
-    const subObj = subjects.value.find(s => s.id === scheduleFormData.value.subject_id)
-    if (subObj?.grade_level) {
-      const matching = currentEventClasses.value.filter(c => c.grade_level === subObj.grade_level)
-      scheduleFormData.value.class_ids = matching.map(c => c.id)
-    } else if (currentEventClasses.value.length > 0) {
-      scheduleFormData.value.class_ids = [currentEventClasses.value[0].id]
-    }
+    scheduleFormData.value.class_id = pickFirstMatchingClass()
   }
 }
 
@@ -402,30 +406,20 @@ const handleSubjectChange = () => {
   // Auto-pilih rombel sesuai tingkat mapel yang dipilih (jika ada)
   const subObj = subjects.value.find(s => s.id === scheduleFormData.value.subject_id)
   if (subObj?.grade_level) {
-    const matching = currentEventClasses.value.filter(c => c.grade_level === subObj.grade_level)
-    if (matching.length > 0) {
-      scheduleFormData.value.class_ids = matching.map(c => c.id)
-    }
+    const matching = selectableClasses.value.find(c => Number(c.grade_level) === Number(subObj.grade_level))
+    if (matching) scheduleFormData.value.class_id = matching.id
   }
 }
 
 // Watcher rombel target: jika bank soal yang dipilih tidak lagi cocok dengan rombel yang dipilih, kosongkan pilihan
-watch(() => scheduleFormData.value.class_ids, () => {
+watch(() => scheduleFormData.value.class_id, () => {
   if (scheduleFormData.value.bank_soal_id) {
     const stillValid = availableQuestionBanks.value.some(qb => qb.id === scheduleFormData.value.bank_soal_id)
     if (!stillValid) {
       scheduleFormData.value.bank_soal_id = ''
     }
   }
-}, { deep: true })
-
-// Helper seleksi rombel sasaran
-const selectAllClasses = () => {
-  scheduleFormData.value.class_ids = currentEventClasses.value.map(c => c.id)
-}
-const deselectAllClasses = () => {
-  scheduleFormData.value.class_ids = []
-}
+})
 
 // Simpan Jadwal Ujian (Tanpa Input Jam Mulai/Selesai)
 const handleSaveSchedule = async () => {
@@ -441,8 +435,8 @@ const handleSaveSchedule = async () => {
     modalError.value = 'Mata Pelajaran wajib dipilih.'
     return
   }
-  if (!scheduleFormData.value.class_ids || scheduleFormData.value.class_ids.length === 0) {
-    modalError.value = 'Wajib memilih minimal 1 rombel / kelas sasaran ujian.'
+  if (!scheduleFormData.value.class_id) {
+    modalError.value = 'Rombel / kelas sasaran ujian wajib dipilih.'
     return
   }
   if (!scheduleFormData.value.exam_date) {
@@ -462,7 +456,7 @@ const handleSaveSchedule = async () => {
     const payload = {
       event_id: scheduleFormData.value.event_id,
       subject_id: scheduleFormData.value.subject_id,
-      class_ids: scheduleFormData.value.class_ids,
+      class_ids: scheduleFormData.value.class_id ? [scheduleFormData.value.class_id] : [],
       bank_soal_id: scheduleFormData.value.bank_soal_id ? scheduleFormData.value.bank_soal_id : null,
       exam_date: scheduleFormData.value.exam_date,
       order_index: Number(scheduleFormData.value.order_index) || 1,
@@ -1020,57 +1014,40 @@ const handleDeleteSchedule = async (sched) => {
 
         <!-- Rombel / Kelas Sasaran Ujian -->
         <div class="p-3 bg-brand-cream/40 rounded-md border border-brand-border space-y-2">
-          <div class="flex items-center justify-between">
+          <div class="flex items-center justify-between gap-2">
             <label class="block font-semibold text-brand-dark text-xs">
               Rombel / Kelas Sasaran <span class="text-red-500">*</span>
             </label>
-            <div v-if="!isReadOnlySchedule" class="flex items-center gap-2 text-[11px]">
-              <button
-                type="button"
-                @click="selectAllClasses"
-                class="text-brand-primary hover:underline font-semibold cursor-pointer"
-              >
-                Pilih Semua
-              </button>
-              <span class="text-brand-border">|</span>
-              <button
-                type="button"
-                @click="deselectAllClasses"
-                class="text-brand-muted hover:text-brand-dark cursor-pointer"
-              >
-                Reset
-              </button>
-            </div>
+            <button
+              v-if="!isReadOnlySchedule"
+              type="button"
+              @click="refreshClasses"
+              class="inline-flex items-center gap-1 text-[11px] text-brand-primary hover:underline font-semibold cursor-pointer"
+            >
+              <RefreshCw class="w-3 h-3" />
+              Muat ulang kelas
+            </button>
           </div>
 
-          <div v-if="currentEventClasses.length > 0" class="grid grid-cols-2 sm:grid-cols-3 gap-2">
-            <label
-              v-for="cls in currentEventClasses"
-              :key="cls.id"
-              class="flex items-center gap-2 p-2 rounded border transition-colors select-none text-xs"
-              :class="[
-                scheduleFormData.class_ids.includes(cls.id) ? 'bg-brand-primary/10 border-brand-primary text-brand-primary font-semibold' : 'bg-white border-brand-border text-brand-dark',
-                isReadOnlySchedule ? 'cursor-default opacity-85' : 'cursor-pointer hover:bg-brand-cream/50'
-              ]"
-            >
-              <input
-                type="checkbox"
-                :value="cls.id"
-                :disabled="isReadOnlySchedule"
-                v-model="scheduleFormData.class_ids"
-                class="rounded text-brand-primary focus:ring-brand-primary h-3.5 w-3.5 disabled:cursor-not-allowed"
-              />
-              <span class="truncate">{{ cls.name }}</span>
-              <span class="ml-auto text-[10px] px-1.5 py-0.2 rounded bg-brand-cream text-brand-muted font-normal border border-brand-border">
-                Tkt {{ cls.grade_level }}
-              </span>
-            </label>
-          </div>
-          <div v-else class="text-xs text-brand-muted italic py-1">
-            Tidak ada rombel yang terdaftar pada event ini.
-          </div>
-          <p v-if="scheduleFormData.class_ids.length === 0" class="text-[11px] text-amber-700">
-            Wajib memilih minimal 1 rombel sasaran yang akan mengikuti ujian ini.
+          <select
+            v-model="scheduleFormData.class_id"
+            :disabled="isReadOnlySchedule"
+            required
+            class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary disabled:bg-slate-50 disabled:text-slate-500 disabled:cursor-not-allowed"
+          >
+            <option value="" disabled>-- Pilih Rombel / Kelas --</option>
+            <option v-if="missingSelectedClass" :value="scheduleFormData.class_id">
+              {{ scheduleFormData.class_id }} (tidak ditemukan di master kelas)
+            </option>
+            <option v-for="cls in selectableClasses" :key="cls.id" :value="cls.id">
+              {{ cls.name }} (Tingkat {{ cls.grade_level ?? '-' }})
+            </option>
+          </select>
+          <p class="text-[11px] text-brand-muted">
+            Daftar rombel diambil dari master kelas terbaru. Satu jadwal ditujukan untuk satu rombel.
+          </p>
+          <p v-if="!scheduleFormData.class_id" class="text-[11px] text-amber-700">
+            Wajib memilih rombel sasaran yang akan mengikuti ujian ini.
           </p>
         </div>
 
