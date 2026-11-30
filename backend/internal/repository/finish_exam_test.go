@@ -2,10 +2,13 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -298,5 +301,161 @@ func TestSyncWhenRoomClosedEarlyFinalizesSubmission(t *testing.T) {
 	}
 	if status != "submitted" || correct != 2 || score != 100 {
 		t.Fatalf("jawaban tidak tersimpan saat ruangan ditutup: status=%s correct=%d score=%.2f", status, correct, score)
+	}
+}
+
+func TestSyncVersionGuardRejectsStaleSnapshot(t *testing.T) {
+	db, attemptIDs := newFinishExamFixture(t, 1, 0)
+	ctx := context.Background()
+	repo := NewExamCenterRepository(db)
+	attemptID := attemptIDs[0]
+
+	first, err := repo.SyncStudentAnswersBatch(ctx, attemptID, "", models.SyncStudentAnswersRequest{
+		Answers:             []models.StudentAnswerEntry{{QuestionID: "q1", SelectedKey: "A"}},
+		ExpectedSyncVersion: 1,
+	})
+	if err != nil {
+		t.Fatalf("sync pertama: %v", err)
+	}
+	if first.SyncVersion != 2 {
+		t.Fatalf("sync_version pertama = %d, ingin 2", first.SyncVersion)
+	}
+
+	stale, err := repo.SyncStudentAnswersBatch(ctx, attemptID, "", models.SyncStudentAnswersRequest{
+		Answers:             []models.StudentAnswerEntry{{QuestionID: "q1", SelectedKey: "B"}},
+		ExpectedSyncVersion: 1,
+	})
+	if err == nil || stale != nil {
+		t.Fatalf("sync lawas seharusnya ditolak, dapat resp=%+v err=%v", stale, err)
+	}
+	var conflict *models.SyncConflict
+	if !errors.As(err, &conflict) {
+		t.Fatalf("error bukan *SyncConflict: %T %v", err, err)
+	}
+	if conflict.CurrentVersion != 2 {
+		t.Fatalf("versi terbaru pada konflik = %d, ingin 2", conflict.CurrentVersion)
+	}
+	foundA := false
+	for _, ans := range conflict.SavedAnswers {
+		if ans.QuestionID == "q1" && ans.SelectedKey == "A" {
+			foundA = true
+		}
+	}
+	if !foundA {
+		t.Fatalf("snapshot konflik tidak memuat jawaban terbaru: %+v", conflict.SavedAnswers)
+	}
+
+	rebased, err := repo.SyncStudentAnswersBatch(ctx, attemptID, "", models.SyncStudentAnswersRequest{
+		Answers:             []models.StudentAnswerEntry{{QuestionID: "q1", SelectedKey: "B"}},
+		ExpectedSyncVersion: conflict.CurrentVersion,
+	})
+	if err != nil {
+		t.Fatalf("sync setelah rebase: %v", err)
+	}
+	if rebased.SyncVersion != 3 {
+		t.Fatalf("sync_version setelah rebase = %d, ingin 3", rebased.SyncVersion)
+	}
+
+	var selected string
+	var version int
+	var raw []byte
+	if err := db.QueryRow(ctx, `SELECT sync_version, student_answers FROM student_exam_attempts WHERE id = ?`, attemptID).Scan(&version, &raw); err != nil {
+		t.Fatalf("baca attempt: %v", err)
+	}
+	var store struct {
+		Answers []models.StudentAnswerEntry `json:"answers"`
+	}
+	if err := json.Unmarshal(raw, &store); err != nil {
+		t.Fatalf("parse jawaban: %v", err)
+	}
+	for _, ans := range store.Answers {
+		if ans.QuestionID == "q1" {
+			selected = ans.SelectedKey
+		}
+	}
+	if version != 3 || selected != "B" {
+		t.Fatalf("state akhir: version=%d selected=%q", version, selected)
+	}
+}
+
+func TestConcurrentSyncOnlyOneWriterWins(t *testing.T) {
+	const writers = 20
+	db, attemptIDs := newFinishExamFixture(t, 1, 0)
+	ctx := context.Background()
+	repo := NewExamCenterRepository(db)
+	attemptID := attemptIDs[0]
+
+	var wg sync.WaitGroup
+	results := make(chan error, writers)
+	for i := 0; i < writers; i++ {
+		wg.Add(1)
+		go func(idx int) {
+			defer wg.Done()
+			_, err := repo.SyncStudentAnswersBatch(ctx, attemptID, "", models.SyncStudentAnswersRequest{
+				Answers: []models.StudentAnswerEntry{{
+					QuestionID:  "q1",
+					SelectedKey: string(rune('A' + idx%2)),
+				}},
+				ExpectedSyncVersion: 1,
+			})
+			results <- err
+		}(i)
+	}
+	wg.Wait()
+	close(results)
+
+	successes, conflicts := 0, 0
+	for err := range results {
+		if err == nil {
+			successes++
+			continue
+		}
+		var conflict *models.SyncConflict
+		if errors.As(err, &conflict) {
+			conflicts++
+		} else {
+			t.Fatalf("error tak terduga: %v", err)
+		}
+	}
+	if successes != 1 || conflicts != writers-1 {
+		t.Fatalf("writers sukses=%d konflik=%d, ingin 1 dan %d", successes, conflicts, writers-1)
+	}
+
+	var version int
+	if err := db.QueryRow(ctx, `SELECT sync_version FROM student_exam_attempts WHERE id = ?`, attemptID).Scan(&version); err != nil {
+		t.Fatalf("baca versi akhir: %v", err)
+	}
+	if version != 2 {
+		t.Fatalf("sync_version akhir = %d, ingin 2", version)
+	}
+}
+
+func TestProctorUnlockReopensLockedAttempt(t *testing.T) {
+	db, attemptIDs := newFinishExamFixture(t, 1, 0)
+	ctx := context.Background()
+	attemptID := attemptIDs[0]
+	notes := "Buka kunci massal setelah WiFi pulih"
+
+	if _, err := db.Exec(ctx, `
+		UPDATE student_exam_attempts
+		SET attempt_status = 'locked_disconnect', device_fingerprint = 'pc-01'
+		WHERE id = ?`, attemptID); err != nil {
+		t.Fatalf("kunci attempt uji: %v", err)
+	}
+
+	repo := NewExamCenterRepository(db)
+	if err := repo.ProctorResetAction(ctx, attemptID, "unlock_exam", &notes); err != nil {
+		t.Fatalf("buka kunci: %v", err)
+	}
+
+	var status, storedNotes string
+	var fingerprint *string
+	if err := db.QueryRow(ctx, `
+		SELECT attempt_status, notes, device_fingerprint FROM student_exam_attempts WHERE id = ?`, attemptID,
+	).Scan(&status, &storedNotes, &fingerprint); err != nil {
+		t.Fatalf("baca attempt: %v", err)
+	}
+	if status != "in_progress" || fingerprint != nil || !strings.Contains(storedNotes, notes) {
+		t.Fatalf("unlock tidak lengkap: status=%s fingerprint=%v notes=%q", status, fingerprint, storedNotes)
 	}
 }

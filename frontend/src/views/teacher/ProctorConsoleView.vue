@@ -39,6 +39,7 @@ const viewMode = ref('grid') // 'grid' | 'table'
 // State Modal Aksi Reset
 const showResetModal = ref(false)
 const isSubmittingReset = ref(false)
+const isBulkUnlocking = ref(false)
 const targetStudent = ref(null)
 const resetActionType = ref('reset_login') // 'reset_login' | 'reset_exam'
 const resetReason = ref('')
@@ -301,6 +302,37 @@ const executeResetAction = async () => {
     toastStore.error('Gagal Reset', err.response?.data?.message || 'Terjadi kesalahan saat menerapkan aksi pengawas.')
   } finally {
     isSubmittingReset.value = false
+  }
+}
+
+// Buka semua kunci di ruangan ini dalam satu aksi (misalnya setelah WiFi pulih).
+const bulkUnlockLockedStudents = async () => {
+  if (lockedCount.value === 0 || isBulkUnlocking.value) return
+  isBulkUnlocking.value = true
+  try {
+    const attemptIDs = studentList.value
+      .filter((s) => s.attempt_status === 'locked_disconnect' && s.attempt_id)
+      .map((s) => s.attempt_id)
+
+    const res = await examCenterApi.bulkUnlockProctorAttempts({
+      attempt_ids: attemptIDs,
+      notes: 'Buka kunci massal setelah koneksi ruangan pulih / verifikasi workstation.'
+    })
+    const data = res.data?.data
+    const failed = data?.failed || []
+    toastStore.success(
+      'Buka Kunci Massal Selesai',
+      `${data?.success_count || 0} dari ${data?.requested_count || attemptIDs.length} sesi berhasil dibuka.`
+    )
+    if (failed.length > 0) {
+      toastStore.warning('Sebagian Sesi Gagal', `${failed.length} sesi gagal dibuka. Periksa kembali status peserta.`)
+    }
+    if (activeRoomId.value) await fetchConsoleData(activeRoomId.value)
+  } catch (err) {
+    console.error('Gagal membuka kunci massal:', err)
+    toastStore.error('Gagal Buka Kunci Massal', err.response?.data?.message || 'Terjadi kesalahan saat membuka kunci peserta.')
+  } finally {
+    isBulkUnlocking.value = false
   }
 }
 
@@ -832,6 +864,19 @@ const paginationPages = computed(() => {
             </div>
 
             <div class="flex items-center gap-2">
+              <!-- Buka Kunci Massal setelah WiFi/PC ruangan pulih -->
+              <button
+                v-if="lockedCount > 0"
+                type="button"
+                @click="bulkUnlockLockedStudents"
+                :disabled="isBulkUnlocking"
+                class="inline-flex items-center gap-1.5 px-3 py-1 rounded-md border border-emerald-200 bg-emerald-50 text-emerald-800 text-xs font-bold hover:bg-emerald-100 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+                title="Membuka kunci semua peserta berstatus locked_disconnect di ruangan ini sekaligus"
+              >
+                <RotateCcw class="w-3.5 h-3.5" :class="{ 'animate-spin': isBulkUnlocking }" />
+                <span>{{ isBulkUnlocking ? 'Membuka...' : `Buka Kunci Semua (${lockedCount})` }}</span>
+              </button>
+
               <!-- Input Pencarian Cepat -->
               <div class="relative w-full md:w-60">
                 <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-brand-muted pointer-events-none">

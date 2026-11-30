@@ -89,6 +89,7 @@ sebelum produksi. Detail: `docs/DATABASE_CBT.md`.
 ## 6. Kesiapan produksi — catatan jujur
 
 Fitur inti CBT sudah berjalan, tetapi masih ada utang teknis yang berdampak nyata:
-submit ujian belum transaksional, `sync_version` belum diverifikasi, dan sebagian rute
-memakai role `academic_admin`/`admin` yang tidak ada di seed. Lihat
-`docs/ROADMAP_CBT.md` untuk prioritas dan statusnya.
+submit ujian sudah transaksional/idempoten dan `sync_version` sudah diverifikasi,
+tetapi sebagian rute masih memakai role `academic_admin`/`admin` yang tidak ada di
+seed, dan stress 300 siswa belum dijalankan di VPS. Lihat `docs/ROADMAP_CBT.md`
+untuk prioritas dan statusnya.

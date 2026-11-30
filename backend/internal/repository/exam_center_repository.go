@@ -4386,7 +4386,7 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 		       es.duration_minutes, es.min_duration_minutes,
 		       sea.started_at, s.end_time, es.exam_date,
 		       es.instructions, es.randomize_questions, es.randomize_options,
-		       es.bank_soal_id, sea.attempt_status, sea.student_answers
+		       es.bank_soal_id, sea.attempt_status, sea.student_answers, sea.sync_version
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
 		JOIN exam_events ee ON es.event_id = ee.id
@@ -4421,7 +4421,7 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 		&resp.RoomName, &resp.SessionName, &resp.DurationMinutes, &resp.MinDurationMinutes,
 		&startedAtStr, &sessionEndTime, &examDateStr,
 		&instructions, &randomizeQuestions, &randomizeOptions,
-		&bankSoalID, &attemptStatus, &rawAnswers,
+		&bankSoalID, &attemptStatus, &rawAnswers, &resp.SyncVersion,
 	)
 	if err != nil {
 		if errors.Is(err, database.ErrNoRows) {
@@ -4587,7 +4587,7 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, attemptID, studentID string, req models.SyncStudentAnswersRequest) (*models.SyncStudentAnswersResponse, error) {
 	checkQuery := `
 		SELECT sea.attempt_status, sea.remaining_seconds, sea.student_answers,
-		       sea.total_questions, es.bank_soal_id, es.status,
+		       sea.total_questions, sea.sync_version, es.bank_soal_id, es.status,
 		       COALESCE(esr.room_status, 'standby')
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
@@ -4602,10 +4602,10 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 	}
 
 	var attemptStatus, schedStatus, roomStatus string
-	var currentRemSec, totalQuestions int
+	var currentRemSec, totalQuestions, currentVersion int
 	var rawAnswers []byte
 	var bankSoalID *string
-	err := r.db.Pool.QueryRow(ctx, checkQuery, args...).Scan(&attemptStatus, &currentRemSec, &rawAnswers, &totalQuestions, &bankSoalID, &schedStatus, &roomStatus)
+	err := r.db.Pool.QueryRow(ctx, checkQuery, args...).Scan(&attemptStatus, &currentRemSec, &rawAnswers, &totalQuestions, &currentVersion, &bankSoalID, &schedStatus, &roomStatus)
 	if err != nil {
 		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("sesi pengerjaan tidak ditemukan atau bukan milik Anda")
@@ -4618,6 +4618,7 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 			Success:       true,
 			SyncedCount:   0,
 			ServerTime:    time.Now().Format(time.RFC3339),
+			SyncVersion:   currentVersion,
 			ProctorAction: "submitted",
 		}, nil
 	}
@@ -4637,6 +4638,7 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 			Success:       true,
 			SyncedCount:   len(req.Answers),
 			ServerTime:    time.Now().Format(time.RFC3339),
+			SyncVersion:   currentVersion + 1,
 			ProctorAction: "submitted",
 		}, nil
 	}
@@ -4648,8 +4650,18 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 			Success:       false,
 			SyncedCount:   0,
 			ServerTime:    time.Now().Format(time.RFC3339),
+			SyncVersion:   currentVersion,
 			ProctorAction: proctorAction,
 		}, nil
+	}
+
+	// Optimistic locking: klien yang membawa versi lawas harus me-rebase dulu.
+	if req.ExpectedSyncVersion > 0 && req.ExpectedSyncVersion != currentVersion {
+		return nil, &models.SyncConflict{
+			CurrentVersion:   currentVersion,
+			SavedAnswers:     decodeAnswerEntries(rawAnswers),
+			RemainingSeconds: currentRemSec,
+		}
 	}
 
 	if req.TriggerLock && attemptStatus == "in_progress" {
@@ -4748,17 +4760,35 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 		return nil, fmt.Errorf("marshal jawaban: %w", err)
 	}
 
+	// Polling status (answers kosong) tidak boleh menggeser versi, jika tidak
+	// klien akan terus menerima konflik padahal tidak ada jawaban baru.
+	syncVersionSQL := "sync_version"
+	if len(req.Answers) > 0 || req.TriggerLock {
+		syncVersionSQL = "sync_version + 1"
+	}
 	updateQuery := `
 		UPDATE student_exam_attempts
 		SET student_answers = $1,
 		    total_answered = $2,
 		    remaining_seconds = $3,
-		    sync_version = sync_version + 1,
+		    sync_version = ` + syncVersionSQL + `,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $4
 		  AND attempt_status NOT IN ('submitted', 'terminated', 'disqualified')
 	`
-	if _, err := r.db.Pool.Exec(ctx, updateQuery, newJSONBytes, totalAnsweredCount, req.RemainingSeconds, attemptID); err != nil {
+	updateArgs := []interface{}{newJSONBytes, totalAnsweredCount, req.RemainingSeconds, attemptID}
+	if req.ExpectedSyncVersion > 0 {
+		updateQuery += " AND sync_version = $5"
+		updateArgs = append(updateArgs, req.ExpectedSyncVersion)
+	}
+	updateQuery += " RETURNING sync_version"
+
+	var newVersion int
+	if err := r.db.Write.QueryRowContext(ctx, updateQuery, updateArgs...).Scan(&newVersion); err != nil {
+		if req.ExpectedSyncVersion > 0 && errors.Is(err, database.ErrNoRows) {
+			// Writer lain menang di antara check dan UPDATE → kembalikan snapshot terbaru.
+			return nil, r.buildSyncConflict(ctx, attemptID, studentID)
+		}
 		return nil, fmt.Errorf("simpan sinkronisasi jawaban: %w", err)
 	}
 
@@ -4766,8 +4796,46 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 		Success:       true,
 		SyncedCount:   len(req.Answers),
 		ServerTime:    time.Now().Format(time.RFC3339),
+		SyncVersion:   newVersion,
 		ProctorAction: proctorAction,
 	}, nil
+}
+
+func decodeAnswerEntries(raw []byte) []models.StudentAnswerEntry {
+	if len(raw) == 0 {
+		return []models.StudentAnswerEntry{}
+	}
+	var store struct {
+		Answers []models.StudentAnswerEntry `json:"answers"`
+	}
+	if err := json.Unmarshal(raw, &store); err != nil || store.Answers == nil {
+		return []models.StudentAnswerEntry{}
+	}
+	return store.Answers
+}
+
+func (r *ExamCenterRepository) buildSyncConflict(ctx context.Context, attemptID, studentID string) error {
+	query := `
+		SELECT sync_version, student_answers, remaining_seconds
+		FROM student_exam_attempts
+		WHERE id = $1
+	`
+	args := []interface{}{attemptID}
+	if studentID != "" {
+		query += " AND student_id = $2"
+		args = append(args, studentID)
+	}
+
+	var version, remaining int
+	var raw []byte
+	if err := r.db.Pool.QueryRow(ctx, query, args...).Scan(&version, &raw, &remaining); err != nil {
+		return fmt.Errorf("baca snapshot konflik sinkronisasi: %w", err)
+	}
+	return &models.SyncConflict{
+		CurrentVersion:   version,
+		SavedAnswers:     decodeAnswerEntries(raw),
+		RemainingSeconds: remaining,
+	}
 }
 
 // submittedAttemptResponse mengembalikan nilai tersimpan saat klien mengulang submit

@@ -2,6 +2,7 @@ package handler
 
 import (
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 
@@ -601,6 +602,71 @@ func (h *ExamCenterHandler) ProctorResetAction(w http.ResponseWriter, r *http.Re
 	models.RespondSuccess(w, "Aksi reset pengawas berhasil diterapkan", nil)
 }
 
+// BulkProctorUnlock membuka kunci banyak attempt sekaligus. Dipakai setelah
+// WiFi ruangan pulih sehingga pengawas tidak perlu membuka satu per satu.
+func (h *ExamCenterHandler) BulkProctorUnlock(w http.ResponseWriter, r *http.Request) {
+	authUser := middleware.GetAuthUser(r)
+	var teacherProfileID string
+	if authUser != nil && !isSuperOrAcademicAdmin(authUser.Roles) {
+		tpID, err := h.service.GetTeacherProfileIDByUserID(r.Context(), authUser.UserID.String())
+		if err != nil {
+			models.RespondError(w, http.StatusForbidden, "Akses ditolak: profil guru tidak ditemukan", err.Error())
+			return
+		}
+		teacherProfileID = tpID
+	}
+
+	var req models.BulkProctorUnlockRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		models.RespondError(w, http.StatusBadRequest, "Format JSON tidak valid", err.Error())
+		return
+	}
+	if len(req.AttemptIDs) == 0 {
+		models.RespondError(w, http.StatusBadRequest, "Daftar attempt wajib diisi", nil)
+		return
+	}
+	if len(req.AttemptIDs) > 200 {
+		models.RespondError(w, http.StatusBadRequest, "Maksimal 200 attempt per aksi massal", nil)
+		return
+	}
+	if req.Notes != nil && strings.TrimSpace(*req.Notes) == "" {
+		req.Notes = nil
+	}
+
+	resp := models.BulkProctorUnlockResponse{RequestedCount: len(req.AttemptIDs)}
+	seen := make(map[string]bool, len(req.AttemptIDs))
+	for _, attemptID := range req.AttemptIDs {
+		attemptID = strings.TrimSpace(attemptID)
+		if attemptID == "" || seen[attemptID] {
+			continue
+		}
+		seen[attemptID] = true
+
+		if teacherProfileID != "" {
+			isAssigned, err := h.service.IsTeacherAssignedProctorForAttempt(r.Context(), attemptID, teacherProfileID)
+			if err != nil || !isAssigned {
+				resp.Failed = append(resp.Failed, models.BulkProctorUnlockFailure{
+					AttemptID: attemptID,
+					Reason:    "Anda bukan pengawas yang ditugaskan untuk ruangan peserta ini",
+				})
+				continue
+			}
+		}
+
+		if err := h.service.ProctorResetAction(r.Context(), attemptID, "unlock_exam", req.Notes); err != nil {
+			resp.Failed = append(resp.Failed, models.BulkProctorUnlockFailure{
+				AttemptID: attemptID,
+				Reason:    err.Error(),
+			})
+			continue
+		}
+		resp.SuccessCount++
+	}
+
+	resp.RequestedCount = len(seen)
+	models.RespondSuccess(w, "Aksi buka kunci massal selesai", resp)
+}
+
 func (h *ExamCenterHandler) SubmitBAP(w http.ResponseWriter, r *http.Request) {
 	scheduleRoomID := chi.URLParam(r, "scheduleRoomId")
 	authUser := middleware.GetAuthUser(r)
@@ -955,6 +1021,19 @@ func (h *ExamCenterHandler) SyncStudentAnswersBatch(w http.ResponseWriter, r *ht
 
 	resp, err := h.service.SyncStudentAnswersBatch(r.Context(), attemptID, studentID, req)
 	if err != nil {
+		var conflict *models.SyncConflict
+		if errors.As(err, &conflict) {
+			models.RespondJSON(w, http.StatusConflict, models.APIResponse{
+				Success: false,
+				Message: conflict.Error(),
+				Data: map[string]interface{}{
+					"sync_version":      conflict.CurrentVersion,
+					"saved_answers":     conflict.SavedAnswers,
+					"remaining_seconds": conflict.RemainingSeconds,
+				},
+			})
+			return
+		}
 		models.RespondError(w, http.StatusInternalServerError, err.Error(), nil)
 		return
 	}

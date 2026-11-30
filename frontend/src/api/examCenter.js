@@ -175,6 +175,10 @@ export const examCenterApi = {
     return apiClient.post(`/exam-center/proctor/attempts/${attemptId}/reset`, data)
   },
 
+  bulkUnlockProctorAttempts(data) {
+    return apiClient.post('/exam-center/proctor/attempts/bulk-unlock', data)
+  },
+
   submitBAP(scheduleRoomId, data) {
     return apiClient.post(`/exam-center/proctor/console/${scheduleRoomId}/submit-bap`, data)
   },

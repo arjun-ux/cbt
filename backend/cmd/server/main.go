@@ -303,6 +303,7 @@ func main() {
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Get("/proctor/console/{scheduleRoomId}", examCenterHandler.GetProctorConsoleData)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Put("/proctor/attempts/{attemptId}/attendance", examCenterHandler.UpdateStudentAttendance)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Post("/proctor/attempts/{attemptId}/reset", examCenterHandler.ProctorResetAction)
+			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Post("/proctor/attempts/bulk-unlock", examCenterHandler.BulkProctorUnlock)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Post("/proctor/console/{scheduleRoomId}/submit-bap", examCenterHandler.SubmitBAP)
 
 			// Portal Siswa: Ujian Aktif & Masuk Token

@@ -400,6 +400,24 @@ type ProctorResetActionRequest struct {
 	Notes  *string `json:"notes"`
 }
 
+// BulkProctorUnlockRequest dipakai pengawas untuk membuka banyak sesi sekaligus
+// setelah WiFi ruangan pulih (misalnya grace locked_disconnect berakhir massal).
+type BulkProctorUnlockRequest struct {
+	AttemptIDs []string `json:"attempt_ids"`
+	Notes      *string  `json:"notes,omitempty"`
+}
+
+type BulkProctorUnlockFailure struct {
+	AttemptID string `json:"attempt_id"`
+	Reason    string `json:"reason"`
+}
+
+type BulkProctorUnlockResponse struct {
+	RequestedCount int                        `json:"requested_count"`
+	SuccessCount   int                        `json:"success_count"`
+	Failed         []BulkProctorUnlockFailure `json:"failed,omitempty"`
+}
+
 type StudentAttendanceUpdateRequest struct {
 	AttendanceStatus string  `json:"attendance_status"` // pending, present, absent, sick, permit
 	Notes            *string `json:"notes"`
@@ -493,6 +511,7 @@ type StudentExamSheetResponse struct {
 	DeadlineAt         string                    `json:"deadline_at"`
 	RemainingSeconds   int                       `json:"remaining_seconds"`
 	AttemptStatus      string                    `json:"attempt_status"`
+	SyncVersion        int                       `json:"sync_version"`
 	Instructions       *string                   `json:"instructions"`
 	Questions          []StudentExamQuestionItem `json:"questions"`
 	SavedAnswers       []StudentAnswerEntry      `json:"saved_answers"`
@@ -504,6 +523,7 @@ type SyncStudentAnswersRequest struct {
 	CurrentQuestionIndex int                  `json:"current_question_index"`
 	ViolationCount       int                  `json:"violation_count"`
 	RemainingSeconds     int                  `json:"remaining_seconds"`
+	ExpectedSyncVersion  int                  `json:"expected_sync_version,omitempty"`
 	TriggerLock          bool                 `json:"trigger_lock,omitempty"`
 	ViolationReason      string               `json:"violation_reason,omitempty"`
 }
@@ -518,7 +538,20 @@ type SyncStudentAnswersResponse struct {
 	Success       bool   `json:"success"`
 	SyncedCount   int    `json:"synced_count"`
 	ServerTime    string `json:"server_time"`
-	ProctorAction string `json:"proctor_action"` // "active", "reset_required", "disqualified"
+	SyncVersion   int    `json:"sync_version"`
+	ProctorAction string `json:"proctor_action"` // "active", "reset_required", "disqualified", "submitted"
+}
+
+// SyncConflict dikirim sebagai HTTP 409 ketika versi jawaban klien tertinggal.
+// Klien wajib me-rebase memakai saved_answers sebelum mengirim ulang snapshot.
+type SyncConflict struct {
+	CurrentVersion   int                  `json:"sync_version"`
+	SavedAnswers     []StudentAnswerEntry `json:"saved_answers"`
+	RemainingSeconds int                  `json:"remaining_seconds"`
+}
+
+func (e *SyncConflict) Error() string {
+	return "Versi jawaban kedaluwarsa; muat ulang snapshot terbaru sebelum menyinkronkan"
 }
 
 type FinishStudentExamRequest struct {

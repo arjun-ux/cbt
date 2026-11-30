@@ -57,8 +57,23 @@ const minDurationInterval = ref(null)
 const isOnline = ref(navigator.onLine)
 const syncStatus = ref('synced') // 'synced', 'syncing', 'dirty', 'offline', 'error'
 const lastSyncedAt = ref(null)
+const syncVersion = ref(0)
 const debounceSyncTimer = ref(null)
 const periodicSyncTimer = ref(null)
+let syncRetryTimer = null
+let syncConflictRetries = 0
+
+// Grace WiFi: jangan langsung mengunci siswa saat koneksi sempat putus.
+const OFFLINE_GRACE_MS = 12000
+const offlineGraceSeconds = ref(0)
+let offlineGraceTimer = null
+let lockReportedToServer = false
+let reportingLockToServer = false
+
+// Pemulihan jawaban lokal setelah F5 / crash browser.
+const showLocalRecoveryModal = ref(false)
+const localRecoveryCount = ref(0)
+let pendingLocalAnswers = {}
 
 // State Keamanan Ujian (Auto-Fullscreen, Tab Switching, Pelanggaran)
 const violationCount = ref(0)
@@ -180,6 +195,30 @@ const timerBadgeClass = computed(() => {
   return 'bg-slate-50 text-slate-800 border-slate-200'
 })
 
+const syncIndicatorText = computed(() => {
+  if (!isOnline.value) return 'Lokal'
+  if (syncStatus.value === 'synced') return 'Tersimpan'
+  if (syncStatus.value === 'syncing') return 'Sinkron...'
+  if (syncStatus.value === 'error') return 'Gagal Kirim'
+  return 'Lokal'
+})
+
+const syncIndicatorTitle = computed(() => {
+  if (!isOnline.value) {
+    return offlineGraceSeconds.value > 0
+      ? `Koneksi terputus. Toleransi ${offlineGraceSeconds.value} detik sebelum sesi ditandai terkunci; jawaban aman di perangkat.`
+      : 'Koneksi terputus. Jawaban aman di perangkat lokal dan akan dikirim saat koneksi pulih.'
+  }
+  if (syncStatus.value === 'synced') {
+    return lastSyncedAt.value
+      ? `Tersimpan aman di server pukul ${lastSyncedAt.value.toLocaleTimeString('id-ID')}`
+      : 'Tersimpan aman di server'
+  }
+  if (syncStatus.value === 'syncing') return 'Sedang mengirim jawaban ke server'
+  if (syncStatus.value === 'error') return 'Pengiriman gagal. Sistem mencoba ulang otomatis; jawaban tetap aman di perangkat.'
+  return 'Tersimpan di perangkat lokal, menunggu pengiriman ke server'
+})
+
 // ============================================================================
 // 1. INISIALISASI & RESTORE DATA (HYBRID OFFLINE-FIRST)
 // ============================================================================
@@ -193,6 +232,8 @@ const loadExamSheet = async () => {
     questions.value = data.questions || []
     deadlineAt.value = data.deadline_at
     minDurationMinutes.value = data.min_duration_minutes || 0
+    syncVersion.value = data.sync_version || 1
+    syncConflictRetries = 0
 
     if (data.started_at) {
       startedAtTime.value = new Date(data.started_at)
@@ -210,7 +251,9 @@ const loadExamSheet = async () => {
       }
     }
 
-    // 2. Timpa dengan cache lokal jika ada delta di LocalStorage
+    // 2. Bandingkan cache lokal dengan snapshot server. Jika ada jawaban lokal
+    //    yang lebih baru, minta keputusan siswa sebelum menimpanya.
+    const newerLocal = {}
     try {
       const cached = localStorage.getItem(storageKey.value)
       if (cached) {
@@ -219,10 +262,7 @@ const loadExamSheet = async () => {
           if (localAns && localAns.answered_at) {
             const serverAns = mapped[qId]
             if (!serverAns || new Date(localAns.answered_at) > new Date(serverAns.answered_at || 0)) {
-              mapped[qId] = {
-                ...localAns,
-                dirty: localAns.dirty !== false
-              }
+              newerLocal[qId] = localAns
             }
           }
         }
@@ -230,6 +270,10 @@ const loadExamSheet = async () => {
     } catch (e) {
       console.warn('Gagal memuat cache lokal:', e)
     }
+
+    pendingLocalAnswers = newerLocal
+    localRecoveryCount.value = Object.keys(newerLocal).length
+    showLocalRecoveryModal.value = localRecoveryCount.value > 0
 
     // Pastikan setiap butir soal memiliki entri data
     for (const q of questions.value) {
@@ -248,14 +292,17 @@ const loadExamSheet = async () => {
     }
 
     answersMap.value = mapped
-    saveToLocalStorage()
+    // Jangan timpa cache lokal sebelum siswa memutuskan pemulihan jawaban.
+    if (localRecoveryCount.value === 0) saveToLocalStorage()
 
     // Preload bertahap media stimulus (windowed 4 soal pertama) untuk efisiensi bandwidth
     preloadWindowMedia(0, 4)
     startTrickleBackgroundQueue()
 
-    // Periksa apakah sesi pengerjaan terkunci dari server
+    // Periksa apakah sesi pengerjaan terkunci dari server. Jika terkunci,
+    // jawaban lokal langsung dipulihkan agar tidak tertahan di balik overlay kunci.
     if (data.attempt_status === 'locked_disconnect') {
+      if (localRecoveryCount.value > 0) applyLocalRecovery()
       triggerHardLockout('Sesi pengerjaan Anda dalam kondisi terkunci karena pelanggaran disiplin ujian.')
     }
 
@@ -278,6 +325,39 @@ const saveToLocalStorage = () => {
   } catch (e) {
     console.warn('Gagal menyimpan ke LocalStorage:', e)
   }
+}
+
+const applyLocalRecovery = async () => {
+  let restored = 0
+  for (const [qId, localAns] of Object.entries(pendingLocalAnswers)) {
+    const serverAns = answersMap.value[qId]
+    if (!serverAns || !serverAns.answered_at || new Date(localAns.answered_at) >= new Date(serverAns.answered_at)) {
+      answersMap.value[qId] = { ...localAns, dirty: true }
+      restored++
+    }
+  }
+  pendingLocalAnswers = {}
+  localRecoveryCount.value = 0
+  showLocalRecoveryModal.value = false
+  answersMap.value = { ...answersMap.value }
+  saveToLocalStorage()
+
+  if (restored > 0) {
+    syncStatus.value = 'dirty'
+    triggerDebouncedSync()
+    toastStore.success(
+      'Jawaban Lokal Dipulihkan',
+      `${restored} jawaban dari perangkat ini lebih baru dan akan segera disinkronkan ke server.`
+    )
+  }
+}
+
+const discardLocalRecovery = () => {
+  pendingLocalAnswers = {}
+  localRecoveryCount.value = 0
+  showLocalRecoveryModal.value = false
+  saveToLocalStorage()
+  toastStore.info('Menggunakan Data Server', 'Cache lokal lama dibuang. Lembar ujian sekarang mengikuti data terbaru di server.')
 }
 
 // ============================================================================
@@ -642,6 +722,29 @@ const triggerDebouncedSync = () => {
   }, 4000)
 }
 
+const scheduleSyncRetry = () => {
+  if (syncRetryTimer) return
+  const delay = 2000 + Math.floor(Math.random() * 1500)
+  syncRetryTimer = setTimeout(() => {
+    syncRetryTimer = null
+    if (navigator.onLine && !isHardLocked.value && !isDisqualified.value) {
+      performSync(true)
+    }
+  }, delay)
+}
+
+const rebaseAfterConflict = (conflict) => {
+  const serverAnswers = conflict?.saved_answers || []
+  for (const ans of serverAnswers) {
+    const local = answersMap.value[ans.question_id]
+    if (!local || !local.answered_at || new Date(ans.answered_at || 0) >= new Date(local.answered_at)) {
+      answersMap.value[ans.question_id] = { ...ans, dirty: false }
+    }
+  }
+  if (conflict?.sync_version) syncVersion.value = conflict.sync_version
+  saveToLocalStorage()
+}
+
 const performSync = async (forceAll = false) => {
   if (!navigator.onLine) {
     syncStatus.value = 'offline'
@@ -676,11 +779,26 @@ const performSync = async (forceAll = false) => {
       total_answered: answeredCount.value,
       current_question_index: currentQuestionIndex.value,
       violation_count: violationCount.value,
-      remaining_seconds: remainingSeconds.value
+      remaining_seconds: remainingSeconds.value,
+      expected_sync_version: syncVersion.value
     }
 
     const res = await examCenterApi.syncExamAnswersBatch(attemptId.value, payload)
     const data = res.data?.data
+
+    syncConflictRetries = 0
+    if (syncRetryTimer) {
+      clearTimeout(syncRetryTimer)
+      syncRetryTimer = null
+    }
+    if (!isOnline.value) {
+      isOnline.value = true
+      clearOfflineGrace()
+      toastStore.success('Server Terhubung Kembali', 'Jawaban berhasil dikirim ulang ke server.')
+    } else {
+      clearOfflineGrace()
+    }
+    if (data?.sync_version) syncVersion.value = data.sync_version
 
     for (const item of dirtyAnswers) {
       if (answersMap.value[item.question_id]) {
@@ -703,11 +821,38 @@ const performSync = async (forceAll = false) => {
       handleProctorUnlock()
     }
   } catch (err) {
+    if (err.response?.status === 409) {
+      rebaseAfterConflict(err.response?.data?.data)
+      syncConflictRetries++
+      if (syncConflictRetries <= 2) {
+        syncStatus.value = 'syncing'
+        debounceSyncTimer.value = setTimeout(() => {
+          debounceSyncTimer.value = null
+          performSync(true)
+        }, 300 + Math.floor(Math.random() * 300))
+      } else {
+        syncStatus.value = 'error'
+        toastStore.warning(
+          'Sinkronisasi Perlu Perhatian',
+          'Versi jawaban terus berubah. Jawaban lokal tetap aman dan dikirim ulang saat koneksi stabil.'
+        )
+      }
+      return
+    }
+
     console.warn('Gagal sinkronisasi batch ke backend:', err)
-    if (!navigator.onLine) {
+    // navigator.onLine bisa tetap true saat WiFi berhubung tapi server tidak
+    // terjangkau. Perlakukan error jaringan tanpa respons sebagai koneksi putus.
+    if (!err.response && !isHardLocked.value && !isDisqualified.value && !offlineGraceTimer) {
+      isOnline.value = false
+      syncStatus.value = 'offline'
+      startOfflineGrace()
+      toastStore.warning('Server Tidak Terjangkau', 'Jawaban aman di perangkat lokal. Toleransi koneksi dimulai.')
+    } else if (!isOnline.value || !navigator.onLine) {
       syncStatus.value = 'offline'
     } else {
       syncStatus.value = 'error'
+      scheduleSyncRetry()
     }
   }
 }
@@ -1019,22 +1164,32 @@ const setFontSize = (size) => {
   fontSizeMode.value = size
 }
 
-const triggerHardLockout = async (reason) => {
-  if (isHardLocked.value) return
-  isHardLocked.value = true
-  lockoutReason.value = reason || 'Terdeteksi pelanggaran disiplin ujian.'
-  showTabViolationModal.value = false
-
+const reportLockoutToServer = async () => {
+  if (!isHardLocked.value || lockReportedToServer || reportingLockToServer) return
+  reportingLockToServer = true
   try {
     await examCenterApi.reportExamViolationLock(attemptId.value, {
       violation_count: violationCount.value,
       reason: lockoutReason.value,
       remaining_seconds: remainingSeconds.value
     })
+    lockReportedToServer = true
   } catch (err) {
+    // Saat WiFi putus, laporan ditunda sampai handleOnline dipanggil.
     console.warn('Gagal melaporkan lockout ke server:', err)
+  } finally {
+    reportingLockToServer = false
   }
+}
 
+const triggerHardLockout = async (reason) => {
+  if (isHardLocked.value) return
+  isHardLocked.value = true
+  lockReportedToServer = false
+  lockoutReason.value = reason || 'Terdeteksi pelanggaran disiplin ujian.'
+  showTabViolationModal.value = false
+
+  await reportLockoutToServer()
   startLockHeartbeat()
 }
 
@@ -1055,7 +1210,14 @@ const startLockHeartbeat = () => {
       })
       const data = res.data?.data
       if (data?.proctor_action === 'active') {
-        handleProctorUnlock()
+        // Jangan anggap sudah dibuka sebelum server menerima laporan kunci.
+        if (lockReportedToServer) {
+          handleProctorUnlock()
+        } else {
+          await reportLockoutToServer()
+        }
+      } else if (data?.proctor_action === 'submitted') {
+        await finalizeClosedSession('Sesi ujian telah resmi diselesaikan dan ditutup oleh pengawas ruangan.')
       } else if (data?.proctor_action === 'disqualified') {
         stopLockHeartbeat()
         isHardLocked.value = false
@@ -1078,6 +1240,7 @@ const stopLockHeartbeat = () => {
 const handleProctorUnlock = () => {
   stopLockHeartbeat()
   isHardLocked.value = false
+  lockReportedToServer = false
   lockoutReason.value = ''
   toastStore.success('Ujian Dibuka Kembali', 'Pengawas telah membuka kunci ujian Anda. Selamat melanjutkan pengerjaan.')
   try {
@@ -1102,7 +1265,14 @@ const checkLockStatusNow = async () => {
     })
     const data = res.data?.data
     if (data?.proctor_action === 'active') {
-      handleProctorUnlock()
+      if (lockReportedToServer) {
+        handleProctorUnlock()
+      } else {
+        await reportLockoutToServer()
+        toastStore.info('Menunggu Pengawas', 'Laporan kunci sedang dikirim ulang. Harap lapor ke pengawas di ruangan.')
+      }
+    } else if (data?.proctor_action === 'submitted') {
+      await finalizeClosedSession('Sesi ujian telah resmi diselesaikan dan ditutup oleh pengawas ruangan.')
     } else {
       toastStore.info('Masih Terkunci', 'Pengawas belum menyetujui pembukaan kunci di konsol pengawas. Harap lapor ke pengawas di ruangan.')
     }
@@ -1223,9 +1393,36 @@ const handleCopy = (e) => {
   }
 }
 
+const clearOfflineGrace = () => {
+  if (offlineGraceTimer) {
+    clearInterval(offlineGraceTimer)
+    offlineGraceTimer = null
+  }
+  offlineGraceSeconds.value = 0
+}
+
+const startOfflineGrace = () => {
+  clearOfflineGrace()
+  const startedAt = Date.now()
+  offlineGraceSeconds.value = Math.ceil(OFFLINE_GRACE_MS / 1000)
+  offlineGraceTimer = setInterval(() => {
+    const elapsed = Date.now() - startedAt
+    const remaining = Math.max(0, Math.ceil((OFFLINE_GRACE_MS - elapsed) / 1000))
+    offlineGraceSeconds.value = remaining
+    if (elapsed >= OFFLINE_GRACE_MS) {
+      clearOfflineGrace()
+      if (!isHardLocked.value && !isDisqualified.value) {
+        triggerHardLockout('Koneksi ujian terputus lebih dari 12 detik. Hubungi pengawas ruangan setelah jaringan pulih.')
+      }
+    }
+  }, 500)
+}
+
 const handleOnline = () => {
   isOnline.value = true
+  clearOfflineGrace()
   toastStore.success('Koneksi Pulih', 'Perangkat kembali terhubung. Menyinkronkan jawaban ke server...')
+  if (isHardLocked.value && !lockReportedToServer) reportLockoutToServer()
   performSync(true)
   startTrickleBackgroundQueue()
 }
@@ -1234,7 +1431,11 @@ const handleOffline = () => {
   isOnline.value = false
   syncStatus.value = 'offline'
   stopTrickleQueue()
-  toastStore.warning('Koneksi Terputus', 'Bekerja dalam Mode Offline. Semua jawaban Anda tersimpan aman di perangkat lokal.')
+  toastStore.warning(
+    'Koneksi Terputus',
+    `Bekerja dalam Mode Offline. Jawaban aman di perangkat lokal; toleransi ${OFFLINE_GRACE_MS / 1000} detik sebelum sesi ditandai terkunci.`
+  )
+  if (!isHardLocked.value && !isDisqualified.value) startOfflineGrace()
 }
 
 const handleBeforeUnload = (e) => {
@@ -1287,6 +1488,8 @@ onUnmounted(() => {
   if (minDurationInterval.value) clearInterval(minDurationInterval.value)
   if (debounceSyncTimer.value) clearTimeout(debounceSyncTimer.value)
   if (periodicSyncTimer.value) clearInterval(periodicSyncTimer.value)
+  if (syncRetryTimer) clearTimeout(syncRetryTimer)
+  clearOfflineGrace()
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
   window.removeEventListener('keydown', handleKeyDown, { capture: true })
   window.removeEventListener('blur', handleWindowBlur)
@@ -1308,10 +1511,15 @@ onUnmounted(() => {
     >
       <div class="flex items-center gap-2">
         <WifiOff class="w-4 h-4 shrink-0 animate-pulse" />
-        <span>Mode Offline: Koneksi server terputus. Seluruh jawaban dan stimulus soal tetap tersimpan aman di perangkat lokal.</span>
+        <span v-if="offlineGraceSeconds > 0">
+          Mode Offline: jawaban aman di perangkat. Toleransi koneksi {{ offlineGraceSeconds }} detik sebelum sesi ditandai terkunci; sambungkan WiFi sekarang untuk menghindari kunci.
+        </span>
+        <span v-else>
+          Mode Offline: Koneksi server terputus. Seluruh jawaban dan stimulus soal tetap tersimpan aman di perangkat lokal.
+        </span>
       </div>
       <span class="text-[11px] font-bold uppercase tracking-wider bg-amber-600/30 px-2 py-0.5 rounded">
-        Offline Cache Aktif
+        {{ offlineGraceSeconds > 0 ? `Grace ${offlineGraceSeconds}s` : 'Offline Cache Aktif' }}
       </span>
     </div>
 
@@ -1380,14 +1588,14 @@ onUnmounted(() => {
         <!-- Status Sync: TAMPIL DI SEMUA RESOLUSI (DESKTOP & MOBILE) -->
         <div
           class="flex items-center gap-1.5 text-xs font-semibold px-2.5 py-1 rounded-lg border bg-slate-50 border-slate-200 text-slate-700 shadow-2xs"
-          :title="syncStatus === 'synced' ? 'Tersimpan aman di server' : syncStatus === 'syncing' ? 'Sedang mengirim ke server' : 'Tersimpan di perangkat lokal'"
+          :title="syncIndicatorTitle"
         >
           <span
             class="w-2 h-2 rounded-full shrink-0"
-            :class="isOnline ? (syncStatus === 'synced' ? 'bg-emerald-500' : syncStatus === 'syncing' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500') : 'bg-amber-500'"
+            :class="!isOnline || syncStatus === 'error' ? 'bg-amber-500 animate-pulse' : syncStatus === 'synced' ? 'bg-emerald-500' : syncStatus === 'syncing' ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'"
           ></span>
           <span class="text-[11px] hidden xs:inline">
-            {{ isOnline ? (syncStatus === 'synced' ? 'Tersimpan' : syncStatus === 'syncing' ? 'Sinkron...' : 'Lokal') : 'Lokal' }}
+            {{ syncIndicatorText }}
           </span>
         </div>
 
@@ -2050,6 +2258,49 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- PEMULIHAN JAWABAN LOKAL SETELAH F5 / BROWSER CRASH -->
+    <BaseModal
+      :show="showLocalRecoveryModal"
+      @close="discardLocalRecovery"
+      maxWidth="max-w-md"
+      title="Pulihkan Jawaban dari Perangkat Ini?"
+    >
+      <div class="space-y-4">
+        <div class="p-4 rounded-xl bg-amber-50 border border-amber-200 text-amber-950 flex items-start gap-3">
+          <RotateCcw class="w-5 h-5 text-amber-600 shrink-0 mt-0.5" />
+          <div class="text-xs leading-relaxed space-y-1">
+            <p class="font-bold text-sm">Ditemukan {{ localRecoveryCount }} jawaban lokal yang lebih baru.</p>
+            <p>
+              Jawaban ini kemungkinan berasal dari sesi sebelum halaman dimuat ulang atau koneksi terputus. Pilih
+              <strong>Gunakan Jawaban Perangkat</strong> agar jawaban tersebut dikirim ulang ke server.
+            </p>
+          </div>
+        </div>
+        <p class="text-[11px] text-slate-500 leading-relaxed">
+          Jika Anda memilih data server, cache lokal yang lebih lama akan dibuang dan tidak dapat dipulihkan.
+        </p>
+      </div>
+
+      <template #footer>
+        <div class="flex flex-col sm:flex-row justify-end gap-2 w-full">
+          <button
+            type="button"
+            @click="discardLocalRecovery"
+            class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
+          >
+            Abaikan, Pakai Data Server
+          </button>
+          <button
+            type="button"
+            @click="applyLocalRecovery"
+            class="px-4 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 transition-colors cursor-pointer shadow-xs"
+          >
+            Gunakan Jawaban Perangkat
+          </button>
+        </div>
+      </template>
+    </BaseModal>
 
     <!-- 8. OVERLAY ZOOM GAMBAR STIMULUS -->
     <div

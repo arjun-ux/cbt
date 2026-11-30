@@ -433,8 +433,8 @@ flowchart LR
 - Sederhanakan `assessment_*` menjadi `question_bank_*`.
 - Perbaiki `exam_center_repository.go`:
   - Hapus query fallback ke tabel `courses`.
-  - Pasang transaksi database `BeginTx` pada `FinishStudentExam`.
-  - Pasang verifikasi `sync_version` pada `SyncStudentAnswersBatch`.
+  - ~~Pasang transaksi database `BeginTx` pada `FinishStudentExam`.~~ **Selesai.**
+  - ~~Pasang verifikasi `sync_version` pada `SyncStudentAnswersBatch`.~~ **Selesai** (HTTP 409 + snapshot terbaru).
 - Hapus seluruh *hardcode*:
   - Jadikan tingkat kelas fleksibel (1–13) di `user_service.go`.
   - Buat helper reusable `resolveStudentID`.
@@ -460,7 +460,7 @@ flowchart LR
 |---|---|---|
 | Fase 0 | **Selesai** | Backup + commit baseline + commit pengamanan WIP |
 | Fase 1 | **Selesai** | Driver pure-Go, WAL, dual-pool, seeder SQLite aktif |
-| Fase 2 | **Sebagian** | Modul/rute LMS sudah hilang; **belum**: transaksi `BeginTx` di `FinishStudentExam`, verifikasi `sync_version`, helper `resolveStudentID`, penghapusan bypass teacher, password CSV hardcoded |
+| Fase 2 | **Sebagian** | Modul/rute LMS sudah hilang; transaksi `FinishStudentExam` dan verifikasi `sync_version` selesai; **belum**: helper `resolveStudentID`, penghapusan bypass teacher, password CSV hardcoded |
 | Fase 3 | **Sebagian** | UI/rute CBT aktif; **belum**: dekomposisi `StudentExamWorkspaceView.vue` dan LRU cache KaTeX |
 | Fase 4 | **Sebagian** | `sqlite_test.go` + `shuffle_test.go` + smoke test `cmd/test_cbt_flow`; **belum**: unit test skor/OMML dan stress test 300 siswa |
 

@@ -99,9 +99,10 @@ flowchart LR
 
 ## 6. Status transisi yang perlu diwaspadai
 
-- Submit belum transaksional dan `sync_version` belum diverifikasi
-  (lihat `docs/ROADMAP_CBT.md` P0). Karena itu, alur di atas **belum dinyatakan
-  aman untuk 300 siswa submit serentak**.
+- Submit sudah transaksional/idempoten dan `sync_version` sudah diverifikasi
+  dengan HTTP 409 + snapshot terbaru (lihat `docs/ROADMAP_CBT.md` P0). Uji 100
+  submit serentak lulus, tetapi alur di atas **belum dinyatakan aman untuk 300
+  siswa** sampai stress test VPS dijalankan.
 - Route masih menyebut role `academic_admin`/`admin` di beberapa tempat, padahal
   seed hanya membuat 3 role.
 - Token JWT memakai issuer `cbt-platform` dan `APP_SECRET` dari `.env`; perubahan

@@ -24,9 +24,9 @@ Commit cleanup yang sudah masuk Branch:
 |---|---|---|
 | 0 — Backup & VCS | **Selesai** | `Lms_backup_pre_cleanup.zip` (56 MB), git aktif, baseline `37c132c` |
 | 1 — Engine SQLite | **Selesai** | `modernc.org/sqlite`, WAL, dual-pool, seeder `--fresh` |
-| 2 — Backend core | **Sebagian** | Modul LMS hilang; submit transaksional & idempoten sudah, `sync_version` belum |
-| 3 — Frontend | **Sebagian** | Rute LMS hilang; retry submit dengan jitter sudah, workspace masih monolitik & KaTeX tanpa cache |
-| 4 — Testing | **Sebagian** | 6 unit test + 1 smoke test; stress submit 100 attempt lulus (0 `SQLITE_BUSY`), target 300 belum |
+| 2 — Backend core | **Sebagian** | Modul LMS hilang; submit transaksional/idempoten dan `sync_version` sudah diverifikasi |
+| 3 — Frontend | **Sebagian** | Rute LMS hilang; retry submit, recovery jawaban lokal, grace WiFi, dan indikator sync sudah; workspace masih monolitik & KaTeX tanpa cache |
+| 4 — Testing | **Sebagian** | 10 unit test + 1 smoke test; stress submit 100 attempt dan uji konkurensi `sync_version` lulus (0 `SQLITE_BUSY`), target 300 belum |
 
 ## 3. Utang teknis prioritas
 
@@ -37,9 +37,20 @@ Commit cleanup yang sudah masuk Branch:
    sync terlambat tidak menimpa nilai, serta finalisasi otomatis jika pengawas
    menutup ruangan lebih awal (cache klien baru dihapus setelah submit sukses).
    Uji konkurensi 100 submit lulus.
-2. **Verifikasi `sync_version`.** `SyncStudentAnswersBatch` hanya melakukan
-   `sync_version = sync_version + 1` tanpa `WHERE sync_version = <versi>`.
-   Optimistic locking belum efektif; jawaban lama bisa menimpa yang baru.
+2. ~~**Verifikasi `sync_version`.**~~ **Selesai.** `SyncStudentAnswersBatch`
+   menerima `expected_sync_version`, memakai `UPDATE ... AND sync_version = $5
+   RETURNING sync_version`, dan mengembalikan HTTP 409 + snapshot terbaru
+   (`saved_answers`, `remaining_seconds`) saat versi lawas datang. Klien
+   me-rebase dengan jawaban lokal yang lebih baru lalu mengirim ulang snapshot.
+   Sinyal lock/polling dengan `answers` kosong tidak menaikkan versi.
+
+   **Toleransi WiFi.** Klien memberi grace 12 detik sebelum sesi ditandai
+   `locked_disconnect`; jika koneksi pulih dalam grace, kunci dibatalkan. Saat
+   laporan kunci gagal karena WiFi putus, pengiriman diulang setelah koneksi
+   pulih. Pengawas bisa membuka semua kunci ruangan sekaligus lewat tombol
+   **Buka Kunci Semua** (`POST /proctor/attempts/bulk-unlock`, maks. 200 attempt).
+   Indikator sinkronisasi kini membedakan `Tersimpan`, `Sinkron...`, `Gagal Kirim`,
+   dan `Lokal`, serta menampilkan sisa grace di banner offline.
 3. **Role tidak konsisten.** Beberapa rute memakai `academic_admin`/`admin`,
    sementara seed hanya membuat `super_admin`, `teacher`, `student` → risiko 403.
    Putihkan satu daftar peran dan samakan di route + seeder.
@@ -86,7 +97,7 @@ Commit cleanup yang sudah masuk Branch:
 ## 4. Definition of done untuk Hari-H ujian
 
 - [ ] Submit 300 attempt serentak: 0 `SQLITE_BUSY`, 0 duplikat skor.
-- [ ] Sinkronisasi jawaban menolak versi lawas (`sync_version`).
+- [x] Sinkronisasi jawaban menolak versi lawas (`sync_version`) dengan HTTP 409 + snapshot terbaru.
 - [ ] Semua endpoint bisa diakses oleh 3 role yang benar-benar ada.
 - [ ] `APP_SECRET`, password admin, dan password CSV tidak memakai nilai bawaan.
 - [ ] 66 gambar soal dirujuk dan semua file hadir.
