@@ -26,10 +26,10 @@ vendor/
 *.sqlite
 *.sqlite3
 
-# Temporary & Upload files
-uploads/tmp_*
-backend/uploads/tmp_*
-backend/backend/uploads/tmp_*
+# Upload hasil unggahan runtime - tidak disimpan di git
+uploads/
+backend/uploads/
+backend/backend/uploads/
 
 # Python caches
 __pycache__/
