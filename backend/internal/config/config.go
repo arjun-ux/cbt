@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/joho/godotenv"
@@ -18,6 +19,10 @@ type Config struct {
 	DBPath               string
 	DefaultAdminEmail    string
 	DefaultAdminPassword string
+
+	// CORSAllowedOrigins berisi origin yang boleh memanggil API dari browser.
+	// Kosong berarti hanya same-origin yang diperbolehkan (nginx / Vite proxy).
+	CORSAllowedOrigins []string
 
 	// Login serentak: bcrypt cost lebih rendah, verifikasi dibatasi konkurensinya,
 	// dan percobaan gagal dibatasi per IP serta per akun.
@@ -67,6 +72,7 @@ func LoadConfig() (*Config, error) {
 		DBPath:               resolvedDBPath,
 		DefaultAdminEmail:    getEnv("DEFAULT_ADMIN_EMAIL", "admin@cbt.sch.id"),
 		DefaultAdminPassword: getEnv("DEFAULT_ADMIN_PASSWORD", "Admin123!"),
+		CORSAllowedOrigins:   parseAllowedOrigins(os.Getenv("CORS_ALLOWED_ORIGINS")),
 
 		BCryptCost:             getEnvInt("BCRYPT_COST", 10),
 		LoginBcryptConcurrency: getEnvInt("LOGIN_BCRYPT_CONCURRENCY", 4),
@@ -76,6 +82,18 @@ func LoadConfig() (*Config, error) {
 	}
 
 	return cfg, nil
+}
+
+// parseAllowedOrigins memecah daftar origin yang dipisah koma. Origin kosong
+// dibuang; hasil kosong berarti tidak ada akses lintas-domain yang diizinkan.
+func parseAllowedOrigins(raw string) []string {
+	origins := make([]string, 0)
+	for _, part := range strings.Split(raw, ",") {
+		if origin := strings.TrimSpace(part); origin != "" {
+			origins = append(origins, origin)
+		}
+	}
+	return origins
 }
 
 func resolveProjectRelativePath(rel string) string {

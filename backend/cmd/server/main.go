@@ -115,9 +115,12 @@ func main() {
 	r.Use(chimw.Recoverer)
 	r.Use(chimw.Timeout(60 * time.Second))
 
-	// CORS Configuration (Mendukung akses lokal dan browser)
+	// CORS Configuration.
+	// Frontend disajikan same-origin lewat nginx (produksi) atau Vite proxy
+	// (development), sehingga daftar origin boleh kosong. Origin ditambahkan
+	// hanya bila frontend benar-benar di-host di domain lain.
 	r.Use(cors.Handler(cors.Options{
-		AllowedOrigins:   []string{"*"},
+		AllowedOrigins:   cfg.CORSAllowedOrigins,
 		AllowedMethods:   []string{"GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"},
 		AllowedHeaders:   []string{"Accept", "Authorization", "Content-Type", "X-CSRF-Token"},
 		ExposedHeaders:   []string{"Link"},

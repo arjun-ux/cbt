@@ -24,6 +24,49 @@ func TestPasswordCost(t *testing.T) {
 	}
 }
 
+func TestParseAllowedOrigins(t *testing.T) {
+	cases := []struct {
+		name string
+		raw  string
+		want []string
+	}{
+		{"kosong", "", []string{}},
+		{"satu origin", "https://cbt.example.sch.id", []string{"https://cbt.example.sch.id"}},
+		{"beberapa origin", "https://a.sch.id, https://b.sch.id", []string{"https://a.sch.id", "https://b.sch.id"}},
+		{"koma trailing dan spasi", " https://a.sch.id , , https://b.sch.id,", []string{"https://a.sch.id", "https://b.sch.id"}},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			got := parseAllowedOrigins(tc.raw)
+			if len(got) != len(tc.want) {
+				t.Fatalf("parseAllowedOrigins(%q) = %v, ingin %v", tc.raw, got, tc.want)
+			}
+			for i := range got {
+				if got[i] != tc.want[i] {
+					t.Fatalf("parseAllowedOrigins(%q)[%d] = %q, ingin %q", tc.raw, i, got[i], tc.want[i])
+				}
+			}
+		})
+	}
+}
+
+func TestLoadConfigCORSOrigins(t *testing.T) {
+	t.Setenv("APP_SECRET", "rahasia-untuk-test")
+	t.Setenv("CORS_ALLOWED_ORIGINS", " https://cbt.example.sch.id , https://guru.example.sch.id ")
+
+	cfg, err := LoadConfig()
+	if err != nil {
+		t.Fatalf("LoadConfig gagal: %v", err)
+	}
+	if len(cfg.CORSAllowedOrigins) != 2 {
+		t.Fatalf("CORSAllowedOrigins = %v, ingin 2 origin", cfg.CORSAllowedOrigins)
+	}
+	if cfg.CORSAllowedOrigins[0] != "https://cbt.example.sch.id" {
+		t.Fatalf("origin pertama = %q", cfg.CORSAllowedOrigins[0])
+	}
+}
+
 func TestGetEnvInt(t *testing.T) {
 	t.Setenv("CBT_TEST_INT", "7")
 	if got := getEnvInt("CBT_TEST_INT", 4); got != 7 {

@@ -128,6 +128,15 @@ LOGIN_MAX_PER_USER=5
 LOGIN_RATE_WINDOW_SECONDS=60
 ```
 
+CORS sudah dibatasi lewat `CORS_ALLOWED_ORIGINS`. Karena frontend disajikan
+same-origin lewat nginx (dan lewat Vite proxy saat development), **kosongkan**
+variabel ini — itu nilai default dan paling aman. Isi hanya bila frontend
+di-host di domain lain, misalnya:
+
+```ini
+CORS_ALLOWED_ORIGINS=https://cbt.example.sch.id
+```
+
 `APP_SECRET` **tidak punya default** — server akan gagal start bila kosong.
 Gunakan format `KEY=value` tanpa tanda kutip (dibaca systemd `EnvironmentFile`
 dan `godotenv`).
@@ -298,14 +307,14 @@ Untuk rollback database, **matikan service dulu**, lalu salin berkas
 
 ## 11. Masih perlu beres sebelum produksi penuh
 
-- [ ] **CORS** masih `AllowedOrigins: ["*"]` di `backend/cmd/server/main.go:120`.
-      Belum saya ubah karena tidak termasuk pilihan yang disetujui.
+Sudah beres: CORS tidak lagi wildcard (dikontrol `CORS_ALLOWED_ORIGINS`), dan
+branch sudah di-push ke GitHub dengan `master` sejajar `feature/cbt-sqlite-overhaul`.
+
 - [ ] Role `academic_admin`/`admin` di beberapa rute belum disamakan dengan
       seeder (`super_admin`, `teacher`, `student`) → risiko 403.
 - [ ] Template CSV dan seeder masih memakai password contoh
       (`Siswa2026!`, `Guru2026!`, `Admin123!`).
 - [ ] Logout masih stateless (token tetap valid sampai expired).
-- [ ] Branch belum di-merge ke `master` dan belum ada remote git.
 - [ ] Stress 300 dan `go test -race` belum dijalankan (langkah 9).
 
 Semua item di atas tidak menghalangi deploy fungsional pertama, tetapi
