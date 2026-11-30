@@ -38,7 +38,11 @@ export const useAuthStore = defineStore('auth', {
         localStorage.setItem('cbt_user', JSON.stringify(data.user))
         return { success: true, user: data.user }
       } catch (err) {
-        const message = err.response?.data?.message || 'Gagal masuk ke sistem. Silakan periksa kredensial Anda.'
+        const retryAfter = Number(err.response?.headers?.['retry-after'])
+        let message = err.response?.data?.message || 'Gagal masuk ke sistem. Silakan periksa kredensial Anda.'
+        if (err.response?.status === 429 && Number.isFinite(retryAfter) && retryAfter > 0) {
+          message = `Terlalu banyak percobaan masuk yang gagal. Silakan tunggu ${Math.ceil(retryAfter)} detik sebelum mencoba lagi.`
+        }
         this.error = message
         return { success: false, message }
       } finally {

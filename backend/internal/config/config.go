@@ -4,8 +4,11 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
+	"time"
 
 	"github.com/joho/godotenv"
+	"golang.org/x/crypto/bcrypt"
 )
 
 type Config struct {
@@ -15,6 +18,14 @@ type Config struct {
 	DBPath               string
 	DefaultAdminEmail    string
 	DefaultAdminPassword string
+
+	// Login serentak: bcrypt cost lebih rendah, verifikasi dibatasi konkurensinya,
+	// dan percobaan gagal dibatasi per IP serta per akun.
+	BCryptCost             int
+	LoginBcryptConcurrency int
+	LoginMaxPerIP          int
+	LoginMaxPerUser        int
+	LoginRateWindow        time.Duration
 }
 
 func LoadConfig() (*Config, error) {
@@ -56,6 +67,12 @@ func LoadConfig() (*Config, error) {
 		DBPath:               resolvedDBPath,
 		DefaultAdminEmail:    getEnv("DEFAULT_ADMIN_EMAIL", "admin@cbt.sch.id"),
 		DefaultAdminPassword: getEnv("DEFAULT_ADMIN_PASSWORD", "Admin123!"),
+
+		BCryptCost:             getEnvInt("BCRYPT_COST", 10),
+		LoginBcryptConcurrency: getEnvInt("LOGIN_BCRYPT_CONCURRENCY", 4),
+		LoginMaxPerIP:          getEnvInt("LOGIN_MAX_PER_IP", 30),
+		LoginMaxPerUser:        getEnvInt("LOGIN_MAX_PER_USER", 5),
+		LoginRateWindow:        time.Duration(getEnvInt("LOGIN_RATE_WINDOW_SECONDS", 60)) * time.Second,
 	}
 
 	return cfg, nil
@@ -83,9 +100,30 @@ func (c *Config) GetDSN() string {
 	return c.DBPath
 }
 
+// PasswordCost mengembalikan cost bcrypt yang valid, dengan fallback aman bila
+// konfigurasi tidak memuat nilai yang wajar (misalnya pada test).
+func (c *Config) PasswordCost() int {
+	if c != nil && c.BCryptCost >= bcrypt.MinCost && c.BCryptCost <= bcrypt.MaxCost {
+		return c.BCryptCost
+	}
+	return 10
+}
+
 func getEnv(key, defaultVal string) string {
 	if val := os.Getenv(key); val != "" {
 		return val
 	}
 	return defaultVal
+}
+
+func getEnvInt(key string, defaultVal int) int {
+	val := os.Getenv(key)
+	if val == "" {
+		return defaultVal
+	}
+	parsed, err := strconv.Atoi(val)
+	if err != nil || parsed <= 0 {
+		return defaultVal
+	}
+	return parsed
 }

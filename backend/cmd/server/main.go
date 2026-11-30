@@ -46,9 +46,10 @@ func main() {
 	// 3. Inisialisasi Layer Repository, Service, dan Handler
 	userRepo := repository.NewUserRepository(db)
 	authService := service.NewAuthService(userRepo, cfg)
-	authHandler := handler.NewAuthHandler(authService)
+	loginLimiter := middleware.NewLoginLimiter(cfg.LoginMaxPerIP, cfg.LoginMaxPerUser, cfg.LoginRateWindow)
+	authHandler := handler.NewAuthHandler(authService, loginLimiter)
 
-	userService := service.NewUserService(userRepo)
+	userService := service.NewUserService(userRepo, cfg)
 	userHandler := handler.NewUserHandler(userService)
 
 	academicRepo := repository.NewAcademicRepository(db)

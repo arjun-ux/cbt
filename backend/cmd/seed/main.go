@@ -141,7 +141,7 @@ func runSQLite(ctx context.Context, cfg *config.Config, dbDir string, isFresh bo
 	adminEmail := cfg.DefaultAdminEmail
 	adminPassword := cfg.DefaultAdminPassword
 	if adminEmail != "" && adminPassword != "" {
-		hash, err := bcrypt.GenerateFromPassword([]byte(adminPassword), 12)
+		hash, err := bcrypt.GenerateFromPassword([]byte(adminPassword), cfg.PasswordCost())
 		if err != nil {
 			log.Printf("[WARNING] Gagal membuat hash password admin dari .env: %v", err)
 		} else {

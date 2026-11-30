@@ -24,13 +24,57 @@ var (
 type AuthService struct {
 	userRepo *repository.UserRepository
 	cfg      *config.Config
+
+	// bcryptGate membatasi jumlah verifikasi bcrypt yang berjalan bersamaan.
+	// Tanpa ini, login serentak satu lab memenuhi semua core CPU dan justru
+	// memperlambat seluruh percobaan login.
+	bcryptGate chan struct{}
 }
 
 func NewAuthService(userRepo *repository.UserRepository, cfg *config.Config) *AuthService {
-	return &AuthService{
-		userRepo: userRepo,
-		cfg:      cfg,
+	concurrency := 4
+	if cfg != nil && cfg.LoginBcryptConcurrency > 0 {
+		concurrency = cfg.LoginBcryptConcurrency
 	}
+	return &AuthService{
+		userRepo:   userRepo,
+		cfg:        cfg,
+		bcryptGate: make(chan struct{}, concurrency),
+	}
+}
+
+func (s *AuthService) passwordCost() int {
+	return s.cfg.PasswordCost()
+}
+
+// comparePassword membatasi konkurensi verifikasi bcrypt tanpa mem-blok
+// query database yang bisa berjalan paralel.
+func (s *AuthService) comparePassword(hash, password string) error {
+	if s.bcryptGate == nil {
+		return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+	}
+	s.bcryptGate <- struct{}{}
+	defer func() { <-s.bcryptGate }()
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(password))
+}
+
+// generatePassword memakai gate yang sama agar rehash otomatis saat login
+// tidak menambah lonjakan CPU di luar batas konkurensi verifikasi.
+func (s *AuthService) generatePassword(password string) ([]byte, error) {
+	if s.bcryptGate == nil {
+		return bcrypt.GenerateFromPassword([]byte(password), s.passwordCost())
+	}
+	s.bcryptGate <- struct{}{}
+	defer func() { <-s.bcryptGate }()
+	return bcrypt.GenerateFromPassword([]byte(password), s.passwordCost())
+}
+
+// passwordNeedsRehash menandai hash lama yang cost-nya lebih tinggi dari
+// target. Hash tersebut ditukar saat login berhasil, ketika plaintext masih
+// tersedia, agar tidak perlu migrasi massal di luar jam ujian.
+func passwordNeedsRehash(hash string, targetCost int) bool {
+	cost, err := bcrypt.Cost([]byte(hash))
+	return err == nil && cost > targetCost
 }
 
 func (s *AuthService) Login(ctx context.Context, req models.LoginRequest) (*models.LoginResponse, error) {
@@ -51,9 +95,17 @@ func (s *AuthService) Login(ctx context.Context, req models.LoginRequest) (*mode
 		return nil, ErrUserSuspended
 	}
 
-	// Verifikasi kata sandi bcrypt
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.Password)); err != nil {
+	// Verifikasi kata sandi bcrypt dengan konkurensi terkendali
+	if err := s.comparePassword(user.PasswordHash, req.Password); err != nil {
 		return nil, ErrInvalidCredentials
+	}
+
+	// Akun yang dibuat sebelum cost diturunkan masih memakai hash cost 12.
+	// Tukar ke cost aktif sekarang, saat plaintext kata sandi tersedia.
+	if passwordNeedsRehash(user.PasswordHash, s.passwordCost()) {
+		if upgraded, err := s.generatePassword(req.Password); err == nil {
+			_ = s.userRepo.UpdatePassword(ctx, user.ID, string(upgraded))
+		}
 	}
 
 	// Dapatkan peran dan hak akses pengguna
@@ -184,11 +236,11 @@ func (s *AuthService) ChangePassword(ctx context.Context, userID uuid.UUID, req 
 		return ErrUserNotFound
 	}
 
-	if err := bcrypt.CompareHashAndPassword([]byte(user.PasswordHash), []byte(req.OldPassword)); err != nil {
+	if err := s.comparePassword(user.PasswordHash, req.OldPassword); err != nil {
 		return ErrIncorrectPassword
 	}
 
-	newHash, err := bcrypt.GenerateFromPassword([]byte(req.NewPassword), 12)
+	newHash, err := s.generatePassword(req.NewPassword)
 	if err != nil {
 		return fmt.Errorf("gagal mengenkripsi kata sandi baru: %w", err)
 	}

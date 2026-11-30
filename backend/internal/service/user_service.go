@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"cbt-backend/internal/config"
 	"cbt-backend/internal/models"
 	"cbt-backend/internal/repository"
 	"github.com/google/uuid"
@@ -22,10 +23,15 @@ import (
 
 type UserService struct {
 	userRepo *repository.UserRepository
+	cfg      *config.Config
 }
 
-func NewUserService(userRepo *repository.UserRepository) *UserService {
-	return &UserService{userRepo: userRepo}
+func NewUserService(userRepo *repository.UserRepository, cfg *config.Config) *UserService {
+	return &UserService{userRepo: userRepo, cfg: cfg}
+}
+
+func (s *UserService) passwordCost() int {
+	return s.cfg.PasswordCost()
 }
 
 func (s *UserService) ListUsers(ctx context.Context, q models.UserListQuery) (*models.PaginatedData, error) {
@@ -150,8 +156,8 @@ func (s *UserService) createUserInternal(ctx context.Context, req *models.Create
 	if precomputedHash != "" {
 		passwordHash = precomputedHash
 	} else {
-		// Hash password menggunakan bcrypt cost 12
-		hashedBytes, err := bcrypt.GenerateFromPassword([]byte(req.Password), 12)
+		// Hash password menggunakan bcrypt cost dari konfigurasi
+		hashedBytes, err := bcrypt.GenerateFromPassword([]byte(req.Password), s.passwordCost())
 		if err != nil {
 			return nil, errors.New("gagal memproses enkripsi kata sandi")
 		}
@@ -212,7 +218,7 @@ func (s *UserService) UpdateUser(ctx context.Context, id uuid.UUID, req *models.
 		if len(*req.Password) < 6 {
 			return nil, errors.New("kata sandi baru minimal 6 karakter")
 		}
-		bytes, err := bcrypt.GenerateFromPassword([]byte(*req.Password), 12)
+		bytes, err := bcrypt.GenerateFromPassword([]byte(*req.Password), s.passwordCost())
 		if err != nil {
 			return nil, errors.New("gagal mengenkripsi kata sandi baru")
 		}
@@ -614,7 +620,7 @@ func (s *UserService) ExecuteImport(ctx context.Context, req *models.ExecuteImpo
 			go func() {
 				defer wg.Done()
 				for pw := range taskChan {
-					h, err := bcrypt.GenerateFromPassword([]byte(pw), 12)
+					h, err := bcrypt.GenerateFromPassword([]byte(pw), s.passwordCost())
 					if err != nil {
 						resultChan <- hashResult{password: pw, err: err}
 					} else {

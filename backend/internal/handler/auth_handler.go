@@ -3,7 +3,10 @@ package handler
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
+	"math"
 	"net/http"
+	"strconv"
 
 	"cbt-backend/internal/middleware"
 	"cbt-backend/internal/models"
@@ -12,10 +15,11 @@ import (
 
 type AuthHandler struct {
 	authService *service.AuthService
+	limiter     *middleware.LoginLimiter
 }
 
-func NewAuthHandler(authService *service.AuthService) *AuthHandler {
-	return &AuthHandler{authService: authService}
+func NewAuthHandler(authService *service.AuthService, limiter *middleware.LoginLimiter) *AuthHandler {
+	return &AuthHandler{authService: authService, limiter: limiter}
 }
 
 // Login godoc
@@ -27,9 +31,26 @@ func (h *AuthHandler) Login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	clientIP := middleware.ClientIP(r)
+	if h.limiter != nil {
+		if retryAfter, allowed := h.limiter.Allow(clientIP, req.Identifier); !allowed {
+			seconds := int(math.Ceil(retryAfter.Seconds()))
+			if seconds < 1 {
+				seconds = 1
+			}
+			w.Header().Set("Retry-After", strconv.Itoa(seconds))
+			models.RespondError(w, http.StatusTooManyRequests,
+				fmt.Sprintf("Terlalu banyak percobaan masuk yang gagal. Silakan coba lagi dalam %d detik.", seconds), nil)
+			return
+		}
+	}
+
 	res, err := h.authService.Login(r.Context(), req)
 	if err != nil {
 		if errors.Is(err, service.ErrInvalidCredentials) {
+			if h.limiter != nil {
+				h.limiter.RecordFailure(clientIP, req.Identifier)
+			}
 			models.RespondError(w, http.StatusUnauthorized, "Email/Username atau kata sandi Anda salah", nil)
 			return
 		}
