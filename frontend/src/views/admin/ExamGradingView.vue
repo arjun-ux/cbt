@@ -537,6 +537,49 @@ const closeGradingModal = () => {
   essayScoresDraft.value = []
 }
 
+// State Lembar Jawaban Pilihan Ganda (read-only, koreksi PG tetap otomatis)
+const isMCDetailOpen = ref(false)
+const isLoadingMCDetail = ref(false)
+const activeMCAttemptId = ref(null)
+const activeMCStudent = ref(null)
+const mcAnswers = ref([])
+
+const mcAnswerStats = computed(() => {
+  const list = mcAnswers.value || []
+  return {
+    total: list.length,
+    correct: list.filter(q => q.is_correct).length,
+    incorrect: list.filter(q => !q.is_correct && !!q.selected_key).length,
+    unanswered: list.filter(q => !q.selected_key).length
+  }
+})
+
+const openMCAnswerModal = async (attemptId, student) => {
+  activeMCAttemptId.value = attemptId
+  activeMCStudent.value = student
+  mcAnswers.value = []
+  isMCDetailOpen.value = true
+  isLoadingMCDetail.value = true
+
+  try {
+    const res = await examCenterApi.getStudentMCAnswers(attemptId)
+    mcAnswers.value = res.data?.data?.mc_questions || []
+  } catch (err) {
+    console.error('Gagal memuat jawaban pilihan ganda:', err)
+    toastStore.error('Gagal Memuat Soal', 'Tidak dapat mengambil lembar jawaban pilihan ganda siswa.')
+    isMCDetailOpen.value = false
+  } finally {
+    isLoadingMCDetail.value = false
+  }
+}
+
+const closeMCAnswerModal = () => {
+  isMCDetailOpen.value = false
+  activeMCAttemptId.value = null
+  activeMCStudent.value = null
+  mcAnswers.value = []
+}
+
 // Hitung Rata-Rata Skor Esai Draft
 const liveAverageEssayScore = computed(() => {
   if (!essayScoresDraft.value.length) return 0
@@ -1011,7 +1054,7 @@ onMounted(async () => {
                   <span class="text-[10px] text-brand-muted font-normal ml-1">({{ essayWeightLabel }}%)</span>
                 </th>
                 <th class="p-3 text-right font-bold">Nilai Akhir</th>
-                <th class="p-3 text-center w-28">Aksi</th>
+                <th class="p-3 text-center w-48">Aksi</th>
               </tr>
             </thead>
             <tbody class="divide-y divide-brand-border">
@@ -1067,19 +1110,31 @@ onMounted(async () => {
                   {{ st.attempt_status === 'not_started' ? '-' : st.final_score.toFixed(1) }}
                 </td>
 
-                <!-- Aksi Koreksi / Lihat Jawaban -->
+                <!-- Aksi: Lihat PG & Koreksi Esai -->
                 <td class="p-3 text-center">
-                  <button
-                    v-if="hasEssayQuestions"
-                    type="button"
-                    @click="openEssayGradingModal(st.attempt_id)"
-                    class="inline-flex items-center gap-1 px-2.5 py-1 rounded border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer shadow-xs"
-                    :title="isScheduleRecapitulated ? 'Lihat lembar jawaban siswa (mode baca)' : 'Koreksi jawaban esai siswa'"
-                  >
-                    <component :is="isScheduleRecapitulated ? Eye : Edit3" class="w-3 h-3 text-brand-muted" />
-                    <span>{{ isScheduleRecapitulated ? 'Lihat' : 'Koreksi' }}</span>
-                  </button>
-                  <span v-else class="text-brand-muted text-[11px]">-</span>
+                  <div class="flex items-center justify-center gap-1.5">
+                    <button
+                      v-if="st.attempt_status !== 'not_started'"
+                      type="button"
+                      @click="openMCAnswerModal(st.attempt_id, st)"
+                      class="inline-flex items-center gap-1 px-2 py-1 rounded border border-blue-200 bg-blue-50 text-xs font-semibold text-blue-800 hover:bg-blue-100 transition-colors cursor-pointer shadow-xs"
+                      title="Lihat nomor soal PG yang benar/salah dan jawaban siswa"
+                    >
+                      <Eye class="w-3 h-3 text-blue-700" />
+                      <span>Lihat PG</span>
+                    </button>
+                    <button
+                      v-if="hasEssayQuestions && st.attempt_status !== 'not_started'"
+                      type="button"
+                      @click="openEssayGradingModal(st.attempt_id)"
+                      class="inline-flex items-center gap-1 px-2 py-1 rounded border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer shadow-xs"
+                      :title="isScheduleRecapitulated ? 'Lihat lembar jawaban esai (mode baca)' : 'Koreksi jawaban esai siswa'"
+                    >
+                      <component :is="isScheduleRecapitulated ? Eye : Edit3" class="w-3 h-3 text-brand-muted" />
+                      <span>{{ isScheduleRecapitulated ? 'Lihat Esai' : 'Koreksi Esai' }}</span>
+                    </button>
+                    <span v-if="st.attempt_status === 'not_started'" class="text-brand-muted text-[11px]">-</span>
+                  </div>
                 </td>
               </tr>
             </tbody>
@@ -1455,6 +1510,120 @@ onMounted(async () => {
                 <ChevronRight class="w-4 h-4" />
               </button>
             </div>
+          </div>
+        </template>
+      </BaseModal>
+
+      <!-- ============================================================= -->
+      <!-- 4b. LEMBAR JAWABAN PILIHAN GANDA (READ-ONLY)                   -->
+      <!-- ============================================================= -->
+      <BaseModal
+        :isOpen="isMCDetailOpen"
+        :title="'Lembar Jawaban PG: ' + (activeMCStudent?.student_name || 'Siswa')"
+        :subtitle="(activeMCStudent?.subject_name || currentSchedule?.subject_name || '') +
+          ' - ' + (activeMCStudent?.class_name || selectedClassName || '-') +
+          (activeMCStudent?.seat_number ? ` • Meja #${activeMCStudent.seat_number}` : '')"
+        maxWidth="max-w-3xl"
+        @close="closeMCAnswerModal"
+      >
+        <div class="space-y-4">
+          <div class="p-3 rounded-xl bg-blue-50/70 border border-blue-200 text-xs text-blue-900 flex items-start gap-2.5">
+            <Eye class="w-4 h-4 shrink-0 mt-0.5 text-blue-700" />
+            <p>
+              Penilaian pilihan ganda dilakukan otomatis saat siswa mengumpulkan ujian.
+              Lembar ini hanya untuk memeriksa nomor butir yang benar, salah, atau belum dijawab.
+            </p>
+          </div>
+
+          <div v-if="isLoadingMCDetail" class="py-14 text-center">
+            <div class="inline-block animate-spin w-7 h-7 border-3 border-brand-primary border-t-transparent rounded-full mb-3"></div>
+            <p class="text-xs font-bold text-brand-dark">Memuat lembar jawaban PG...</p>
+          </div>
+
+          <div v-else-if="!mcAnswers.length" class="py-12 text-center text-brand-muted space-y-1">
+            <p class="text-sm font-bold text-brand-dark">Tidak Ada Butir Pilihan Ganda</p>
+            <p class="text-xs text-brand-muted">Jadwal ini tidak memiliki soal pilihan ganda pada bank soal yang digunakan.</p>
+          </div>
+
+          <div v-else class="space-y-4">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+              <div class="p-3 rounded-lg bg-white border border-brand-border">
+                <span class="text-[11px] font-semibold text-brand-muted block">Total Butir</span>
+                <span class="text-lg font-black text-brand-dark font-mono">{{ mcAnswerStats.total }}</span>
+              </div>
+              <div class="p-3 rounded-lg bg-emerald-50 border border-emerald-200">
+                <span class="text-[11px] font-semibold text-emerald-800 block">Benar</span>
+                <span class="text-lg font-black text-emerald-900 font-mono">{{ mcAnswerStats.correct }}</span>
+              </div>
+              <div class="p-3 rounded-lg bg-rose-50 border border-rose-200">
+                <span class="text-[11px] font-semibold text-rose-800 block">Salah</span>
+                <span class="text-lg font-black text-rose-900 font-mono">{{ mcAnswerStats.incorrect }}</span>
+              </div>
+              <div class="p-3 rounded-lg bg-amber-50 border border-amber-200">
+                <span class="text-[11px] font-semibold text-amber-800 block">Belum Dijawab</span>
+                <span class="text-lg font-black text-amber-900 font-mono">{{ mcAnswerStats.unanswered }}</span>
+              </div>
+            </div>
+
+            <div class="overflow-hidden rounded-xl border border-brand-border">
+              <table class="w-full text-left text-xs border-collapse">
+                <thead class="bg-brand-cream/70 text-brand-muted text-[11px] font-bold">
+                  <tr>
+                    <th class="p-2.5 w-16 text-center">No</th>
+                    <th class="p-2.5 text-center">Jawaban Siswa</th>
+                    <th class="p-2.5 text-center">Kunci Benar</th>
+                    <th class="p-2.5 text-center">Status</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-brand-border">
+                  <tr
+                    v-for="q in mcAnswers"
+                    :key="q.question_id"
+                    class="hover:bg-brand-cream/30 transition-colors"
+                  >
+                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark">{{ q.number }}</td>
+                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark">
+                      {{ q.selected_key || '-' }}
+                    </td>
+                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark">
+                      {{ q.correct_key || '-' }}
+                    </td>
+                    <td class="p-2.5 text-center">
+                      <span
+                        v-if="!q.selected_key"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"
+                      >
+                        Belum Dijawab
+                      </span>
+                      <span
+                        v-else-if="q.is_correct"
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200"
+                      >
+                        <CheckCircle2 class="w-3 h-3" /> Benar
+                      </span>
+                      <span
+                        v-else
+                        class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200"
+                      >
+                        <AlertCircle class="w-3 h-3" /> Salah
+                      </span>
+                    </td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+
+        <template #footer>
+          <div class="flex justify-end w-full">
+            <button
+              type="button"
+              @click="closeMCAnswerModal"
+              class="px-5 py-2 rounded-lg bg-brand-primary text-white text-xs font-bold hover:bg-brand-primaryDark transition-colors cursor-pointer shadow-xs"
+            >
+              Tutup
+            </button>
           </div>
         </template>
       </BaseModal>

@@ -243,6 +243,10 @@ export const examCenterApi = {
     return apiClient.get(`/exam-center/grading/attempts/${attemptId}/essay-detail`)
   },
 
+  getStudentMCAnswers(attemptId) {
+    return apiClient.get(`/exam-center/grading/attempts/${attemptId}/mc-detail`)
+  },
+
   saveStudentEssayGrade(attemptId, data) {
     return apiClient.put(`/exam-center/grading/attempts/${attemptId}/essay-grade`, data)
   },

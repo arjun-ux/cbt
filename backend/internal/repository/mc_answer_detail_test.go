@@ -1,0 +1,76 @@
+package repository
+
+import (
+	"context"
+	"encoding/json"
+	"testing"
+
+	"cbt-backend/internal/models"
+)
+
+func TestStudentMCAnswerDetailMatchesAutoGrading(t *testing.T) {
+	db, attemptIDs := newFinishExamFixture(t, 1, 0)
+	ctx := context.Background()
+	attemptID := attemptIDs[0]
+
+	mustExec := func(query string, args ...any) {
+		t.Helper()
+		if _, err := db.Exec(ctx, query, args...); err != nil {
+			t.Fatalf("seed database: %v\n%s", err, query)
+		}
+	}
+
+	mustExec(`INSERT INTO classes (id, semester_id, grade_level, name) VALUES (?, ?, ?, ?)`, "cls1", "sem1", 7, "7A")
+	mustExec(`INSERT INTO class_students (class_id, student_id) VALUES (?, ?)`, "cls1", "sp-1")
+	mustExec(`UPDATE exam_schedules SET randomize_questions = 1, randomize_options = 1 WHERE id = ?`, "sch1")
+
+	// Kunci benar dalam ruang kunci siswa setelah pengacakan opsi.
+	optsQ1 := `[{"key":"A","text":"Benar","is_correct":true},{"key":"B","text":"Salah","is_correct":false}]`
+	var q1Opts []models.QuestionOption
+	if err := json.Unmarshal([]byte(optsQ1), &q1Opts); err != nil {
+		t.Fatalf("parse opsi soal: %v", err)
+	}
+	_, correctQ1 := shuffleOptionsDeterministically(attemptID, "q1", q1Opts)
+	wrongKey := "A"
+	if correctQ1 == "A" {
+		wrongKey = "B"
+	}
+
+	repo := NewExamCenterRepository(db)
+	finish, err := repo.FinishStudentExam(ctx, attemptID, "sp-1", models.FinishStudentExamRequest{
+		Answers: []models.StudentAnswerEntry{
+			{QuestionID: "q1", QuestionType: "multiple_choice", SelectedKey: correctQ1},
+			{QuestionID: "q2", QuestionType: "multiple_choice", SelectedKey: wrongKey},
+		},
+	})
+	if err != nil {
+		t.Fatalf("selesaikan ujian: %v", err)
+	}
+
+	detail, err := repo.GetStudentEssayDetail(ctx, attemptID)
+	if err != nil {
+		t.Fatalf("ambil detail penilaian: %v", err)
+	}
+	if len(detail.MCQuestions) != 2 {
+		t.Fatalf("jumlah butir PG = %d, ingin 2", len(detail.MCQuestions))
+	}
+
+	correctInDetail := 0
+	for _, q := range detail.MCQuestions {
+		if q.IsCorrect {
+			correctInDetail++
+		}
+		if q.Number < 1 || q.Number > 2 {
+			t.Fatalf("nomor butir tidak mengikuti lembar siswa: %+v", q)
+		}
+	}
+	if correctInDetail != finish.MCCorrectCount {
+		t.Fatalf("benar pada lembar guru = %d, koreksi otomatis = %d", correctInDetail, finish.MCCorrectCount)
+	}
+	if !detail.MCQuestions[0].IsCorrect || detail.MCQuestions[0].SelectedKey != correctQ1 {
+		t.Fatalf("butir 1 seharusnya benar dengan kunci siswa %q: %+v", correctQ1, detail.MCQuestions[0])
+	}
+	if detail.MCQuestions[1].IsCorrect {
+		t.Fatalf("butir 2 seharusnya salah: %+v", detail.MCQuestions[1])
+	}
+}

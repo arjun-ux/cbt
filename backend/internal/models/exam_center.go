@@ -718,6 +718,16 @@ type StudentEssayQuestionItem struct {
 	Feedback      string  `json:"feedback"`
 }
 
+// Butir PG pada lembar jawaban guru. Nomor mengikuti penomoran yang dilihat siswa.
+type StudentMCQuestionItem struct {
+	Number      int    `json:"number"`
+	QuestionID  string `json:"question_id"`
+	SelectedKey string `json:"selected_key"`
+	CorrectKey  string `json:"correct_key"`
+	IsCorrect   bool   `json:"is_correct"`
+	AnsweredAt  string `json:"answered_at"`
+}
+
 type StudentEssayDetailResponse struct {
 	AttemptID             string                     `json:"attempt_id"`
 	StudentID             string                     `json:"student_id"`
@@ -737,6 +747,7 @@ type StudentEssayDetailResponse struct {
 	AttemptStatus         string                     `json:"attempt_status"`
 	EssayStatus           string                     `json:"essay_status"`
 	Questions             []StudentEssayQuestionItem `json:"questions"`
+	MCQuestions           []StudentMCQuestionItem    `json:"mc_questions"`
 	Notes                 *string                    `json:"notes"`
 	IsGradesRecapitulated bool                       `json:"is_grades_recapitulated"`
 	EssayGradedAt         *time.Time                 `json:"essay_graded_at"`

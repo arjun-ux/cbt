@@ -3489,6 +3489,149 @@ func extractEssayAnswer(rawJSON []byte, questionID string) (answer string, score
 	return "", 0, "", false
 }
 
+// extractMCAnswers mengambil jawaban PG dari envelope "answers" maupun format lama per-butir.
+func extractMCAnswers(rawJSON []byte) map[string]models.StudentAnswerEntry {
+	result := make(map[string]models.StudentAnswerEntry)
+	if len(rawJSON) == 0 {
+		return result
+	}
+
+	var envelope struct {
+		Answers []models.StudentAnswerEntry `json:"answers"`
+	}
+	if err := json.Unmarshal(rawJSON, &envelope); err == nil {
+		for _, ans := range envelope.Answers {
+			if ans.QuestionID != "" {
+				result[ans.QuestionID] = ans
+			}
+		}
+	}
+
+	// Kompatibilitas dengan data lama: { "q1": { "selected_key": "B", ... } }.
+	skipKeys := map[string]bool{
+		"answers": true, "essay_graded": true, "essay_graded_at": true, "essay_graded_by": true,
+		"last_synced_at": true, "current_question_index": true, "violation_count": true, "remaining_seconds": true,
+	}
+	var legacy map[string]json.RawMessage
+	if err := json.Unmarshal(rawJSON, &legacy); err == nil {
+		for qID, raw := range legacy {
+			if skipKeys[qID] {
+				continue
+			}
+			var alt struct {
+				SelectedKey string `json:"selected_key"`
+				Answer      string `json:"answer"`
+				AnsweredAt  string `json:"answered_at"`
+			}
+			if json.Unmarshal(raw, &alt) != nil {
+				continue
+			}
+			key := alt.SelectedKey
+			if key == "" {
+				key = alt.Answer
+			}
+			if key == "" {
+				continue
+			}
+			result[qID] = models.StudentAnswerEntry{
+				QuestionID: qID, SelectedKey: key, AnsweredAt: alt.AnsweredAt,
+			}
+		}
+	}
+	return result
+}
+
+// buildStudentMCQuestions menyusun butir PG untuk lembar jawaban guru.
+// Penomoran dan urutan opsi sengaja mengikuti lembar siswa, termasuk pengacakan soal/opsi.
+func (r *ExamCenterRepository) buildStudentMCQuestions(
+	ctx context.Context, bankID, attemptID string, rawAnswers []byte,
+	randomizeQuestions, randomizeOptions bool,
+) ([]models.StudentMCQuestionItem, error) {
+	items := []models.StudentMCQuestionItem{}
+	if bankID == "" {
+		return items, nil
+	}
+
+	rows, err := r.db.Pool.Query(ctx, `
+		SELECT id, type, options
+		FROM questions
+		WHERE bank_id = $1
+		ORDER BY created_at ASC, id ASC
+	`, bankID)
+	if err != nil {
+		return nil, fmt.Errorf("gagal memuat butir soal PG: %w", err)
+	}
+	defer rows.Close()
+
+	type rawQ struct {
+		ID      string
+		Type    string
+		Options []byte
+	}
+	var mcRows, essayRows []rawQ
+	for rows.Next() {
+		var rq rawQ
+		if err := rows.Scan(&rq.ID, &rq.Type, &rq.Options); err != nil {
+			return nil, fmt.Errorf("scan butir soal PG: %w", err)
+		}
+		if rq.Type == "essay" {
+			essayRows = append(essayRows, rq)
+		} else {
+			mcRows = append(mcRows, rq)
+		}
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("baca butir soal PG: %w", err)
+	}
+
+	if randomizeQuestions {
+		if len(mcRows) > 1 {
+			seed := crc32.ChecksumIEEE([]byte(attemptID + ":mc"))
+			rnd := rand.New(rand.NewSource(int64(seed)))
+			rnd.Shuffle(len(mcRows), func(i, j int) { mcRows[i], mcRows[j] = mcRows[j], mcRows[i] })
+		}
+		if len(essayRows) > 1 {
+			seed := crc32.ChecksumIEEE([]byte(attemptID + ":essay"))
+			rnd := rand.New(rand.NewSource(int64(seed)))
+			rnd.Shuffle(len(essayRows), func(i, j int) { essayRows[i], essayRows[j] = essayRows[j], essayRows[i] })
+		}
+	}
+
+	answers := extractMCAnswers(rawAnswers)
+	number := 0
+	for _, rq := range append(mcRows, essayRows...) {
+		number++
+		if rq.Type == "essay" {
+			continue
+		}
+
+		var opts []models.QuestionOption
+		if len(rq.Options) > 0 {
+			_ = json.Unmarshal(rq.Options, &opts)
+		}
+		var correctKey string
+		if randomizeOptions {
+			_, correctKey = shuffleOptionsDeterministically(attemptID, rq.ID, opts)
+		} else {
+			_, correctKey = getStandardOptions(opts)
+		}
+
+		item := models.StudentMCQuestionItem{
+			Number:     number,
+			QuestionID: rq.ID,
+			CorrectKey: correctKey,
+		}
+		if ans, ok := answers[rq.ID]; ok {
+			item.SelectedKey = ans.SelectedKey
+			item.AnsweredAt = ans.AnsweredAt
+			item.IsCorrect = correctKey != "" &&
+				strings.EqualFold(strings.TrimSpace(ans.SelectedKey), strings.TrimSpace(correctKey))
+		}
+		items = append(items, item)
+	}
+	return items, nil
+}
+
 func updateEssayAnswers(rawJSON []byte, scores []models.StudentEssayScoreInput, graderName string) ([]byte, error) {
 	var data map[string]interface{}
 	if len(rawJSON) > 0 {
@@ -3696,6 +3839,7 @@ func (r *ExamCenterRepository) GetStudentEssayDetail(ctx context.Context, attemp
 	attemptQuery := `
 		SELECT sea.id, sea.student_id, u.full_name, sp.student_number, c.name,
 		       es.id, sub.name, qb.title, es.bank_soal_id,
+		       COALESCE(es.randomize_questions, false), COALESCE(es.randomize_options, false),
 		       es.passing_grade, COALESCE(qb.mc_weight, es.mc_weight, 100.0), COALESCE(qb.essay_weight, es.essay_weight, 0.0),
 		       sea.mc_score, sea.essay_score, sea.final_score, sea.is_passed,
 		       sea.attempt_status, sea.notes, sea.student_answers,
@@ -3712,10 +3856,12 @@ func (r *ExamCenterRepository) GetStudentEssayDetail(ctx context.Context, attemp
 	`
 	var res models.StudentEssayDetailResponse
 	var bankSoalID *string
+	var randomizeQuestions, randomizeOptions bool
 	var rawAnswers []byte
 	err := r.db.Pool.QueryRow(ctx, attemptQuery, attemptID).Scan(
 		&res.AttemptID, &res.StudentID, &res.StudentName, &res.StudentNISN, &res.ClassName,
 		&res.ScheduleID, &res.SubjectName, &res.BankSoalTitle, &bankSoalID,
+		&randomizeQuestions, &randomizeOptions,
 		&res.PassingGrade, &res.MCWeight, &res.EssayWeight,
 		&res.MCScore, &res.EssayScore, &res.FinalScore, &res.IsPassed,
 		&res.AttemptStatus, &res.Notes, &rawAnswers,
@@ -3725,9 +3871,10 @@ func (r *ExamCenterRepository) GetStudentEssayDetail(ctx context.Context, attemp
 		return nil, fmt.Errorf("data pengerjaan siswa tidak ditemukan: %w", err)
 	}
 
-	if bankSoalID == nil {
+	if bankSoalID == nil || strings.TrimSpace(*bankSoalID) == "" {
 		res.EssayStatus = "no_essay"
 		res.Questions = []models.StudentEssayQuestionItem{}
+		res.MCQuestions = []models.StudentMCQuestionItem{}
 		return &res, nil
 	}
 
@@ -3788,6 +3935,11 @@ func (r *ExamCenterRepository) GetStudentEssayDetail(ctx context.Context, attemp
 		} else {
 			res.EssayStatus = "not_submitted"
 		}
+	}
+
+	res.MCQuestions, err = r.buildStudentMCQuestions(ctx, *bankSoalID, attemptID, rawAnswers, randomizeQuestions, randomizeOptions)
+	if err != nil {
+		return nil, err
 	}
 
 	return &res, nil

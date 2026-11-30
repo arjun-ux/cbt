@@ -325,6 +325,7 @@ func main() {
 			// Penilaian & Koreksi Ujian (Exam Grading & Essay Assessment)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Get("/grading/schedules/{scheduleId}/students", examCenterHandler.GetGradingStudents)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Get("/grading/attempts/{attemptId}/essay-detail", examCenterHandler.GetStudentEssayDetail)
+			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Get("/grading/attempts/{attemptId}/mc-detail", examCenterHandler.GetStudentEssayDetail)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Put("/grading/attempts/{attemptId}/essay-grade", examCenterHandler.SaveStudentEssayGrade)
 			r.With(middleware.RequireRole("super_admin", "academic_admin", "teacher")).Post("/grading/schedules/{scheduleId}/recap-grades", examCenterHandler.RecapScheduleGrades)
 
