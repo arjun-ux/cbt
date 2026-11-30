@@ -1,8 +1,8 @@
 # PRD — CBT School Exam Center
 
 Dokumen ini mendefinisikan produk **aktual** yang berjalan di repository ini:
-**Computer-Based Test (CBT) School Exam Center** berbasis SQLite. Folder root masih
-bernama `Lms` karena alasan historis, tetapi tidak ada modul LMS yang aktif.
+**Computer-Based Test (CBT) School Exam Center** berbasis SQLite. Folder root sudah
+bernama `CBT` (sebelumnya `Lms` sampai 30 November 2026); tidak ada modul LMS aktif.
 
 ## 1. Identitas produk
 
@@ -32,7 +32,7 @@ bernama `Lms` karena alasan historis, tetapi tidak ada modul LMS yang aktif.
 ### 2.3 Pusat ujian (Exam Center)
 - Event ujian: `pts`, `pas`, `pat`, `us`, `tryout`, `anbk`; status `draft` → `active` → `completed`.
 - Rombel sasaran, plotting kursi silang antarrombel, ruang & sesi waktu.
-- Jadwal mapel: durasi ujian, **durasi minimal** (default 35 menit), passing grade, bobot,
+- Jadwal mapel: durasi ujian, **durasi minimal** (default skema 35 menit; data aktif 5 menit), passing grade, bobot,
   pengacakan, izin review siswa.
 - Penugasan pengawas per ruang/sesi (batch assign), token ruang, konsol proktor.
 - Pemantauan pengerjaan, kunci/kunci ulang perangkat, anti-cheat (fullscreen, blur/visibility,

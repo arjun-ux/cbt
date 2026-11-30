@@ -19,7 +19,7 @@ flowchart LR
 
 Titik penting:
 - Plotting menghasilkan baris di `exam_event_allocations` (satu kursi per siswa per event).
-- Jadwal menyimpan `min_duration_minutes` (default 35) sebagai pengunci submit.
+- Jadwal menyimpan `min_duration_minutes` sebagai pengunci submit (default skema 35; jadwal aktif 5 menit).
 - Pengawas dan token ruang disimpan di `exam_schedule_rooms`.
 
 ## 2. Alur hari-H (proktor)

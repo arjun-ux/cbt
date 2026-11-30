@@ -8,13 +8,15 @@ Branch kerja: `feature/cbt-sqlite-overhaul` (belum di-merge ke `master`).
 | Generasi | Commit/branch | Karakter |
 |---|---|---|
 | 1 — LMS | `master` @ `37c132c` | Monolitik PostgreSQL; Course, Lesson, Assignment, Quiz, Gradebook, Parent |
-| 2 — CBT | `feature/cbt-sqlite-overhaul` @ `28f10c2` + 4 commit cleanup | Pure CBT/SQLite; 22 tabel; UI dan API CBT |
+| 2 — CBT | `feature/cbt-sqlite-overhaul` @ `28f10c2` + 6 commit cleanup | Pure CBT/SQLite; 22 tabel; UI dan API CBT |
 
 Commit cleanup yang sudah masuk Branch:
 - `08f5d08` — pengamanan working tree sebelum cleanup
 - `66a27c1` — hapus `scratch/`, aset LMS, artifact dev, 450 upload 0-byte
 - `e0a32e1` — hapus DTO/API LMS mati, config & helper seeder tak terpakai
 - `ad5032c` — rebranding `lms_*` → `cbt_*`, `APP_SECRET` wajib, panduan ditulis ulang
+- `52fdfd1` — arsip dokumen LMS, 4 dokumen CBT aktif, koreksi masterplan
+- (langkah 6) — perbaikan & pengaman smoke test, koreksi dokumentasi
 
 ## 2. Status fase masterplan
 
@@ -64,14 +66,16 @@ Commit cleanup yang sudah masuk Branch:
 12. Unit test untuk penghitungan skor PG, bobot esai, dan parsing OMML→LaTeX.
 13. **Stress test 300 siswa** (goroutine) yang membuktikan tidak ada
     `database is locked` saat submit serentak dalam 1 detik.
-14. Regresi Otomatis: smoke test `backend/cmd/test_cbt_flow` bisa dipindah ke
-    `backend/cmd/smoke_test/` dan dijalankan di CI.
+14. Regresi Otomatis: smoke test `backend/cmd/test_cbt_flow` **mengubah DB**,
+    kini mensyaratkan flag `--allow-mutate` dan sebaiknya dijalankan pada salinan
+    DB. Utilitas ini bisa dipindah ke `backend/cmd/smoke_test/` dan dijalankan di
+    CI dengan DB sementara.
 
 ### P3 — kerapian akhir
 15. Satukan narasi dokumentasi: arsip LMS di `docs/archive/`, 4 dokumen CBT aktif,
     dan koreksi masterplan (22 tabel, status fase).
-16. Rename folder root `Lms` → `CBT` **paling terakhir**, setelah tautan absolut
-    di masterplan diganti ke tautan relatif.
+16. Rename folder root `Lms` → `CBT` — **selesai** (tautan absolut di masterplan
+    lebih dulu diganti ke tautan relatif, rename dilakukan paling terakhir).
 17. Build ulang binary `.exe` setelah perubahan module `cbt-backend` (binary lama
     berpotensi stale).
 

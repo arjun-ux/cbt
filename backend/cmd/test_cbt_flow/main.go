@@ -13,6 +13,14 @@ import (
 )
 
 func main() {
+	// Utilitas ini mengubah data: token ruang, tanggal jadwal, attempt, dan nilai.
+	// Jalankan hanya pada salinan database dengan flag eksplisit --allow-mutate.
+	if len(os.Args) < 2 || os.Args[1] != "--allow-mutate" {
+		fmt.Println("PERINGATAN: smoke test ini MENGUBAH database (token, jadwal, attempt, nilai).")
+		fmt.Println("Gunakan salinan DB, lalu jalankan: go run ./cmd/test_cbt_flow --allow-mutate")
+		os.Exit(2)
+	}
+
 	dbPath := filepath.Join("..", "database", "cbt.db")
 	if _, err := os.Stat(dbPath); err != nil {
 		dbPath = filepath.Join("database", "cbt.db")
@@ -43,40 +51,41 @@ func main() {
 		log.Fatalf("❌ Incomplete seed data! Run seeder first.")
 	}
 
-	// 2. Fetch seeded student
-	var studentUserID, studentName, studentEmail string
+	// 2. Pilih jadwal yang benar-benar memiliki alokasi peserta
+	var scheduleID, eventID string
 	err = db.QueryRow(ctx, `
-		SELECT u.id, u.full_name, u.email 
-		FROM users u 
-		JOIN user_roles ur ON u.id = ur.user_id 
-		JOIN roles r ON ur.role_id = r.id 
-		WHERE r.name = 'student' 
+		SELECT es.id, es.event_id
+		FROM exam_schedules es
+		WHERE EXISTS (SELECT 1 FROM exam_event_allocations eea WHERE eea.event_id = es.event_id)
+		ORDER BY es.id
 		LIMIT 1
-	`).Scan(&studentUserID, &studentName, &studentEmail)
+	`).Scan(&scheduleID, &eventID)
 	if err != nil {
-		log.Fatalf("❌ No student found: %v", err)
+		log.Fatalf("❌ No schedule with allocations found: %v", err)
 	}
-	studentProfileID, err := examRepo.GetStudentProfileIDByUserID(ctx, studentUserID)
+
+	// 3. Pilih siswa teralokasi pada jadwal itu yang belum menyelesaikan attempt.
+	//    Catatan: kolom *_student_id pada modul ujian menyimpan student_profiles.id,
+	//    bukan users.id.
+	var studentProfileID, studentUserID, studentName, studentEmail, roomID, sessionID string
+	err = db.QueryRow(ctx, `
+		SELECT sp.id, u.id, COALESCE(u.full_name, ''), COALESCE(u.email, ''), eea.room_id, eea.session_id
+		FROM exam_event_allocations eea
+		JOIN exam_schedules es ON es.id = $1 AND eea.event_id = es.event_id
+		JOIN exam_schedule_classes esc ON esc.schedule_id = es.id
+		JOIN class_students cs ON cs.class_id = esc.class_id AND cs.student_id = eea.student_id AND cs.academic_status = 'active'
+		JOIN student_profiles sp ON sp.id = eea.student_id
+		JOIN users u ON u.id = sp.user_id
+		LEFT JOIN student_exam_attempts sea ON sea.schedule_id = es.id AND sea.student_id = sp.id
+		WHERE sea.id IS NULL OR sea.attempt_status = 'not_started'
+		ORDER BY sp.id
+		LIMIT 1
+	`, scheduleID).Scan(&studentProfileID, &studentUserID, &studentName, &studentEmail, &roomID, &sessionID)
 	if err != nil {
-		log.Fatalf("❌ GetStudentProfileIDByUserID failed: %v", err)
+		log.Fatalf("❌ No eligible allocated student without attempt: %v", err)
 	}
 	fmt.Printf("✅ Verified Student: %s (%s, UserID: %s, ProfileID: %s)\n", studentName, studentEmail, studentUserID, studentProfileID)
-
-	// 3. Fetch seeded exam schedule
-	var scheduleID, eventID, roomID, sessionID string
-	err = db.QueryRow(ctx, "SELECT id, event_id FROM exam_schedules LIMIT 1").Scan(&scheduleID, &eventID)
-	if err != nil {
-		log.Fatalf("❌ No schedule found: %v", err)
-	}
-	err = db.QueryRow(ctx, "SELECT id FROM exam_rooms LIMIT 1").Scan(&roomID)
-	if err != nil {
-		log.Fatalf("❌ No room found: %v", err)
-	}
-	err = db.QueryRow(ctx, "SELECT id FROM exam_sessions LIMIT 1").Scan(&sessionID)
-	if err != nil {
-		log.Fatalf("❌ No session found: %v", err)
-	}
-	fmt.Printf("✅ Verified Exam Schedule: ID=%s, Room=%s, Session=%s\n", scheduleID, roomID, sessionID)
+	fmt.Printf("✅ Verified Exam Schedule: ID=%s, Event=%s, Room=%s, Session=%s\n", scheduleID, eventID, roomID, sessionID)
 
 	// 4. Ensure Schedule Room Token exists and is released, and session time is open
 	_, _ = db.Exec(ctx, "UPDATE exam_sessions SET start_time = '00:00', end_time = '23:59' WHERE id = $1", sessionID)
@@ -141,7 +150,14 @@ func main() {
 	}
 	fmt.Printf("✅ Answers Synced! Synced Count: %d, Proctor Action: %s, Server Time: %s\n", syncResp.SyncedCount, syncResp.ProctorAction, syncResp.ServerTime)
 
-	// 8. Submit Final Exam Attempt
+	// 8. Simulasikan pengerjaan penuh supaya pengunci durasi minimal terpenuhi.
+	//    (Hanya berkas DB salinan yang diubah; DB aktif tidak disentuh.)
+	_, err = db.Exec(ctx, "UPDATE student_exam_attempts SET started_at = datetime('now', '-2 hours') WHERE id = $1", entryResp.AttemptID)
+	if err != nil {
+		log.Fatalf("❌ Gagal mundurkan started_at: %v", err)
+	}
+
+	// 9. Submit Final Exam Attempt
 	finishReq := models.FinishStudentExamRequest{
 		Answers: answers,
 	}
