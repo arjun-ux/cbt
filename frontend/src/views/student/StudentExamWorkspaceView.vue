@@ -831,7 +831,34 @@ const openFinishModal = () => {
   showFinishModal.value = true
 }
 
+const sleepMs = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+
+// Server submit bersifat idempoten, sehingga retry aman jika WiFi putus tepat
+// setelah server menyimpan nilai. Hanya error jaringan/5xx/408/429 yang diulang.
+const finishExamWithRetry = async (payload) => {
+  const delays = [0, 500, 1500, 3000]
+  let lastError = null
+
+  for (let attempt = 0; attempt < delays.length; attempt += 1) {
+    if (delays[attempt] > 0) {
+      await sleepMs(delays[attempt] + Math.floor(Math.random() * 400))
+    }
+
+    try {
+      return await examCenterApi.finishExam(attemptId.value, payload)
+    } catch (err) {
+      lastError = err
+      const status = err.response?.status
+      const retryable = !status || status === 408 || status === 429 || status >= 500
+      if (!retryable) throw err
+    }
+  }
+
+  throw lastError
+}
+
 const submitFinishExam = async () => {
+  if (isSubmittingFinish.value) return
   if (!canFinishExam.value) {
     toastStore.warning(
       'Durasi Belum Terpenuhi',
@@ -854,8 +881,8 @@ const submitFinishExam = async () => {
       violation_count: violationCount.value
     }
 
-    // PENGIRIMAN ATOMIK TUNGGAL (Atomic Single-Flight Finish)
-    const res = await examCenterApi.finishExam(attemptId.value, payload)
+    // PENGIRIMAN ATOMIK TUNGGAL + RETRY AMAN (server idempoten)
+    const res = await finishExamWithRetry(payload)
     const result = res.data?.data
 
     // Hentikan seluruh interval timer ujian
@@ -895,7 +922,7 @@ const handleTimeUpAutoSubmit = async () => {
 
   try {
     const allAnswers = getAllCurrentAnswers()
-    await examCenterApi.finishExam(attemptId.value, {
+    await finishExamWithRetry({
       answers: allAnswers,
       violation_count: violationCount.value
     })

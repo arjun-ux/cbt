@@ -4737,6 +4737,7 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 		    sync_version = sync_version + 1,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $4
+		  AND attempt_status NOT IN ('submitted', 'terminated', 'disqualified')
 	`
 	if _, err := r.db.Pool.Exec(ctx, updateQuery, newJSONBytes, totalAnsweredCount, req.RemainingSeconds, attemptID); err != nil {
 		return nil, fmt.Errorf("simpan sinkronisasi jawaban: %w", err)
@@ -4750,63 +4751,137 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 	}, nil
 }
 
-func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID, studentID string, req models.FinishStudentExamRequest) (*models.FinishStudentExamResponse, error) {
+// submittedAttemptResponse mengembalikan nilai tersimpan saat klien mengulang submit
+// (misalnya karena WiFi putus setelah server sudah menyimpan nilai).
+func (r *ExamCenterRepository) submittedAttemptResponse(ctx context.Context, tx *database.Tx, attemptID, studentID string) (*models.FinishStudentExamResponse, error) {
 	query := `
-		SELECT sea.schedule_id, sea.attempt_status, sea.started_at, sea.student_answers,
-		       sea.total_questions, es.duration_minutes, es.min_duration_minutes,
-		       es.passing_grade,
-		       COALESCE(qb.mc_weight, es.mc_weight, 100.0),
-		       COALESCE(qb.essay_weight, es.essay_weight, 0.0),
-		       es.bank_soal_id,
-		       s.end_time, es.exam_date, es.randomize_options
-		FROM student_exam_attempts sea
-		JOIN exam_schedules es ON sea.schedule_id = es.id
-		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
-		JOIN exam_sessions s ON sea.session_id = s.id
-		WHERE sea.id = $1
+		SELECT attempt_status, schedule_id, total_questions, total_answered,
+		       mc_correct_count, mc_score, submitted_at
+		FROM student_exam_attempts
+		WHERE id = $1
 	`
-	var args []interface{}
-	args = append(args, attemptID)
+	args := []interface{}{attemptID}
 	if studentID != "" {
-		query += " AND sea.student_id = $2"
+		query += " AND student_id = $2"
 		args = append(args, studentID)
 	}
 
-	var scheduleID, attemptStatus, sessionEndTime, examDateStr string
-	var startedAtStr *string
-	var rawAnswers []byte
-	var totalQuestions, durationMinutes, minDurationMinutes int
-	var passingGrade, mcWeight, essayWeight float64
-	var bankSoalID *string
-	var randomizeOptions bool
-
-	err := r.db.Pool.QueryRow(ctx, query, args...).Scan(
-		&scheduleID, &attemptStatus, &startedAtStr, &rawAnswers,
-		&totalQuestions, &durationMinutes, &minDurationMinutes,
-		&passingGrade, &mcWeight, &essayWeight, &bankSoalID,
-		&sessionEndTime, &examDateStr, &randomizeOptions,
-	)
-	if err != nil {
+	var status, scheduleID string
+	var totalQuestions, totalAnswered, mcCorrect int
+	var mcScore float64
+	var submittedAtStr *string
+	if err := tx.QueryRow(ctx, query, args...).Scan(
+		&status, &scheduleID, &totalQuestions, &totalAnswered,
+		&mcCorrect, &mcScore, &submittedAtStr,
+	); err != nil {
 		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("sesi pengerjaan tidak ditemukan atau bukan milik Anda")
 		}
-		return nil, fmt.Errorf("periksa sesi pengerjaan ujian: %w", err)
+		return nil, fmt.Errorf("periksa status pengumpulan ujian: %w", err)
 	}
 
-	startedAt := parseSQLiteTime(startedAtStr)
-
-	if attemptStatus == "submitted" {
-		return nil, errors.New("ujian ini sudah diserahkan sebelumnya")
+	submittedAt := time.Now()
+	if parsed := parseSQLiteTime(submittedAtStr); parsed != nil {
+		submittedAt = *parsed
 	}
-	if attemptStatus == "disqualified" {
+
+	switch status {
+	case "submitted":
+		return &models.FinishStudentExamResponse{
+			AttemptID:      attemptID,
+			ScheduleID:     scheduleID,
+			AttemptStatus:  "submitted",
+			TotalQuestions: totalQuestions,
+			TotalAnswered:  totalAnswered,
+			MCCorrectCount: mcCorrect,
+			MCScore:        mcScore,
+			SubmittedAt:    submittedAt.Format(time.RFC3339),
+			Message:        "Ujian sudah diserahkan sebelumnya; nilai tersimpan dikembalikan",
+		}, nil
+	case "disqualified":
 		return nil, errors.New("akses ujian Anda telah didiskualifikasi oleh pengawas")
-	}
-	if attemptStatus == "locked_disconnect" {
+	case "locked_disconnect":
 		return nil, errors.New("sesi ujian Anda sedang terkunci karena pelanggaran disiplin. Hubungi pengawas ruangan untuk membuka kunci.")
+	case "terminated":
+		return nil, errors.New("akses ujian Anda telah dihentikan oleh pengawas")
+	default:
+		return nil, errors.New("submit ujian gagal diproses; silakan coba lagi")
+	}
+}
+
+func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID, studentID string, req models.FinishStudentExamRequest) (*models.FinishStudentExamResponse, error) {
+	// Write pool memakai MaxOpenConns(1), sehingga seluruh submit otomatis terserial
+	// di satu koneksi. Semua baca/tulis di sini memakai transaksi yang sama.
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+
+	tx, err := r.db.Begin(ctx)
+	if err != nil {
+		return nil, fmt.Errorf("mulai transaksi submit ujian: %w", err)
+	}
+	defer tx.Rollback()
+
+	// Klaim atomik: UPDATE bersyarat + RETURNING menggantikan pola SELECT lalu UPDATE.
+	// Baris yang sudah submitted/terminated/disqualified tidak akan lolos.
+	claimQuery := `
+		UPDATE student_exam_attempts
+		SET attempt_status = 'submitted',
+		    submitted_at = CURRENT_TIMESTAMP,
+		    finished_at = CURRENT_TIMESTAMP,
+		    remaining_seconds = 0,
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE id = $1
+	`
+	args := []interface{}{attemptID}
+	if studentID != "" {
+		claimQuery += " AND student_id = $2"
+		args = append(args, studentID)
+	}
+	claimQuery += `
+		AND attempt_status IN ('not_started', 'in_progress')
+		RETURNING schedule_id, session_id, started_at, student_answers, total_questions
+	`
+
+	var scheduleID, sessionID string
+	var startedAtStr *string
+	var rawAnswers []byte
+	var totalQuestions int
+	if err := tx.QueryRow(ctx, claimQuery, args...).Scan(
+		&scheduleID, &sessionID, &startedAtStr, &rawAnswers, &totalQuestions,
+	); err != nil {
+		if errors.Is(err, database.ErrNoRows) {
+			// Retry submit: kembalikan nilai tersimpan, bukan error 400.
+			return r.submittedAttemptResponse(ctx, tx, attemptID, studentID)
+		}
+		return nil, fmt.Errorf("klaim submit ujian: %w", err)
 	}
 
 	now := time.Now()
-	// Validasi durasi minimal pengerjaan (min_duration_minutes)
+
+	configQuery := `
+		SELECT es.min_duration_minutes, es.passing_grade,
+		       COALESCE(qb.mc_weight, es.mc_weight, 100.0),
+		       COALESCE(qb.essay_weight, es.essay_weight, 0.0),
+		       es.bank_soal_id, s.end_time, es.exam_date, es.randomize_options
+		FROM exam_schedules es
+		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
+		JOIN exam_sessions s ON s.id = $2
+		WHERE es.id = $1
+	`
+	var minDurationMinutes int
+	var passingGrade, mcWeight, essayWeight float64
+	var bankSoalID *string
+	var sessionEndTime, examDateStr string
+	var randomizeOptions bool
+	if err := tx.QueryRow(ctx, configQuery, scheduleID, sessionID).Scan(
+		&minDurationMinutes, &passingGrade, &mcWeight, &essayWeight,
+		&bankSoalID, &sessionEndTime, &examDateStr, &randomizeOptions,
+	); err != nil {
+		return nil, fmt.Errorf("baca konfigurasi ujian: %w", err)
+	}
+
+	// Validasi durasi minimal. Jika gagal, defer Rollback() membatalkan klaim submit.
+	startedAt := parseSQLiteTime(startedAtStr)
 	if startedAt != nil {
 		elapsedMin := int(now.Sub(*startedAt).Minutes())
 		sEnd := strings.TrimSpace(sessionEndTime)
@@ -4822,7 +4897,7 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 		}
 	}
 
-	// Merge jawaban final jika disertakan dalam request
+	// Merge jawaban final dari request ke jawaban yang sudah tersimpan.
 	answerMap := make(map[string]models.StudentAnswerEntry)
 	type answerStore struct {
 		Answers              []models.StudentAnswerEntry `json:"answers"`
@@ -4841,7 +4916,6 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 			}
 		}
 	}
-
 	for _, incoming := range req.Answers {
 		if incoming.QuestionID != "" {
 			answerMap[incoming.QuestionID] = incoming
@@ -4867,44 +4941,51 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 	}
 	store.RemainingSeconds = 0
 
-	// Koreksi Otomatis Pilihan Ganda (Auto-Scoring PG)
+	// Koreksi otomatis pilihan ganda di dalam transaksi yang sama.
 	var totalMC, mcCorrect, mcIncorrect, mcUnanswered int
 	totalQuestionsCount := 0
-
 	if bankSoalID != nil && *bankSoalID != "" {
-		rows, err := r.db.Pool.Query(ctx, "SELECT id, type, options FROM questions WHERE bank_id = $1", *bankSoalID)
-		if err == nil {
-			defer rows.Close()
-			for rows.Next() {
-				var qID, qType string
-				var optJSON []byte
-				if err := rows.Scan(&qID, &qType, &optJSON); err == nil {
-					totalQuestionsCount++
-					if qType == "multiple_choice" {
-						totalMC++
-						var opts []models.QuestionOption
-						_ = json.Unmarshal(optJSON, &opts)
-						var correctKey string
-						if randomizeOptions {
-							_, correctKey = shuffleOptionsDeterministically(attemptID, qID, opts)
-						} else {
-							_, correctKey = getStandardOptions(opts)
-						}
+		rows, err := tx.Query(ctx, "SELECT id, type, options FROM questions WHERE bank_id = $1", *bankSoalID)
+		if err != nil {
+			return nil, fmt.Errorf("baca soal untuk penilaian: %w", err)
+		}
+		for rows.Next() {
+			var qID, qType string
+			var optJSON []byte
+			if err := rows.Scan(&qID, &qType, &optJSON); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("baca butir soal: %w", err)
+			}
+			totalQuestionsCount++
+			if qType != "multiple_choice" {
+				continue
+			}
+			totalMC++
+			var opts []models.QuestionOption
+			_ = json.Unmarshal(optJSON, &opts)
+			var correctKey string
+			if randomizeOptions {
+				_, correctKey = shuffleOptionsDeterministically(attemptID, qID, opts)
+			} else {
+				_, correctKey = getStandardOptions(opts)
+			}
 
-						ans, exists := answerMap[qID]
-						if exists && strings.TrimSpace(ans.SelectedKey) != "" {
-							if strings.EqualFold(strings.TrimSpace(ans.SelectedKey), strings.TrimSpace(correctKey)) {
-								mcCorrect++
-							} else {
-								mcIncorrect++
-							}
-						} else {
-							mcUnanswered++
-						}
-					}
+			ans, exists := answerMap[qID]
+			if exists && strings.TrimSpace(ans.SelectedKey) != "" {
+				if strings.EqualFold(strings.TrimSpace(ans.SelectedKey), strings.TrimSpace(correctKey)) {
+					mcCorrect++
+				} else {
+					mcIncorrect++
 				}
+			} else {
+				mcUnanswered++
 			}
 		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("baca soal untuk penilaian: %w", err)
+		}
+		rows.Close()
 	}
 
 	if totalQuestionsCount > 0 {
@@ -4924,7 +5005,7 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 	if essayWeight == 0 || (mcWeight == 0 && essayWeight == 0) {
 		finalScore = mcScore
 	} else {
-		finalScore = (mcScore * mcWeight / 100.0)
+		finalScore = mcScore * mcWeight / 100.0
 		finalScore = math.Round(finalScore*100) / 100
 	}
 	isPassed := finalScore >= passingGrade
@@ -4934,13 +5015,9 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 		return nil, fmt.Errorf("marshal jawaban akhir: %w", err)
 	}
 
-	updateQuery := `
+	finalUpdate := `
 		UPDATE student_exam_attempts
-		SET attempt_status = 'submitted',
-		    submitted_at = CURRENT_TIMESTAMP,
-		    finished_at = CURRENT_TIMESTAMP,
-		    remaining_seconds = 0,
-		    total_answered = $1,
+		SET total_answered = $1,
 		    mc_correct_count = $2,
 		    mc_incorrect_count = $3,
 		    mc_unanswered_count = $4,
@@ -4949,47 +5026,67 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 		    final_score = $6,
 		    is_passed = $7,
 		    student_answers = $8,
+		    sync_version = sync_version + 1,
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE id = $9
+		WHERE id = $9 AND attempt_status = 'submitted'
 	`
-	if _, err := r.db.Pool.Exec(ctx, updateQuery,
+	res, err := tx.Exec(ctx, finalUpdate,
 		totalAnsweredCount, mcCorrect, mcIncorrect, mcUnanswered,
 		mcScore, finalScore, isPassed, newJSONBytes, attemptID,
-	); err != nil {
-		return nil, fmt.Errorf("simpan submit ujian: %w", err)
+	)
+	if err != nil {
+		return nil, fmt.Errorf("simpan nilai submit ujian: %w", err)
+	}
+	if res.RowsAffected() != 1 {
+		return nil, errors.New("submit ujian gagal disimpan; silakan coba lagi")
 	}
 
-	// Cek apakah seluruh siswa dalam jadwal ini telah selesai mengerjakan (baik submitted, disqualified, atau absen)
+	// Penyelesaian jadwal & event ikut diverifikasi di transaksi yang sama, sehingga
+	// submit terakhir yang commit melihat seluruh attempt lain secara konsisten.
 	var totalAllocated, totalFinished int
-	_ = r.db.Pool.QueryRow(ctx, `
-		SELECT COUNT(*), 
-		       COUNT(CASE WHEN attempt_status IN ('submitted', 'disqualified') 
+	if err := tx.QueryRow(ctx, `
+		SELECT COUNT(*),
+		       COUNT(CASE WHEN attempt_status IN ('submitted', 'disqualified')
 		                    OR attendance_status IN ('absent', 'sick', 'permit') THEN 1 END)
 		FROM student_exam_attempts
 		WHERE schedule_id = $1
-	`, scheduleID).Scan(&totalAllocated, &totalFinished)
+	`, scheduleID).Scan(&totalAllocated, &totalFinished); err != nil {
+		return nil, fmt.Errorf("periksa penyelesaian jadwal: %w", err)
+	}
 	if totalAllocated > 0 && totalFinished >= totalAllocated {
-		_, _ = r.db.Pool.Exec(ctx, "UPDATE exam_schedules SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status != 'completed'", scheduleID)
+		if _, err := tx.Exec(ctx, "UPDATE exam_schedules SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status != 'completed'", scheduleID); err != nil {
+			return nil, fmt.Errorf("tutup jadwal ujian: %w", err)
+		}
 
-		// Cek apakah seluruh jadwal dalam event telah selesai DAN tanggal periode event telah berakhir
 		var eventEndDate string
-		_ = r.db.Pool.QueryRow(ctx, "SELECT ee.end_date FROM exam_events ee JOIN exam_schedules es ON ee.id = es.event_id WHERE es.id = $1", scheduleID).Scan(&eventEndDate)
-		curDate := time.Now().Format("2006-01-02")
-		if eventEndDate != "" && curDate > eventEndDate {
+		if err := tx.QueryRow(ctx, `
+			SELECT ee.end_date
+			FROM exam_events ee
+			JOIN exam_schedules es ON ee.id = es.event_id
+			WHERE es.id = $1
+		`, scheduleID).Scan(&eventEndDate); err == nil && eventEndDate != "" && now.Format("2006-01-02") > eventEndDate {
 			var totalSchedules, totalCompletedSchedules int
-			_ = r.db.Pool.QueryRow(ctx, `
+			if err := tx.QueryRow(ctx, `
 				SELECT COUNT(*), COUNT(CASE WHEN status = 'completed' THEN 1 END)
 				FROM exam_schedules
 				WHERE event_id = (SELECT event_id FROM exam_schedules WHERE id = $1)
-			`, scheduleID).Scan(&totalSchedules, &totalCompletedSchedules)
+			`, scheduleID).Scan(&totalSchedules, &totalCompletedSchedules); err != nil {
+				return nil, fmt.Errorf("periksa penyelesaian event: %w", err)
+			}
 			if totalSchedules > 0 && totalCompletedSchedules >= totalSchedules {
-				_, _ = r.db.Pool.Exec(ctx, `
-					UPDATE exam_events 
-					SET status = 'completed', updated_at = CURRENT_TIMESTAMP 
+				if _, err := tx.Exec(ctx, `
+					UPDATE exam_events
+					SET status = 'completed', updated_at = CURRENT_TIMESTAMP
 					WHERE id = (SELECT event_id FROM exam_schedules WHERE id = $1) AND status != 'completed'
-				`, scheduleID)
+				`, scheduleID); err != nil {
+					return nil, fmt.Errorf("tutup event ujian: %w", err)
+				}
 			}
 		}
+	}
+
+	if err := tx.Commit(); err != nil {
+		return nil, fmt.Errorf("commit submit ujian: %w", err)
 	}
 
 	return &models.FinishStudentExamResponse{
