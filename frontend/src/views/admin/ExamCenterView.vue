@@ -117,6 +117,26 @@ const availableSemesters = computed(() => {
   return year?.semesters || []
 })
 
+// Rombel sasaran event: diambil dari master kelas semester terpilih.
+const availableEventClasses = computed(() => {
+  const semesterID = eventForm.value.semester_id
+  const source = semesterID
+    ? allClasses.value.filter(c => c.semester_id === semesterID)
+    : allClasses.value
+  const list = source.length > 0 ? source : allClasses.value
+  return [...list].sort((a, b) => {
+    const gradeA = Number(a.grade_level || 0)
+    const gradeB = Number(b.grade_level || 0)
+    if (gradeA !== gradeB) return gradeA - gradeB
+    return String(a.name || '').localeCompare(String(b.name || ''), 'id')
+  })
+})
+
+const handleEventSemesterChange = () => {
+  const allowed = new Set(availableEventClasses.value.map(c => c.id))
+  eventForm.value.class_ids = eventForm.value.class_ids.filter(id => allowed.has(id))
+}
+
 // Ringkasan Statistik Cepat
 const statsSummary = computed(() => {
   const totalEvents = events.value.length
@@ -268,6 +288,10 @@ const handleSaveEvent = async () => {
     toastStore.warning('Validasi Gagal', 'Tanggal mulai tidak boleh melebihi tanggal selesai.')
     return
   }
+  if (!eventForm.value.class_ids || eventForm.value.class_ids.length === 0) {
+    toastStore.warning('Validasi Gagal', 'Pilih minimal 1 rombel sasaran yang mengikuti event ujian ini.')
+    return
+  }
 
   isSavingEvent.value = true
   try {
@@ -279,10 +303,8 @@ const handleSaveEvent = async () => {
       start_date: eventForm.value.start_date,
       end_date: eventForm.value.end_date,
       status: eventForm.value.status || 'draft',
-      description: eventForm.value.description.trim()
-    }
-    if (eventForm.value.class_ids && eventForm.value.class_ids.length > 0) {
-      payload.class_ids = eventForm.value.class_ids
+      description: eventForm.value.description.trim(),
+      class_ids: [...eventForm.value.class_ids]
     }
 
     if (eventModalMode.value === 'create') {
@@ -791,6 +813,7 @@ const handleDeleteEvent = async (event) => {
             </label>
             <select
               v-model="eventForm.semester_id"
+              @change="handleEventSemesterChange"
               class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none cursor-pointer"
             >
               <option v-for="s in availableSemesters" :key="s.id" :value="s.id">{{ s.name }}</option>
@@ -810,6 +833,26 @@ const handleDeleteEvent = async (event) => {
               <option v-if="eventModalMode === 'edit'" value="archived">Archived (Diarsipkan)</option>
             </select>
           </div>
+        </div>
+
+        <!-- Rombel sasaran event: disimpan ke exam_event_classes -->
+        <div>
+          <label class="block text-xs font-semibold text-brand-dark mb-1">
+            Rombel Sasaran Event <span class="text-red-500">*</span>
+          </label>
+          <select
+            v-model="eventForm.class_ids"
+            multiple
+            size="1"
+            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none cursor-pointer"
+          >
+            <option v-for="cls in availableEventClasses" :key="cls.id" :value="cls.id">
+              {{ cls.name }} (Tingkat {{ cls.grade_level }})
+            </option>
+          </select>
+          <p class="text-[11px] text-brand-muted mt-1">
+            Tahan <strong>Ctrl</strong> / <strong>Cmd</strong> untuk memilih beberapa rombel.
+          </p>
         </div>
 
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
