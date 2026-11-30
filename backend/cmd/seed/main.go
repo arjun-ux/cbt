@@ -7,7 +7,6 @@ import (
 	"log"
 	"os"
 	"path/filepath"
-	"strings"
 	"time"
 
 	"golang.org/x/crypto/bcrypt"
@@ -204,18 +203,4 @@ func cleanUploadsDir(uploadsDir string) error {
 		}
 	}
 	return nil
-}
-
-func getSQLFiles(dir string) ([]string, error) {
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		return nil, err
-	}
-	var files []string
-	for _, entry := range entries {
-		if !entry.IsDir() && strings.HasSuffix(entry.Name(), ".sql") {
-			files = append(files, filepath.Join(dir, entry.Name()))
-		}
-	}
-	return files, nil
 }

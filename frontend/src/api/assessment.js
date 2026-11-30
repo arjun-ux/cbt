@@ -48,68 +48,6 @@ export const assessmentApi = {
   },
 
   // ==========================================
-  // TUGAS (ASSIGNMENTS)
-  // ==========================================
-  getAssignmentsByCourse(courseId) {
-    return apiClient.get(`/courses/${courseId}/assignments`)
-  },
-
-  getAssignment(id) {
-    return apiClient.get(`/assignments/${id}`)
-  },
-
-  createAssignment(courseId, data) {
-    return apiClient.post(`/courses/${courseId}/assignments`, data)
-  },
-
-  updateAssignment(id, data) {
-    return apiClient.put(`/assignments/${id}`, data)
-  },
-
-  deleteAssignment(id) {
-    return apiClient.delete(`/assignments/${id}`)
-  },
-
-  getSubmissions(assignmentId) {
-    return apiClient.get(`/assignments/${assignmentId}/submissions`)
-  },
-
-  gradeSubmission(submissionId, data) {
-    return apiClient.put(`/assignments/submissions/${submissionId}/grade`, data)
-  },
-
-  // ==========================================
-  // KUIS (QUIZZES)
-  // ==========================================
-  getQuizzesByCourse(courseId) {
-    return apiClient.get(`/courses/${courseId}/quizzes`)
-  },
-
-  getQuiz(id) {
-    return apiClient.get(`/quizzes/${id}`)
-  },
-
-  createQuiz(courseId, data) {
-    return apiClient.post(`/courses/${courseId}/quizzes`, data)
-  },
-
-  updateQuiz(id, data) {
-    return apiClient.put(`/quizzes/${id}`, data)
-  },
-
-  deleteQuiz(id) {
-    return apiClient.delete(`/quizzes/${id}`)
-  },
-
-  addQuizQuestion(quizId, data) {
-    return apiClient.post(`/quizzes/${quizId}/questions`, data)
-  },
-
-  removeQuizQuestion(quizId, questionId) {
-    return apiClient.delete(`/quizzes/${quizId}/questions/${questionId}`)
-  },
-
-  // ==========================================
   // IMPOR & EKSPOR SOAL (FASE 5B)
   // ==========================================
   downloadQuestionTemplate() {

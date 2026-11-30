@@ -22,13 +22,7 @@ type ExamCenterRepository struct {
 }
 
 func NewExamCenterRepository(db *database.DB) *ExamCenterRepository {
-	repo := &ExamCenterRepository{db: db}
-	repo.ensureSchema()
-	return repo
-}
-
-func (r *ExamCenterRepository) ensureSchema() {
-	// Schema dikelola terpusat oleh schema_cbt_sqlite.sql
+	return &ExamCenterRepository{db: db}
 }
 
 // ============================================================================

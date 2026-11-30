@@ -8,13 +8,10 @@ import (
 )
 
 type Config struct {
-	AppEnv               string
 	AppPort              string
 	AppSecret            string
 	DBDriver             string
 	DBPath               string
-	StorageDriver        string
-	StoragePath          string
 	DefaultAdminEmail    string
 	DefaultAdminPassword string
 }
@@ -47,13 +44,10 @@ func LoadConfig() (*Config, error) {
 	resolvedDBPath := resolveProjectRelativePath(rawDBPath)
 
 	cfg := &Config{
-		AppEnv:               getEnv("APP_ENV", "development"),
 		AppPort:              getEnv("APP_PORT", "8080"),
 		AppSecret:            getEnv("APP_SECRET", "default_secret_lms_super_secure_key_2026"),
 		DBDriver:             getEnv("DB_DRIVER", "sqlite"),
 		DBPath:               resolvedDBPath,
-		StorageDriver:        getEnv("STORAGE_DRIVER", "local"),
-		StoragePath:          getEnv("STORAGE_LOCAL_PATH", "./uploads"),
 		DefaultAdminEmail:    getEnv("DEFAULT_ADMIN_EMAIL", "admin@cbt.sch.id"),
 		DefaultAdminPassword: getEnv("DEFAULT_ADMIN_PASSWORD", "Admin123!"),
 	}
