@@ -193,11 +193,6 @@ const formatExamType = (type) => {
   return map[type] || (type ? type.toUpperCase() : 'Ujian')
 }
 
-// Navigasi ke Detail Event
-const navigateToEventDetail = (eventId) => {
-  router.push(`/admin/exam-center/${eventId}`)
-}
-
 // Modal Handlers: Event Ujian
 const openCreateEventModal = () => {
   eventModalMode.value = 'create'
@@ -283,6 +278,7 @@ const handleSaveEvent = async () => {
       exam_type: eventForm.value.exam_type,
       start_date: eventForm.value.start_date,
       end_date: eventForm.value.end_date,
+      status: eventForm.value.status || 'draft',
       description: eventForm.value.description.trim()
     }
     if (eventForm.value.class_ids && eventForm.value.class_ids.length > 0) {
@@ -293,7 +289,6 @@ const handleSaveEvent = async () => {
       await examCenterApi.createEvent(payload)
       toastStore.success('Event Ujian Dibuat', 'Event ujian induk berhasil didaftarkan.')
     } else {
-      payload.status = eventForm.value.status
       await examCenterApi.updateEvent(eventForm.value.id, payload)
       toastStore.success('Event Ujian Diperbarui', 'Data event ujian induk berhasil diperbarui.')
     }
@@ -565,16 +560,22 @@ const handleDeleteEvent = async (event) => {
                     Berlangsung
                   </span>
                   <span
-                    v-else-if="item.status === 'completed'"
+                    v-else-if="item.status === 'ready'"
                     class="px-2 py-0.5 rounded bg-blue-50 text-blue-800 text-[10px] font-semibold border border-blue-200"
                   >
-                    Selesai
+                    Ready
                   </span>
                   <span
-                    v-else-if="item.status === 'draft' || item.status === 'ready'"
+                    v-else-if="item.status === 'draft'"
                     class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold border border-amber-200"
                   >
                     Draft
+                  </span>
+                  <span
+                    v-else-if="item.status === 'completed'"
+                    class="px-2 py-0.5 rounded bg-brand-cream text-brand-dark text-[10px] font-semibold border border-brand-border"
+                  >
+                    Selesai
                   </span>
                   <span
                     v-else
@@ -629,16 +630,22 @@ const handleDeleteEvent = async (event) => {
                   Berlangsung
                 </span>
                 <span
-                  v-else-if="item.status === 'completed'"
+                  v-else-if="item.status === 'ready'"
                   class="px-2 py-0.5 rounded bg-blue-50 text-blue-800 text-[10px] font-semibold border border-blue-200"
                 >
-                  Selesai
+                  Ready
                 </span>
                 <span
-                  v-else-if="item.status === 'draft' || item.status === 'ready'"
+                  v-else-if="item.status === 'draft'"
                   class="px-2 py-0.5 rounded bg-amber-50 text-amber-800 text-[10px] font-semibold border border-amber-200"
                 >
                   Draft
+                </span>
+                <span
+                  v-else-if="item.status === 'completed'"
+                  class="px-2 py-0.5 rounded bg-brand-cream text-brand-dark text-[10px] font-semibold border border-brand-border"
+                >
+                  Selesai
                 </span>
                 <span
                   v-else
@@ -790,17 +797,17 @@ const handleDeleteEvent = async (event) => {
             </select>
           </div>
 
-          <div v-if="eventModalMode === 'edit'">
+          <div>
             <label class="block text-xs font-semibold text-brand-dark mb-1">Status Event</label>
             <select
               v-model="eventForm.status"
               class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none cursor-pointer"
             >
               <option value="draft">Draft (Persiapan)</option>
-              <option value="ready">Ready (Terplot)</option>
-              <option value="active">Active (Sedang Berlangsung)</option>
-              <option value="completed">Completed (Selesai)</option>
-              <option value="archived">Archived (Diarsipkan)</option>
+              <option value="ready">Ready (Siap Digunakan)</option>
+              <option v-if="eventModalMode === 'edit'" value="active">Active (Sedang Berlangsung)</option>
+              <option v-if="eventModalMode === 'edit'" value="completed">Completed (Selesai)</option>
+              <option v-if="eventModalMode === 'edit'" value="archived">Archived (Diarsipkan)</option>
             </select>
           </div>
         </div>

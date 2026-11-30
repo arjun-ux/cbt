@@ -2,6 +2,7 @@ package repository
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"log"
 	"os"
@@ -37,15 +38,17 @@ func (r *SystemSettingsRepository) GetSettings(ctx context.Context) (*models.Sys
 	`
 
 	var s models.SystemSettings
+	var extraCfgStr string
 	err := r.db.Pool.QueryRow(ctx, query).Scan(
 		&s.ID, &s.SchoolName, &s.ParentEntity, &s.NPSN, &s.Accreditation, &s.Address, &s.Subdistrict,
 		&s.City, &s.Province, &s.PostalCode, &s.Phone, &s.Email, &s.Website, &s.LogoURL,
 		&s.PrincipalName, &s.PrincipalNIP, &s.ExamCommitteeName, &s.ExamCommitteeNIP, &s.CitySign,
-		&s.AppName, &s.AppSlogan, &s.ExtraConfig, &s.CreatedAt, &s.UpdatedAt,
+		&s.AppName, &s.AppSlogan, &extraCfgStr, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get system settings: %w", err)
 	}
+	s.ExtraConfig = json.RawMessage(extraCfgStr)
 
 	return &s, nil
 }
@@ -102,6 +105,7 @@ func (r *SystemSettingsRepository) UpdateSettings(ctx context.Context, req *mode
 	}
 
 	var s models.SystemSettings
+	var extraCfgStr string
 	err := r.db.Pool.QueryRow(ctx, query,
 		req.SchoolName, req.ParentEntity, req.NPSN, req.Accreditation, req.Address, req.Subdistrict,
 		req.City, req.Province, req.PostalCode, req.Phone, req.Email, req.Website, req.LogoURL,
@@ -111,11 +115,12 @@ func (r *SystemSettingsRepository) UpdateSettings(ctx context.Context, req *mode
 		&s.ID, &s.SchoolName, &s.ParentEntity, &s.NPSN, &s.Accreditation, &s.Address, &s.Subdistrict,
 		&s.City, &s.Province, &s.PostalCode, &s.Phone, &s.Email, &s.Website, &s.LogoURL,
 		&s.PrincipalName, &s.PrincipalNIP, &s.ExamCommitteeName, &s.ExamCommitteeNIP, &s.CitySign,
-		&s.AppName, &s.AppSlogan, &s.ExtraConfig, &s.CreatedAt, &s.UpdatedAt,
+		&s.AppName, &s.AppSlogan, &extraCfgStr, &s.CreatedAt, &s.UpdatedAt,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("update system settings: %w", err)
 	}
+	s.ExtraConfig = json.RawMessage(extraCfgStr)
 
 	// Bersihkan berkas logo lama dari direktori server jika logo diganti atau dikosongkan
 	if oldLogo != "" && oldLogo != s.LogoURL && strings.HasPrefix(oldLogo, "/uploads/") && r.uploadDir != "" {

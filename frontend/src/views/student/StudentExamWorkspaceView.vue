@@ -702,7 +702,8 @@ const performSync = async (forceAll = false) => {
       try {
         localStorage.removeItem(storageKey.value)
       } catch {}
-      toastStore.info('Ujian Diselesaikan', 'Sesi ujian Anda telah diselesaikan oleh pengawas ruangan.')
+      exitFullscreenSafely()
+      toastStore.info('Ujian Telah Selesai', 'Sesi ujian telah resmi diselesaikan dan ditutup oleh pengawas ruangan.')
       router.push({ name: 'student-dashboard' })
     } else if (data?.proctor_action === 'reset_required') {
       triggerHardLockout('Sesi pengerjaan Anda telah dikunci oleh Pengawas Ruang / Sistem Keamanan Ujian.')
@@ -866,6 +867,7 @@ const submitFinishExam = async () => {
       localStorage.removeItem(storageKey.value)
     } catch {}
 
+    exitFullscreenSafely()
     toastStore.success('Ujian Selesai', result?.message || 'Lembar jawaban berhasil dikirimkan.')
     showFinishModal.value = false
     router.push({ name: 'student-dashboard' })
@@ -900,10 +902,12 @@ const handleTimeUpAutoSubmit = async () => {
     try {
       localStorage.removeItem(storageKey.value)
     } catch {}
+    exitFullscreenSafely()
     router.push({ name: 'student-dashboard' })
   } catch (err) {
     console.error('Auto submit error:', err)
     toastStore.error('Penyerahan Waktu Habis Terkendala', 'Jawaban tetap tersimpan di perangkat lokal. Mengarahkan ke portal...')
+    exitFullscreenSafely()
     router.push({ name: 'student-dashboard' })
   }
 }
@@ -911,6 +915,18 @@ const handleTimeUpAutoSubmit = async () => {
 // ============================================================================
 // 6. PENERAPAN KEAMANAN CBT (AUTO FULLSCREEN, INTEGRITY LOCK, SHORTCUTS)
 // ============================================================================
+
+const exitFullscreenSafely = () => {
+  try {
+    if (document.fullscreenElement && document.exitFullscreen) {
+      document.exitFullscreen().catch(() => {})
+    }
+  } catch {}
+}
+
+const isFullscreenRequiredModalVisible = computed(() => {
+  return !isFullscreen.value && !isLoadingSheet.value && !isDisqualified.value && !isHardLocked.value && remainingSeconds.value > 0
+})
 
 const enterFullscreen = async () => {
   try {
@@ -938,10 +954,6 @@ const handleFullscreenChange = () => {
       try {
         navigator.keyboard.unlock()
       } catch {}
-    }
-    // Jika keluar dari layar penuh saat ujian aktif, catat pelanggaran & sinkronkan
-    if (remainingSeconds.value > 0 && !isDisqualified.value) {
-      recordViolation('Mode layar penuh terlepas. Klik tombol Layar Penuh untuk mengaktifkan kembali.')
     }
   } else {
     isFullscreen.value = true
@@ -1212,6 +1224,7 @@ onMounted(() => {
 })
 
 onUnmounted(() => {
+  exitFullscreenSafely()
   stopLockHeartbeat()
   stopTrickleQueue()
   if (navigator.keyboard && typeof navigator.keyboard.unlock === 'function') {
@@ -1814,15 +1827,6 @@ onUnmounted(() => {
             {{ formattedMinWaitTime }}
           </div>
         </div>
-
-        <div class="flex justify-end pt-2">
-          <button
-            @click="showFinishModal = false"
-            class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-900 transition-colors cursor-pointer shadow-xs"
-          >
-            Lanjutkan Mengerjakan
-          </button>
-        </div>
       </div>
 
       <!-- Kasus 2: Durasi Minimal Terpenuhi (Siap Kirim) -->
@@ -1861,16 +1865,28 @@ onUnmounted(() => {
             Saya telah memeriksa seluruh jawaban dan secara sadar mengonfirmasi untuk menyelesaikan serta mengumpulkan lembar ujian ini. Setelah diserahkan, lembar ujian tidak dapat diubah kembali.
           </span>
         </label>
+      </div>
 
-        <!-- Aksi Modal -->
-        <div class="flex items-center justify-end gap-3 pt-2">
+      <template #footer>
+        <div v-if="!canFinishExam" class="flex justify-end w-full">
           <button
+            type="button"
+            @click="showFinishModal = false"
+            class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-slate-800 hover:bg-slate-900 transition-colors cursor-pointer shadow-xs"
+          >
+            Lanjutkan Mengerjakan
+          </button>
+        </div>
+        <div v-else class="flex items-center justify-end gap-3 w-full">
+          <button
+            type="button"
             @click="showFinishModal = false"
             class="px-4 py-2.5 rounded-xl text-xs font-bold text-slate-700 bg-slate-100 hover:bg-slate-200 transition-colors cursor-pointer"
           >
             Kembali Memeriksa
           </button>
           <button
+            type="button"
             @click="submitFinishExam"
             :disabled="!isFinishConfirmed || isSubmittingFinish"
             class="px-5 py-2.5 rounded-xl text-xs font-bold text-white bg-emerald-600 hover:bg-emerald-700 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer shadow-xs inline-flex items-center gap-2"
@@ -1879,7 +1895,7 @@ onUnmounted(() => {
             <span v-else>Ya, Kirim Lembar Ujian</span>
           </button>
         </div>
-      </div>
+      </template>
     </BaseModal>
 
     <!-- 7. MODAL PERINGATAN DISIPLIN UJIAN (PERINGATAN PERTAMA) -->
@@ -1902,9 +1918,12 @@ onUnmounted(() => {
             </div>
           </div>
         </div>
+      </div>
 
-        <div class="flex justify-end pt-2">
+      <template #footer>
+        <div class="flex justify-end w-full">
           <button
+            type="button"
             @click="showTabViolationModal = false"
             :disabled="warningCountdown > 0"
             class="px-5 py-2.5 rounded-xl text-xs font-bold text-white transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
@@ -1913,7 +1932,7 @@ onUnmounted(() => {
             {{ warningCountdown > 0 ? `Memahami Peringatan (${warningCountdown}s)` : 'Saya Mengerti & Berjanji Disiplin' }}
           </button>
         </div>
-      </div>
+      </template>
     </BaseModal>
 
     <!-- HARD LOCKOUT OVERLAY (INTEGRITAS PELANGGARAN UJIAN) -->
@@ -2025,6 +2044,31 @@ onUnmounted(() => {
             Kembali ke Portal Siswa
           </button>
         </div>
+      </div>
+    </div>
+    <!-- 10. OVERLAY MODE LAYAR PENUH WAJIB -->
+    <div
+      v-if="isFullscreenRequiredModalVisible"
+      class="fixed inset-0 z-45 bg-slate-950/90 backdrop-blur-xs flex items-center justify-center p-4 select-none"
+    >
+      <div class="max-w-md w-full bg-slate-900 border border-slate-700 rounded-2xl p-6 text-center text-white space-y-5 shadow-2xl">
+        <div class="w-16 h-16 rounded-full bg-emerald-500/20 text-emerald-400 mx-auto flex items-center justify-center border border-emerald-500/30">
+          <Maximize2 class="w-8 h-8" />
+        </div>
+        <div class="space-y-2">
+          <h3 class="text-lg font-bold text-white">Mode Layar Penuh Diperlukan</h3>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            Untuk menjaga ketertiban, keadilan, dan fokus ujian CBT, lembar pengerjaan soal hanya dapat diakses dalam mode Layar Penuh (Full Screen).
+          </p>
+        </div>
+        <button
+          type="button"
+          @click="enterFullscreen"
+          class="w-full py-3 px-4 rounded-xl text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white transition-all cursor-pointer shadow-lg flex items-center justify-center gap-2"
+        >
+          <Maximize2 class="w-4 h-4" />
+          <span>Aktifkan Layar Penuh Sekarang</span>
+        </button>
       </div>
     </div>
   </div>

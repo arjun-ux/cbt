@@ -52,49 +52,21 @@ INSERT OR IGNORE INTO classes (id, semester_id, homeroom_teacher_id, grade_level
 ('cls-8a', 'sem-2026-1', NULL, 8, '8A'),
 ('cls-9a', 'sem-2026-1', NULL, 9, '9A');
 
--- 7. Subjects (Mata Pelajaran Jenjang SMP Lengkap Kelas 7, 8, 9)
+-- 7. Subjects (Master Mata Pelajaran Pokok Jenjang SMP)
 INSERT OR REPLACE INTO subjects (id, code, name, description) VALUES
--- Kelas 7 (Fase D)
-('sub-pai-7', 'PAI-7', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 7', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 7 SMP'),
-('sub-ppkn-7', 'PPKN-7', 'Pendidikan Pancasila Kelas 7', 'Pendidikan Pancasila dan Kewarganegaraan Kelas 7 SMP'),
-('sub-bind-7', 'BIND-7', 'Bahasa Indonesia Kelas 7', 'Bahasa Indonesia Kurikulum Merdeka Kelas 7 SMP'),
-('sub-mat-7', 'MAT-7', 'Matematika Kelas 7', 'Matematika Kurikulum Merdeka Kelas 7 SMP'),
-('sub-ipa-7', 'IPA-7', 'Ilmu Pengetahuan Alam Kelas 7', 'Ilmu Pengetahuan Alam (IPA) Terpadu Kelas 7 SMP'),
-('sub-ips-7', 'IPS-7', 'Ilmu Pengetahuan Sosial Kelas 7', 'Ilmu Pengetahuan Sosial (IPS) Terpadu Kelas 7 SMP'),
-('sub-bing-7', 'BING-7', 'Bahasa Inggris Kelas 7', 'Bahasa Inggris Kurikulum Merdeka Kelas 7 SMP'),
-('sub-inf-7', 'INF-7', 'Informatika Kelas 7', 'Informatika dan Berpikir Komputasional Kelas 7 SMP'),
-('sub-pjok-7', 'PJOK-7', 'PJOK Kelas 7', 'Pendidikan Jasmani, Olahraga, dan Kesehatan Kelas 7 SMP'),
-('sub-snb-7', 'SNB-7', 'Seni Budaya Kelas 7', 'Seni Budaya (Seni Rupa/Musik/Teater/Tari) Kelas 7 SMP'),
-('sub-prak-7', 'PRAK-7', 'Prakarya Kelas 7', 'Prakarya dan Kewirausahaan Kelas 7 SMP'),
-('sub-bjaw-7', 'BJAW-7', 'Bahasa Daerah (Jawa) Kelas 7', 'Muatan Lokal Bahasa Jawa Kelas 7 SMP'),
-
--- Kelas 8 (Fase D)
-('sub-pai-8', 'PAI-8', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 8', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 8 SMP'),
-('sub-ppkn-8', 'PPKN-8', 'Pendidikan Pancasila Kelas 8', 'Pendidikan Pancasila dan Kewarganegaraan Kelas 8 SMP'),
-('sub-bind-8', 'BIND-8', 'Bahasa Indonesia Kelas 8', 'Bahasa Indonesia Kurikulum Merdeka Kelas 8 SMP'),
-('sub-mat-8', 'MAT-8', 'Matematika Kelas 8', 'Matematika Kurikulum Merdeka Kelas 8 SMP'),
-('sub-ipa-8', 'IPA-8', 'Ilmu Pengetahuan Alam Kelas 8', 'Ilmu Pengetahuan Alam (IPA) Terpadu Kelas 8 SMP'),
-('sub-ips-8', 'IPS-8', 'Ilmu Pengetahuan Sosial Kelas 8', 'Ilmu Pengetahuan Sosial (IPS) Terpadu Kelas 8 SMP'),
-('sub-bing-8', 'BING-8', 'Bahasa Inggris Kelas 8', 'Bahasa Inggris Kurikulum Merdeka Kelas 8 SMP'),
-('sub-inf-8', 'INF-8', 'Informatika Kelas 8', 'Informatika dan Berpikir Komputasional Kelas 8 SMP'),
-('sub-pjok-8', 'PJOK-8', 'PJOK Kelas 8', 'Pendidikan Jasmani, Olahraga, dan Kesehatan Kelas 8 SMP'),
-('sub-snb-8', 'SNB-8', 'Seni Budaya Kelas 8', 'Seni Budaya (Seni Rupa/Musik/Teater/Tari) Kelas 8 SMP'),
-('sub-prak-8', 'PRAK-8', 'Prakarya Kelas 8', 'Prakarya dan Kewirausahaan Kelas 8 SMP'),
-('sub-bjaw-8', 'BJAW-8', 'Bahasa Daerah (Jawa) Kelas 8', 'Muatan Lokal Bahasa Jawa Kelas 8 SMP'),
-
--- Kelas 9 (Fase D)
-('sub-pai-9', 'PAI-9', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 9', 'Pendidikan Agama Islam dan Budi Pekerti Kelas 9 SMP'),
-('sub-ppkn-9', 'PPKN-9', 'Pendidikan Pancasila Kelas 9', 'Pendidikan Pancasila dan Kewarganegaraan Kelas 9 SMP'),
-('sub-bind-9', 'BIND-9', 'Bahasa Indonesia Kelas 9', 'Bahasa Indonesia Kurikulum Merdeka Kelas 9 SMP'),
-('sub-mat-9', 'MAT-9', 'Matematika Kelas 9', 'Matematika Kurikulum Merdeka Kelas 9 SMP'),
-('sub-ipa-9', 'IPA-9', 'Ilmu Pengetahuan Alam Kelas 9', 'Ilmu Pengetahuan Alam (IPA) Terpadu Kelas 9 SMP'),
-('sub-ips-9', 'IPS-9', 'Ilmu Pengetahuan Sosial Kelas 9', 'Ilmu Pengetahuan Sosial (IPS) Terpadu Kelas 9 SMP'),
-('sub-bing-9', 'BING-9', 'Bahasa Inggris Kelas 9', 'Bahasa Inggris Kurikulum Merdeka Kelas 9 SMP'),
-('sub-inf-9', 'INF-9', 'Informatika Kelas 9', 'Informatika dan Berpikir Komputasional Kelas 9 SMP'),
-('sub-pjok-9', 'PJOK-9', 'PJOK Kelas 9', 'Pendidikan Jasmani, Olahraga, dan Kesehatan Kelas 9 SMP'),
-('sub-snb-9', 'SNB-9', 'Seni Budaya Kelas 9', 'Seni Budaya (Seni Rupa/Musik/Teater/Tari) Kelas 9 SMP'),
-('sub-prak-9', 'PRAK-9', 'Prakarya Kelas 9', 'Prakarya dan Kewirausahaan Kelas 9 SMP'),
-('sub-bjaw-9', 'BJAW-9', 'Bahasa Daerah (Jawa) Kelas 9', 'Muatan Lokal Bahasa Jawa Kelas 9 SMP');
+('sub-pai', 'PAI', 'Pendidikan Agama Islam dan Budi Pekerti', 'Pendidikan Agama Islam dan Budi Pekerti SMP'),
+('sub-ppkn', 'PPKN', 'Pendidikan Pancasila', 'Pendidikan Pancasila dan Kewarganegaraan SMP'),
+('sub-bind', 'BIND', 'Bahasa Indonesia', 'Bahasa Indonesia Kurikulum Merdeka SMP'),
+('sub-mat', 'MAT', 'Matematika', 'Matematika Kurikulum Merdeka SMP'),
+('sub-ipa', 'IPA', 'Ilmu Pengetahuan Alam', 'Ilmu Pengetahuan Alam (IPA) Terpadu SMP'),
+('sub-ips', 'IPS', 'Ilmu Pengetahuan Sosial', 'Ilmu Pengetahuan Sosial (IPS) Terpadu SMP'),
+('sub-bing', 'BING', 'Bahasa Inggris', 'Bahasa Inggris Kurikulum Merdeka SMP'),
+('sub-inf', 'INF', 'Informatika', 'Informatika dan Berpikir Komputasional SMP'),
+('sub-pjok', 'PJOK', 'PJOK', 'Pendidikan Jasmani, Olahraga, dan Kesehatan SMP'),
+('sub-snb', 'SNB', 'Seni Budaya', 'Seni Budaya (Seni Rupa/Musik/Teater/Tari) SMP'),
+('sub-prak', 'PRAK', 'Prakarya', 'Prakarya dan Kewirausahaan SMP'),
+('sub-bjaw', 'BJAW', 'Bahasa Daerah (Jawa)', 'Muatan Lokal Bahasa Jawa SMP'),
+('sub-cod', 'COD', 'CODING', 'Muatan Pilihan Coding & Pemrograman');
 
 -- 8. Exam Rooms (Ruang Ujian Sekolah)
 INSERT OR IGNORE INTO exam_rooms (id, name, room_code, capacity, location, is_active) VALUES

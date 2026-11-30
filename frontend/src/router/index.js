@@ -96,9 +96,7 @@ const routes = [
   },
   {
     path: '/admin/exam-center/:id',
-    name: 'admin-exam-center-detail',
-    component: () => import('@/views/admin/ExamCenterDetailView.vue'),
-    meta: { requiresAuth: true, roles: ['super_admin'] }
+    redirect: '/admin/exam-center'
   },
   {
     path: '/admin/exam-print',
@@ -190,7 +188,7 @@ const routes = [
   },
   {
     path: '/teacher/courses',
-    redirect: '/teacher/question-banks'
+    redirect: '/teacher'
   },
   {
     path: '/admin/gradebook',

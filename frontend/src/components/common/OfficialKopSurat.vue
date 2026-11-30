@@ -1,31 +1,42 @@
 <script setup>
+import { computed } from 'vue'
 import { Building2 } from 'lucide-vue-next'
 
-defineProps({
+const props = defineProps({
   profile: {
     type: Object,
     default: () => ({})
   },
   size: {
     type: String,
-    default: 'md' // 'sm' | 'md'
+    default: 'md' // 'sm' | 'md' | 'lg'
   },
   showLogo: {
     type: Boolean,
     default: true
+  },
+  showPlaceholder: {
+    type: Boolean,
+    default: false
   }
+})
+
+// Deteksi apakah slot logo aktif (ada URL logo atau diizinkan menampilkan placeholder)
+const hasLogo = computed(() => {
+  if (!props.showLogo) return false
+  return Boolean(props.profile?.logo_url || props.showPlaceholder)
 })
 </script>
 
 <template>
   <div class="font-sans text-stone-900 w-full">
-    <div class="flex items-center gap-3 md:gap-4 pb-2.5">
-      <!-- Logo Sekolah / Instansi -->
+    <div class="flex items-center gap-3 sm:gap-4 pb-2.5">
+      <!-- Sisi Kiri: Logo Sekolah / Instansi -->
       <div
-        v-if="showLogo"
+        v-if="hasLogo"
         :class="[
           'shrink-0 rounded flex items-center justify-center overflow-hidden',
-          size === 'sm' ? 'w-12 h-12' : 'w-16 h-16'
+          size === 'sm' ? 'w-12 h-12' : (size === 'lg' ? 'w-20 h-20' : 'w-16 h-16')
         ]"
       >
         <img
@@ -35,11 +46,14 @@ defineProps({
           alt="Logo Sekolah"
           class="w-full h-full object-contain"
         />
-        <Building2 v-else :class="size === 'sm' ? 'w-6 h-6 text-stone-400' : 'w-8 h-8 text-stone-400'" />
+        <Building2
+          v-else-if="showPlaceholder"
+          :class="size === 'sm' ? 'w-6 h-6 text-stone-400' : 'w-8 h-8 text-stone-400'"
+        />
       </div>
 
-      <!-- Teks Kop Surat -->
-      <div class="flex-1 text-center space-y-0.5">
+      <!-- Sisi Tengah: Teks Kop Surat Resmi (Presisi 100% Pas Tengah Halaman) -->
+      <div class="flex-1 text-center space-y-0.5 min-w-0 px-1">
         <div
           v-if="profile?.parent_entity"
           :class="[
@@ -95,6 +109,17 @@ defineProps({
           <span v-if="profile.website">Web: {{ profile.website }}</span>
         </div>
       </div>
+
+      <!-- Sisi Kanan: Penyeimbang Simetris Identik (Dummy Spacer) -->
+      <!-- Menjamin posisi teks kop surat tepat 100% di tengah horizontal dokumen/kertas -->
+      <div
+        v-if="hasLogo"
+        aria-hidden="true"
+        :class="[
+          'shrink-0 invisible pointer-events-none select-none',
+          size === 'sm' ? 'w-12 h-12' : (size === 'lg' ? 'w-20 h-20' : 'w-16 h-16')
+        ]"
+      ></div>
     </div>
 
     <!-- Double Border Resmi Dokumen Dinas / Sekolah -->

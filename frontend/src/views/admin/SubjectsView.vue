@@ -24,10 +24,9 @@ const subjects = ref([])
 
 // DataTable State
 const subjectsSearch = ref('')
-const selectedGrade = ref('all') // 'all', '7', '8', '9'
 const subjectsPage = ref(1)
-const subjectsPageSize = ref(12)
-const subjectsSortCol = ref('code') // 'code', 'name'
+const subjectsPageSize = ref(15)
+const subjectsSortCol = ref('name') // 'code', 'name'
 const subjectsSortDir = ref('asc')
 
 const fetchSubjects = async () => {
@@ -48,11 +47,6 @@ onMounted(() => {
 
 const filteredSubjects = computed(() => {
   let list = subjects.value.filter(item => {
-    if (selectedGrade.value !== 'all') {
-      const matchCode = item.code.endsWith(`-${selectedGrade.value}`)
-      const matchName = item.name.includes(`Kelas ${selectedGrade.value}`)
-      if (!matchCode && !matchName) return false
-    }
     const q = subjectsSearch.value.toLowerCase().trim()
     if (!q) return true
     return (
@@ -97,7 +91,7 @@ const handleSortSubjects = (col) => {
   }
 }
 
-watch([subjectsSearch, subjectsPageSize, selectedGrade], () => {
+watch([subjectsSearch, subjectsPageSize], () => {
   subjectsPage.value = 1
 })
 
@@ -201,34 +195,19 @@ const openDeleteSubjectModal = async (subj) => {
       <!-- Container DataTable Mapel -->
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
         
-        <!-- Toolbar: Filter Tingkat, Baris per halaman & Pencarian -->
+        <!-- Toolbar: Baris per halaman & Pencarian -->
         <div class="p-3.5 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
-          <div class="flex flex-wrap items-center gap-3">
-            <div class="flex items-center gap-1.5 text-brand-muted">
-              <span>Tingkat:</span>
-              <select 
-                v-model="selectedGrade" 
-                class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
-              >
-                <option value="all">Semua Tingkat</option>
-                <option value="7">Kelas 7</option>
-                <option value="8">Kelas 8</option>
-                <option value="9">Kelas 9</option>
-              </select>
-            </div>
-
-            <div class="flex items-center gap-1.5 text-brand-muted">
-              <span>Baris:</span>
-              <select 
-                v-model.number="subjectsPageSize" 
-                class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
-              >
-                <option :value="10">10</option>
-                <option :value="12">12</option>
-                <option :value="25">25</option>
-                <option :value="50">50</option>
-              </select>
-            </div>
+          <div class="flex items-center gap-1.5 text-brand-muted">
+            <span>Baris per halaman:</span>
+            <select 
+              v-model.number="subjectsPageSize" 
+              class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
+            >
+              <option :value="10">10</option>
+              <option :value="15">15</option>
+              <option :value="25">25</option>
+              <option :value="50">50</option>
+            </select>
           </div>
 
           <div class="relative w-full sm:w-72">
@@ -378,7 +357,7 @@ const openDeleteSubjectModal = async (subj) => {
         <span>{{ subjectModalError }}</span>
       </div>
 
-      <form @submit.prevent="handleSaveSubject" class="space-y-3.5 text-xs">
+      <form id="subjectForm" @submit.prevent="handleSaveSubject" class="space-y-3.5 text-xs">
         <div>
           <label class="block font-semibold text-brand-dark mb-1">Kode Mata Pelajaran *</label>
           <input 
@@ -401,24 +380,25 @@ const openDeleteSubjectModal = async (subj) => {
             class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary"
           >
         </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-          <button 
-            type="button" 
-            @click="isSubjectModalOpen = false" 
-            class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button 
-            type="submit" 
-            :disabled="isSubmittingSubject"
-            class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
-          >
-            <span>{{ isSubmittingSubject ? 'Menyimpan...' : (isEditingSubject ? 'Simpan Perubahan' : 'Tambah Mapel') }}</span>
-          </button>
-        </div>
       </form>
+
+      <template #footer>
+        <button 
+          type="button" 
+          @click="isSubjectModalOpen = false" 
+          class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
+        >
+          Batal
+        </button>
+        <button 
+          type="submit" 
+          form="subjectForm"
+          :disabled="isSubmittingSubject"
+          class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
+        >
+          <span>{{ isSubmittingSubject ? 'Menyimpan...' : (isEditingSubject ? 'Simpan Perubahan' : 'Tambah Mapel') }}</span>
+        </button>
+      </template>
     </BaseModal>
 
   </AdminLayout>

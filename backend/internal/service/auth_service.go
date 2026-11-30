@@ -101,17 +101,27 @@ func (s *AuthService) Login(ctx context.Context, req models.LoginRequest) (*mode
 		return nil, fmt.Errorf("gagal membuat token autentikasi: %w", err)
 	}
 
+	detail, _ := s.userRepo.GetUserDetail(ctx, user.ID)
+	var tp *models.TeacherProfile
+	var sp *models.StudentProfile
+	if detail != nil {
+		tp = detail.TeacherProfile
+		sp = detail.StudentProfile
+	}
+
 	profile := &models.UserProfileResponse{
-		ID:          user.ID,
-		Username:    user.Username,
-		Email:       user.Email,
-		FullName:    user.FullName,
-		Phone:       user.Phone,
-		AvatarURL:   user.AvatarURL,
-		Status:      user.Status,
-		Roles:       roles,
-		Permissions: perms,
-		LastLoginAt: user.LastLoginAt,
+		ID:             user.ID,
+		Username:       user.Username,
+		Email:          user.Email,
+		FullName:       user.FullName,
+		Phone:          user.Phone,
+		AvatarURL:      user.AvatarURL,
+		Status:         user.Status,
+		Roles:          roles,
+		Permissions:    perms,
+		TeacherProfile: tp,
+		StudentProfile: sp,
+		LastLoginAt:    user.LastLoginAt,
 	}
 
 	return &models.LoginResponse{
@@ -141,17 +151,27 @@ func (s *AuthService) GetProfile(ctx context.Context, userID uuid.UUID) (*models
 		return nil, err
 	}
 
+	detail, _ := s.userRepo.GetUserDetail(ctx, user.ID)
+	var tp *models.TeacherProfile
+	var sp *models.StudentProfile
+	if detail != nil {
+		tp = detail.TeacherProfile
+		sp = detail.StudentProfile
+	}
+
 	return &models.UserProfileResponse{
-		ID:          user.ID,
-		Username:    user.Username,
-		Email:       user.Email,
-		FullName:    user.FullName,
-		Phone:       user.Phone,
-		AvatarURL:   user.AvatarURL,
-		Status:      user.Status,
-		Roles:       roles,
-		Permissions: perms,
-		LastLoginAt: user.LastLoginAt,
+		ID:             user.ID,
+		Username:       user.Username,
+		Email:          user.Email,
+		FullName:       user.FullName,
+		Phone:          user.Phone,
+		AvatarURL:      user.AvatarURL,
+		Status:         user.Status,
+		Roles:          roles,
+		Permissions:    perms,
+		TeacherProfile: tp,
+		StudentProfile: sp,
+		LastLoginAt:    user.LastLoginAt,
 	}, nil
 }
 

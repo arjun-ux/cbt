@@ -156,6 +156,7 @@ CREATE TABLE IF NOT EXISTS subjects (
     id TEXT PRIMARY KEY,
     code TEXT NOT NULL UNIQUE,
     name TEXT NOT NULL,
+    grade_level INTEGER, -- Nullable (NULL = mata pelajaran universal/semua tingkat kelas)
     description TEXT,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -169,17 +170,21 @@ CREATE INDEX IF NOT EXISTS idx_subjects_code ON subjects(code);
 CREATE TABLE IF NOT EXISTS question_banks (
     id TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
     subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
+    grade_level INTEGER, -- Tingkat kelas target bank soal (misal: 7, 8, 9)
     class_id TEXT REFERENCES classes(id) ON DELETE SET NULL,
     teacher_id TEXT REFERENCES teacher_profiles(id) ON DELETE SET NULL,
     created_by_user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
     title TEXT NOT NULL,
     description TEXT,
+    mc_weight REAL NOT NULL DEFAULT 100.0,
+    essay_weight REAL NOT NULL DEFAULT 0.0,
     status TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'rilis', 'archived')),
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE INDEX IF NOT EXISTS idx_qb_subject ON question_banks(subject_id);
+CREATE INDEX IF NOT EXISTS idx_qb_grade ON question_banks(grade_level);
 CREATE INDEX IF NOT EXISTS idx_qb_status ON question_banks(status);
 
 -- -----------------------------------------------------------------------------
@@ -293,8 +298,7 @@ CREATE TABLE IF NOT EXISTS exam_schedules (
     subject_id TEXT NOT NULL REFERENCES subjects(id) ON DELETE CASCADE,
     bank_soal_id TEXT REFERENCES question_banks(id) ON DELETE SET NULL,
     exam_date TEXT NOT NULL,
-    start_time TEXT NOT NULL,
-    end_time TEXT NOT NULL,
+    order_index INTEGER NOT NULL DEFAULT 1,
     duration_minutes INTEGER NOT NULL DEFAULT 90,
     min_duration_minutes INTEGER NOT NULL DEFAULT 35,
     passing_grade REAL NOT NULL DEFAULT 75.0,

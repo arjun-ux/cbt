@@ -411,42 +411,35 @@ const adminChecklist = [
   }
 ]
 
-// Checklist Berdasarkan Peran: Guru Pengampu (5 Langkah)
+// Checklist Berdasarkan Peran: Tenaga Pendidik / Guru (4 Langkah)
 const teacherChecklist = [
   {
     step: 1,
-    title: 'Periksa Kelas & Kursus yang Anda Ampu',
-    desc: 'Buka menu Kursus untuk melihat daftar rombel kelas tempat Anda ditugaskan sebagai pengampu mata pelajaran.',
-    actionLabel: 'Lihat Kursus Saya',
-    to: '/admin/courses'
+    title: 'Periksa Dasbor & Rombel Binaan Anda',
+    desc: 'Buka Dasbor Guru untuk melihat ringkasan rombel binaan tempat Anda bertindak sebagai wali kelas serta daftar siswa binaan aktif.',
+    actionLabel: 'Buka Dasbor Guru',
+    to: '/teacher'
   },
   {
     step: 2,
-    title: 'Susun Bab Silabus & Bahan Belajar',
-    desc: 'Buka detail kursus, buat bab materi pembelajaran baru, lalu tulis rangkuman materi lengkap dengan rumus KaTeX atau aksara Arab.',
-    actionLabel: 'Kelola Silabus',
-    to: '/admin/courses'
-  },
-  {
-    step: 3,
     title: 'Susun Bank Soal Mata Pelajaran Anda',
     desc: 'Buka menu Bank Soal, buat bank soal baru atau gunakan template impor ZIP untuk mendaftarkan naskah soal PG dan Esai.',
     actionLabel: 'Kelola Bank Soal',
-    to: '/admin/question-banks'
+    to: '/teacher/question-banks'
+  },
+  {
+    step: 3,
+    title: 'Hadir Mengawas Ujian & Rilis Token Ruangan',
+    desc: 'Buka menu Pengawasan Ujian pada tanggal sesi ujian untuk merilis token ruangan ujian, memantau status pengerjaan siswa real-time, dan menangani reset login siswa.',
+    actionLabel: 'Buka Pengawasan Ujian',
+    to: '/teacher/proctoring'
   },
   {
     step: 4,
-    title: 'Tautkan Soal ke Kuis Bab untuk Evaluasi Siswa',
-    desc: 'Di dalam silabus kursus, buat kuis evaluasi harian lalu tautkan butir-butir pertanyaan pilihan dari Bank Soal Anda.',
-    actionLabel: 'Tautkan Soal Kuis',
-    to: '/admin/courses'
-  },
-  {
-    step: 5,
-    title: 'Hadir Mengawas Ujian & Tanda Tangani Presensi Pengawas',
-    desc: 'Cek jadwal pengawasan Anda di lembar presensi pengawas ruang. Hadir 15 menit sebelum ujian dimulai dan tanda tangani daftar hadir pengawas.',
-    actionLabel: 'Cek Jadwal Pengawas',
-    to: '/admin/exam-print'
+    title: 'Koreksi Lembar Jawaban & Nilai Ujian Siswa',
+    desc: 'Buka menu Koreksi & Nilai untuk memeriksa penilaian otomatis pilihan ganda, mengoreksi jawaban esai siswa, dan menyetujui pengesahan rekap nilai.',
+    actionLabel: 'Buka Koreksi & Nilai',
+    to: '/teacher/grading'
   }
 ]
 

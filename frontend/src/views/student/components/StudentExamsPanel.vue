@@ -13,7 +13,9 @@ import {
   AlertCircle,
   CalendarCheck,
   Timer,
-  X
+  X,
+  History,
+  Lock
 } from 'lucide-vue-next'
 
 const emit = defineEmits(['close'])
@@ -23,6 +25,7 @@ const toastStore = useToastStore()
 
 const isLoading = ref(true)
 const activeExams = ref([])
+const activeTab = ref('today') // 'today' | 'history'
 
 // State Modal Token Siswa
 const showTokenModal = ref(false)
@@ -74,22 +77,49 @@ const todayExams = computed(() => {
   })
 })
 
+const historyExams = computed(() => {
+  const localToday = getLocalTodayString()
+  return (activeExams.value || []).filter(exam => {
+    const examDate = exam.exam_date?.includes('T') ? exam.exam_date.split('T')[0] : exam.exam_date
+    const isSubmitted = exam.attempt_status === 'submitted'
+    const isClosed = exam.schedule_status === 'completed' || exam.room_status === 'completed'
+    const isPast = examDate < localToday
+    return isSubmitted || isClosed || isPast
+  })
+})
+
+const displayedExams = computed(() => {
+  return activeTab.value === 'today' ? todayExams.value : historyExams.value
+})
+
 const getAttemptStatusBadgeClass = (exam) => {
   if (exam.attempt_status === 'submitted') {
-    return 'bg-blue-100 text-blue-800'
+    return 'bg-blue-100 text-blue-800 border border-blue-200'
+  }
+  if (exam.attempt_status === 'disqualified') {
+    return 'bg-red-100 text-red-800 border border-red-200'
+  }
+  if (exam.schedule_status === 'completed' || exam.room_status === 'completed') {
+    return 'bg-slate-100 text-slate-700 border border-slate-300'
   }
   if (exam.attempt_status === 'in_progress') {
-    return 'bg-emerald-100 text-emerald-800'
+    return 'bg-emerald-100 text-emerald-800 border border-emerald-300 animate-pulse'
   }
   if (exam.is_eligible_now) {
-    return 'bg-emerald-100 text-emerald-800'
+    return 'bg-emerald-100 text-emerald-800 border border-emerald-200'
   }
-  return 'bg-stone-100 text-stone-700'
+  return 'bg-stone-100 text-stone-700 border border-stone-200'
 }
 
 const getAttemptStatusLabel = (exam) => {
   if (exam.attempt_status === 'submitted') {
     return 'Selesai Dikumpulkan'
+  }
+  if (exam.attempt_status === 'disqualified') {
+    return 'Didiskualifikasi'
+  }
+  if (exam.schedule_status === 'completed' || exam.room_status === 'completed') {
+    return 'Selesai / Ditutup Pengawas'
   }
   if (exam.attempt_status === 'in_progress') {
     return 'Sedang Berlangsung'
@@ -209,19 +239,54 @@ onMounted(() => {
       </div>
     </div>
 
-    <!-- Loading State -->
-    <div v-if="isLoading" class="p-8 text-center text-xs text-brand-muted">
-      Memuat jadwal ujian aktif...
+    <!-- Tab Toggle: Jadwal Hari Ini vs Riwayat Ujian Selesai -->
+    <div class="flex items-center gap-1.5 p-1 bg-brand-cream/60 rounded-xl border border-brand-border w-fit">
+      <button
+        type="button"
+        @click="activeTab = 'today'"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer"
+        :class="activeTab === 'today'
+          ? 'bg-white text-emerald-800 shadow-xs border border-brand-border/60'
+          : 'text-brand-muted hover:text-brand-dark'"
+      >
+        <Laptop class="w-3.5 h-3.5" />
+        <span>Ujian Hari Ini</span>
+        <span class="px-1.5 py-0.2 text-[10px] rounded-full bg-emerald-100 text-emerald-800 font-bold">
+          {{ todayExams.length }}
+        </span>
+      </button>
+
+      <button
+        type="button"
+        @click="activeTab = 'history'"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg transition-all cursor-pointer"
+        :class="activeTab === 'history'
+          ? 'bg-white text-brand-dark shadow-xs border border-brand-border/60'
+          : 'text-brand-muted hover:text-brand-dark'"
+      >
+        <History class="w-3.5 h-3.5" />
+        <span>Riwayat Selesai</span>
+        <span class="px-1.5 py-0.2 text-[10px] rounded-full bg-stone-200 text-stone-700 font-bold">
+          {{ historyExams.length }}
+        </span>
+      </button>
     </div>
 
-    <!-- Konten Ujian Hari Ini -->
-    <div v-else-if="todayExams && todayExams.length > 0" class="space-y-3">
+    <!-- Loading State -->
+    <div v-if="isLoading" class="p-8 text-center text-xs text-brand-muted">
+      Memuat jadwal ujian CBT...
+    </div>
+
+    <!-- Konten Ujian (Displayed Exams) -->
+    <div v-else-if="displayedExams && displayedExams.length > 0" class="space-y-3">
       <div
-        v-for="exam in todayExams"
+        v-for="exam in displayedExams"
         :key="exam.schedule_id"
         class="bg-brand-surface rounded-xl border p-4 sm:p-5 shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         :class="exam.attempt_status === 'submitted'
           ? 'border-blue-200 bg-blue-50/15'
+          : (exam.schedule_status === 'completed' || exam.room_status === 'completed')
+          ? 'border-stone-200 bg-stone-50/40 opacity-80'
           : (exam.is_eligible_now || exam.attempt_status === 'in_progress')
           ? 'border-emerald-600/70 bg-emerald-50/20 ring-1 ring-emerald-600/30'
           : 'border-brand-border'"
@@ -243,8 +308,13 @@ onMounted(() => {
             </span>
           </div>
 
-          <!-- Baris Informasi: Jam Sesi, Durasi, Ruangan, Sesi & Meja -->
+          <!-- Baris Informasi: Tanggal, Jam Sesi, Durasi, Ruangan, Sesi & Meja -->
           <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-brand-muted">
+            <span class="inline-flex items-center gap-1 font-medium text-brand-dark">
+              <CalendarCheck class="w-3.5 h-3.5 text-brand-muted shrink-0" />
+              <span>{{ formatExamDate(exam.exam_date) }}</span>
+            </span>
+            <span class="text-brand-border">&bull;</span>
             <span class="inline-flex items-center gap-1 font-semibold text-brand-dark">
               <Clock class="w-3.5 h-3.5 text-brand-muted shrink-0" />
               <span>{{ exam.start_time }} - {{ exam.end_time }} WIB</span>
@@ -265,22 +335,32 @@ onMounted(() => {
 
         <!-- Sisi Kanan: Aksi & Catatan Kelayakan Masuk -->
         <div class="flex items-center sm:justify-end gap-3 shrink-0 pt-2 sm:pt-0 border-t sm:border-t-0 border-brand-border/60">
-          <div v-if="!exam.is_eligible_now && exam.attempt_status !== 'submitted'" class="text-[11px] text-amber-800 flex items-center gap-1.5 max-w-[200px] leading-tight">
-            <AlertCircle class="w-3.5 h-3.5 text-amber-600 shrink-0" />
-            <span>{{ exam.eligibility_reason || 'Di luar jadwal sesi Anda' }}</span>
-          </div>
-
-          <div v-else-if="exam.attempt_status === 'submitted'" class="text-xs font-semibold text-blue-800 flex items-center gap-1.5">
+          <!-- Kondisi 1: Selesai Dikumpulkan -->
+          <div v-if="exam.attempt_status === 'submitted'" class="text-xs font-semibold text-blue-800 flex items-center gap-1.5">
             <CheckCircle2 class="w-4 h-4 text-blue-600 shrink-0" />
             <span>Terkumpul</span>
           </div>
 
+          <!-- Kondisi 2: Jadwal / Ruangan Selesai Ditutup Pengawas (Belum sempat ikut / selesai) -->
+          <div v-else-if="exam.schedule_status === 'completed' || exam.room_status === 'completed'" class="flex items-center gap-2">
+            <span class="text-[11px] text-stone-500 italic hidden sm:inline">Ditutup pengawas</span>
+            <div class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-stone-100 text-stone-500 border border-stone-200 cursor-not-allowed">
+              <Lock class="w-3.5 h-3.5" />
+              <span>Sesi Ditutup</span>
+            </div>
+          </div>
+
+          <!-- Kondisi 3: Di Luar Jadwal / Belum Eligible -->
+          <div v-else-if="!exam.is_eligible_now" class="text-[11px] text-amber-800 flex items-center gap-1.5 max-w-[200px] leading-tight">
+            <AlertCircle class="w-3.5 h-3.5 text-amber-600 shrink-0" />
+            <span>{{ exam.eligibility_reason || 'Di luar jadwal sesi Anda' }}</span>
+          </div>
+
+          <!-- Kondisi 4: Siap Mulai atau Lanjutkan -->
           <button
-            v-if="exam.attempt_status !== 'submitted'"
+            v-else
             @click="handleStartOrResumeExam(exam)"
-            :disabled="!exam.is_eligible_now"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg text-white transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed shadow-xs shrink-0"
-            :class="(exam.is_eligible_now || exam.attempt_status === 'in_progress') ? 'bg-emerald-700 hover:bg-emerald-800' : 'bg-stone-500'"
+            class="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold rounded-lg text-white transition-colors cursor-pointer shadow-xs shrink-0 bg-emerald-700 hover:bg-emerald-800"
           >
             <KeyRound class="w-3.5 h-3.5" />
             <span>{{ exam.attempt_status === 'in_progress' ? 'Lanjutkan Ujian' : 'Mulai Ujian' }}</span>
@@ -292,11 +372,16 @@ onMounted(() => {
     <!-- Empty State Ujian Kosong -->
     <div v-else class="bg-brand-cream/30 rounded-xl p-6 border border-brand-border text-center space-y-2">
       <div class="w-10 h-10 rounded-full bg-brand-cream border border-brand-border flex items-center justify-center mx-auto text-brand-muted">
-        <CalendarCheck class="w-5 h-5 text-emerald-700" />
+        <component :is="activeTab === 'today' ? CalendarCheck : History" class="w-5 h-5 text-emerald-700" />
       </div>
-      <h4 class="text-xs font-bold text-brand-dark">Tidak Ada Jadwal Ujian Hari Ini</h4>
+      <h4 class="text-xs font-bold text-brand-dark">
+        {{ activeTab === 'today' ? 'Tidak Ada Jadwal Ujian Hari Ini' : 'Belum Ada Riwayat Ujian Selesai' }}
+      </h4>
       <p class="text-[11px] text-brand-muted max-w-sm mx-auto leading-relaxed">
-        Tidak ada agenda ujian sekolah yang terjadwal untuk sesi hari ini ({{ formatExamDate(getLocalTodayString()) }}).
+        {{ activeTab === 'today'
+          ? `Tidak ada agenda ujian sekolah yang terjadwal untuk sesi hari ini (${formatExamDate(getLocalTodayString())}).`
+          : 'Kartu ujian yang telah selesai dikerjakan atau resmi ditutup oleh pengawas akan diarsipkan di sini.'
+        }}
       </p>
     </div>
 

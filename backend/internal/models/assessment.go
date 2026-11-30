@@ -28,6 +28,8 @@ type QuestionBankListItem struct {
 	CreatedByName        *string   `json:"created_by_name"`
 	Title                string    `json:"title"`
 	Description          *string   `json:"description"`
+	MCWeight             float64   `json:"mc_weight"`
+	EssayWeight          float64   `json:"essay_weight"`
 	QuestionCount        int       `json:"question_count"`
 	MCCount              int       `json:"mc_count"`
 	EssayCount           int       `json:"essay_count"`
@@ -62,21 +64,27 @@ type QuestionDetail struct {
 
 // CreateQuestionBankRequest DTO
 type CreateQuestionBankRequest struct {
-	SubjectID   string  `json:"subject_id"`
-	ClassID     *string `json:"class_id"`
-	TeacherID   *string `json:"teacher_id"`
-	Title       string  `json:"title"`
-	Description *string `json:"description"`
+	SubjectID   string   `json:"subject_id"`
+	GradeLevel  *int     `json:"grade_level"`
+	ClassID     *string  `json:"class_id"`
+	TeacherID   *string  `json:"teacher_id"`
+	Title       string   `json:"title"`
+	Description *string  `json:"description"`
+	MCWeight    *float64 `json:"mc_weight"`
+	EssayWeight *float64 `json:"essay_weight"`
 }
 
 // UpdateQuestionBankRequest DTO
 type UpdateQuestionBankRequest struct {
-	SubjectID   string  `json:"subject_id"`
-	ClassID     *string `json:"class_id"`
-	TeacherID   *string `json:"teacher_id"`
-	Title       string  `json:"title"`
-	Description *string `json:"description"`
-	Status      *string `json:"status"`
+	SubjectID   string   `json:"subject_id"`
+	GradeLevel  *int     `json:"grade_level"`
+	ClassID     *string  `json:"class_id"`
+	TeacherID   *string  `json:"teacher_id"`
+	Title       string   `json:"title"`
+	Description *string  `json:"description"`
+	MCWeight    *float64 `json:"mc_weight"`
+	EssayWeight *float64 `json:"essay_weight"`
+	Status      *string  `json:"status"`
 }
 
 // UpdateQuestionBankStatusRequest DTO

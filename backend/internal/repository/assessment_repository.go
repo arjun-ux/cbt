@@ -112,10 +112,12 @@ func (r *AssessmentRepository) GetQuestionBanks(ctx context.Context, subjectID s
 	query := `
 		SELECT 
 			qb.id, qb.subject_id, s.name, s.code,
-			qb.class_id, c.name, c.grade_level,
+			qb.class_id, c.name, COALESCE(qb.grade_level, c.grade_level),
 			qb.teacher_id, u_t.full_name,
 			qb.created_by_user_id, u_c.full_name,
 			qb.title, qb.description,
+			COALESCE(qb.mc_weight, 100.0) AS mc_weight,
+			COALESCE(qb.essay_weight, 0.0) AS essay_weight,
 			(SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id) AS question_count,
 			(SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id AND q.type = 'multiple_choice') AS mc_count,
 			(SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id AND q.type = 'essay') AS essay_count,
@@ -184,6 +186,7 @@ func (r *AssessmentRepository) GetQuestionBanks(ctx context.Context, subjectID s
 			&item.TeacherID, &item.TeacherName,
 			&item.CreatedByUserID, &item.CreatedByName,
 			&item.Title, &item.Description,
+			&item.MCWeight, &item.EssayWeight,
 			&item.QuestionCount,
 			&item.MCCount,
 			&item.EssayCount,
@@ -205,10 +208,12 @@ func (r *AssessmentRepository) GetQuestionBankByID(ctx context.Context, id strin
 	query := `
 		SELECT 
 			qb.id, qb.subject_id, s.name, s.code,
-			qb.class_id, c.name, c.grade_level,
+			qb.class_id, c.name, COALESCE(qb.grade_level, c.grade_level),
 			qb.teacher_id, u_t.full_name,
 			qb.created_by_user_id, u_c.full_name,
 			qb.title, qb.description,
+			COALESCE(qb.mc_weight, 100.0) AS mc_weight,
+			COALESCE(qb.essay_weight, 0.0) AS essay_weight,
 			(SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id) AS question_count,
 			qb.status,
 			EXISTS (
@@ -237,6 +242,7 @@ func (r *AssessmentRepository) GetQuestionBankByID(ctx context.Context, id strin
 		&detail.TeacherID, &detail.TeacherName,
 		&detail.CreatedByUserID, &detail.CreatedByName,
 		&detail.Title, &detail.Description,
+		&detail.MCWeight, &detail.EssayWeight,
 		&detail.QuestionCount,
 		&detail.Status,
 		&detail.IsLocked,
@@ -284,14 +290,32 @@ func (r *AssessmentRepository) CreateQuestionBank(ctx context.Context, req *mode
 		}
 	}
 
+	var gradeLevel *int = req.GradeLevel
+	if gradeLevel == nil || *gradeLevel <= 0 {
+		var subGrade *int
+		_ = r.db.Pool.QueryRow(ctx, "SELECT grade_level FROM subjects WHERE id = $1", req.SubjectID).Scan(&subGrade)
+		if subGrade != nil && *subGrade > 0 {
+			gradeLevel = subGrade
+		}
+	}
+
+	mcWeight := 100.0
+	essayWeight := 0.0
+	if req.MCWeight != nil {
+		mcWeight = *req.MCWeight
+	}
+	if req.EssayWeight != nil {
+		essayWeight = *req.EssayWeight
+	}
+
 	newID := uuid.New().String()
 	query := `
-		INSERT INTO question_banks (id, subject_id, class_id, teacher_id, created_by_user_id, title, description)
-		VALUES ($1, $2, $3, $4, $5, $6, $7)
+		INSERT INTO question_banks (id, subject_id, grade_level, class_id, teacher_id, created_by_user_id, title, description, mc_weight, essay_weight)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 		RETURNING id
 	`
 	var id string
-	err := r.db.Pool.QueryRow(ctx, query, newID, req.SubjectID, classIDParam, teacherIDParam, createdByParam, req.Title, req.Description).Scan(&id)
+	err := r.db.Pool.QueryRow(ctx, query, newID, req.SubjectID, gradeLevel, classIDParam, teacherIDParam, createdByParam, req.Title, req.Description, mcWeight, essayWeight).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("insert question_bank: %w", err)
 	}
@@ -368,16 +392,29 @@ func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string
 		classIDParam = nil
 	}
 
+	var gradeLevel *int = req.GradeLevel
+	if gradeLevel == nil || *gradeLevel <= 0 {
+		var subGrade *int
+		_ = r.db.Pool.QueryRow(ctx, "SELECT grade_level FROM subjects WHERE id = $1", req.SubjectID).Scan(&subGrade)
+		if subGrade != nil && *subGrade > 0 {
+			gradeLevel = subGrade
+		}
+	}
+
+	var mcWeightVal *float64 = req.MCWeight
+	var essayWeightVal *float64 = req.EssayWeight
+
 	var query string
 	var args []interface{}
 	if keepTeacherID {
 		query = `
 			UPDATE question_banks
-			SET subject_id = $1, class_id = $2, title = $3, description = $4,
-			    status = COALESCE($5, status), updated_at = CURRENT_TIMESTAMP
-			WHERE id = $6
+			SET subject_id = $1, grade_level = $2, class_id = $3, title = $4, description = $5,
+			    mc_weight = COALESCE($6, mc_weight), essay_weight = COALESCE($7, essay_weight),
+			    status = COALESCE($8, status), updated_at = CURRENT_TIMESTAMP
+			WHERE id = $9
 		`
-		args = []interface{}{req.SubjectID, classIDParam, req.Title, req.Description, req.Status, id}
+		args = []interface{}{req.SubjectID, gradeLevel, classIDParam, req.Title, req.Description, mcWeightVal, essayWeightVal, req.Status, id}
 	} else {
 		var teacherIDParam *string = req.TeacherID
 		if teacherIDParam != nil && *teacherIDParam == "" {
@@ -386,11 +423,12 @@ func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string
 
 		query = `
 			UPDATE question_banks
-			SET subject_id = $1, class_id = $2, teacher_id = $3, title = $4, description = $5,
-			    status = COALESCE($6, status), updated_at = CURRENT_TIMESTAMP
-			WHERE id = $7
+			SET subject_id = $1, grade_level = $2, class_id = $3, teacher_id = $4, title = $5, description = $6,
+			    mc_weight = COALESCE($7, mc_weight), essay_weight = COALESCE($8, essay_weight),
+			    status = COALESCE($9, status), updated_at = CURRENT_TIMESTAMP
+			WHERE id = $10
 		`
-		args = []interface{}{req.SubjectID, classIDParam, teacherIDParam, req.Title, req.Description, req.Status, id}
+		args = []interface{}{req.SubjectID, gradeLevel, classIDParam, teacherIDParam, req.Title, req.Description, mcWeightVal, essayWeightVal, req.Status, id}
 	}
 
 	cmd, err := r.db.Pool.Exec(ctx, query, args...)
@@ -400,6 +438,19 @@ func (r *AssessmentRepository) UpdateQuestionBank(ctx context.Context, id string
 	if cmd.RowsAffected() == 0 {
 		return nil, errors.New("bank soal tidak ditemukan")
 	}
+
+	// Sinkronisasi kalkulasi ulang final_score siswa pada jadwal ujian yang menautkan bank soal ini
+	recalcQuery := `
+		UPDATE student_exam_attempts
+		SET final_score = ROUND(MIN(100.0, (mc_score * (SELECT mc_weight FROM question_banks WHERE id = $1) / 100.0) + (essay_score * (SELECT essay_weight FROM question_banks WHERE id = $1) / 100.0)), 2),
+		    is_passed = (ROUND(MIN(100.0, (mc_score * (SELECT mc_weight FROM question_banks WHERE id = $1) / 100.0) + (essay_score * (SELECT essay_weight FROM question_banks WHERE id = $1) / 100.0)), 2) >= (SELECT passing_grade FROM exam_schedules WHERE id = student_exam_attempts.schedule_id)),
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE attempt_status = 'submitted'
+		  AND schedule_id IN (
+		      SELECT id FROM exam_schedules WHERE bank_soal_id = $1 AND COALESCE(is_grades_recapitulated, false) = false
+		  )
+	`
+	_, _ = r.db.Pool.Exec(ctx, recalcQuery, id)
 
 	return r.GetQuestionBankByID(ctx, id)
 }

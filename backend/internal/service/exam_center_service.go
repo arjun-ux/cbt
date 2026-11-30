@@ -235,11 +235,8 @@ func (s *ExamCenterService) CreateSchedule(ctx context.Context, eventID string, 
 	if strings.TrimSpace(req.ExamDate) == "" {
 		return nil, errors.New("tanggal pelaksanaan ujian wajib diisi")
 	}
-	if strings.TrimSpace(req.StartTime) == "" {
-		req.StartTime = "07:30"
-	}
-	if strings.TrimSpace(req.EndTime) == "" {
-		req.EndTime = "12:00"
+	if req.OrderIndex <= 0 {
+		req.OrderIndex = 1
 	}
 	if req.DurationMinutes <= 0 {
 		req.DurationMinutes = 90

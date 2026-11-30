@@ -439,7 +439,7 @@ const handleDeleteSession = async (session) => {
         <span>{{ modalError }}</span>
       </div>
 
-      <form @submit.prevent="handleSaveSession" class="space-y-3.5 text-xs">
+      <form id="sessionForm" @submit.prevent="handleSaveSession" class="space-y-3.5 text-xs">
         <div>
           <label class="block font-semibold text-brand-dark mb-1">
             Nama Sesi <span class="text-red-500">*</span>
@@ -502,24 +502,25 @@ const handleDeleteSession = async (session) => {
             class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white focus:outline-none focus:ring-1 focus:ring-brand-primary resize-none"
           ></textarea>
         </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-          <button 
-            type="button" 
-            @click="isSessionModalOpen = false" 
-            class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button 
-            type="submit" 
-            :disabled="isSubmitting"
-            class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
-          >
-            <span>{{ isSubmitting ? 'Menyimpan...' : (isEditingSession ? 'Simpan Perubahan' : 'Tambah Sesi') }}</span>
-          </button>
-        </div>
       </form>
+
+      <template #footer>
+        <button 
+          type="button" 
+          @click="isSessionModalOpen = false" 
+          class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
+        >
+          Batal
+        </button>
+        <button 
+          type="submit" 
+          form="sessionForm"
+          :disabled="isSubmitting"
+          class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
+        >
+          <span>{{ isSubmitting ? 'Menyimpan...' : (isEditingSession ? 'Simpan Perubahan' : 'Tambah Sesi') }}</span>
+        </button>
+      </template>
     </BaseModal>
 
   </AdminLayout>

@@ -155,7 +155,7 @@ onMounted(() => {
 
 <template>
   <TeacherLayout>
-    <div class="space-y-6">
+    <div class="space-y-4 pb-8">
 
       <!-- Header Selamat Datang -->
       <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-2 border-b border-brand-border">
@@ -166,15 +166,6 @@ onMounted(() => {
             Bidang Studi:
             <span class="font-semibold text-brand-dark">{{ teacherStats?.specialization || 'Tenaga Pendidik' }}</span>
           </p>
-        </div>
-        <div class="flex items-center gap-2">
-          <router-link
-            to="/teacher/courses"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors shadow-xs"
-          >
-            <BookOpen class="w-3.5 h-3.5" />
-            <span>Kursus & Mapel Saya</span>
-          </router-link>
         </div>
       </div>
 
@@ -263,7 +254,7 @@ onMounted(() => {
       <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
         
         <!-- Header Card Rombel -->
-        <div class="px-5 py-4 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-brand-cream/20">
+        <div class="px-4 py-3 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-brand-cream/20">
           <div>
             <h3 class="text-sm font-bold text-brand-dark">Daftar Rombongan Belajar (Rombel) Binaan</h3>
             <p class="text-xs text-brand-muted mt-0.5">
@@ -281,7 +272,7 @@ onMounted(() => {
         </div>
 
         <!-- Filter & Search Toolbar (Sesuai AcademicView tab Rombongan Belajar) -->
-        <div class="p-4 border-b border-brand-border bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
+        <div class="p-3 border-b border-brand-border bg-white flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs">
           <div class="flex items-center gap-3 flex-wrap">
             <div class="flex items-center gap-1.5 text-brand-muted">
               <span>Baris:</span>
@@ -306,7 +297,7 @@ onMounted(() => {
                 type="text" 
                 v-model="classesSearch" 
                 placeholder="Cari rombel, wali kelas..." 
-                class="w-full pl-8 pr-3 py-1.5 rounded border border-brand-border bg-white text-xs focus:ring-1 focus:ring-brand-primary focus:outline-none"
+                class="w-full pl-8 pr-3 py-1 rounded border border-brand-border bg-white text-xs focus:ring-1 focus:ring-brand-primary focus:outline-none"
               >
             </div>
 
@@ -606,8 +597,10 @@ onMounted(() => {
             Belum ada siswa aktif terdaftar dalam rombongan belajar ini.
           </div>
         </div>
+      </div>
 
-        <div class="flex items-center justify-between pt-3 border-t border-brand-border">
+      <template #footer>
+        <div class="flex items-center justify-between w-full">
           <span class="text-xs font-semibold text-brand-muted">
             Total Siswa Aktif: {{ displayedRombelStudents.length }} Siswa
           </span>
@@ -619,7 +612,7 @@ onMounted(() => {
             Tutup
           </button>
         </div>
-      </div>
+      </template>
     </BaseModal>
 
     </div>

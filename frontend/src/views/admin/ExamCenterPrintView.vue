@@ -27,6 +27,7 @@ const eventDetail = ref(null)
 const schoolProfile = ref(null)
 const schedules = ref([])
 const rooms = ref([])
+const sessions = ref([])
 const classes = ref([])
 const eventScheduleRooms = ref([])
 
@@ -34,6 +35,7 @@ const eventScheduleRooms = ref([])
 const activeDocumentType = ref(route.query.type || 'cards')
 const classFilter = ref(route.query.class || 'all')
 const roomFilter = ref(route.query.room || 'all')
+const sessionFilter = ref(route.query.session || 'all')
 const selectedScheduleId = ref(route.query.schedule_id || null)
 const proctorDateFilter = ref('all')
 
@@ -124,11 +126,12 @@ const loadMasterData = async (evId) => {
   if (!targetId) return
   isLoading.value = true
   try {
-    const [eventRes, profileRes, schRes, roomRes, classRes, schedRoomsRes] = await Promise.all([
+    const [eventRes, profileRes, schRes, roomRes, sessionRes, classRes, schedRoomsRes] = await Promise.all([
       examCenterApi.getEvent(targetId),
       settingsApi.getSettings().catch(() => ({ data: { data: {} } })),
       examCenterApi.getSchedules(targetId).catch(() => ({ data: { data: [] } })),
       examCenterApi.getRooms().catch(() => ({ data: { data: [] } })),
+      examCenterApi.getSessions().catch(() => ({ data: { data: [] } })),
       academicApi.getClasses().catch(() => ({ data: { data: [] } })),
       examCenterApi.getEventScheduleRooms(targetId).catch(() => ({ data: { data: [] } }))
     ])
@@ -137,6 +140,7 @@ const loadMasterData = async (evId) => {
     schoolProfile.value = profileRes.data?.data || {}
     schedules.value = schRes.data?.data || []
     rooms.value = roomRes.data?.data || []
+    sessions.value = sessionRes.data?.data || []
     eventScheduleRooms.value = schedRoomsRes?.data?.data || []
     classes.value = (eventDetail.value?.target_classes && eventDetail.value.target_classes.length > 0)
       ? eventDetail.value.target_classes
@@ -226,6 +230,7 @@ watch(selectedEventId, async (newVal, oldVal) => {
   selectedScheduleId.value = null
   classFilter.value = 'all'
   roomFilter.value = 'all'
+  sessionFilter.value = 'all'
   proctorDateFilter.value = 'all'
   printDataCards.value = []
   printDataLabels.value = []
@@ -257,6 +262,9 @@ const filteredCards = computed(() => {
   if (roomFilter.value !== 'all') {
     list = list.filter(c => (c.room_code || c.room_name || '').trim().toLowerCase() === roomFilter.value.trim().toLowerCase())
   }
+  if (sessionFilter.value !== 'all') {
+    list = list.filter(c => (c.session_name || '').trim().toLowerCase() === sessionFilter.value.trim().toLowerCase())
+  }
   return list
 })
 
@@ -278,6 +286,9 @@ const filteredLabels = computed(() => {
   if (roomFilter.value !== 'all') {
     list = list.filter(l => (l.room_code || l.room_name || '').trim().toLowerCase() === roomFilter.value.trim().toLowerCase())
   }
+  if (sessionFilter.value !== 'all') {
+    list = list.filter(l => (l.session_name || l.session_code || '').trim().toLowerCase() === sessionFilter.value.trim().toLowerCase())
+  }
   return list
 })
 
@@ -285,6 +296,9 @@ const filteredAttendance = computed(() => {
   let list = printDataAttendance.value || []
   if (roomFilter.value !== 'all') {
     list = list.filter(s => (s.room_code || s.room_name || '').trim().toLowerCase() === roomFilter.value.trim().toLowerCase())
+  }
+  if (sessionFilter.value !== 'all') {
+    list = list.filter(s => (s.session_name || s.session_code || s.session_id || '').trim().toLowerCase() === sessionFilter.value.trim().toLowerCase())
   }
   if (classFilter.value !== 'all') {
     return list.map(sheet => ({
@@ -299,6 +313,9 @@ const filteredBAP = computed(() => {
   let list = printDataBAP.value || []
   if (roomFilter.value !== 'all') {
     list = list.filter(b => (b.room_code || b.room_name || '').trim().toLowerCase() === roomFilter.value.trim().toLowerCase())
+  }
+  if (sessionFilter.value !== 'all') {
+    list = list.filter(b => (b.session_name || b.session_code || b.session_id || '').trim().toLowerCase() === sessionFilter.value.trim().toLowerCase())
   }
   if (classFilter.value !== 'all') {
     return list.map(b => {
@@ -433,6 +450,17 @@ const filteredProctorScheduleRooms = computed(() => {
     })
   }
 
+  // Filter Sesi
+  if (sessionFilter.value !== 'all') {
+    const targetSession = String(sessionFilter.value).trim().toLowerCase()
+    list = list.filter(sr => {
+      const sName = String(sr.session_name || '').trim().toLowerCase()
+      const sCode = String(sr.session_code || '').trim().toLowerCase()
+      const sId = String(sr.session_id || '').trim().toLowerCase()
+      return sName === targetSession || sCode === targetSession || sId === targetSession
+    })
+  }
+
   // Filter Hari / Tanggal
   if (proctorDateFilter.value !== 'all') {
     list = list.filter(sr => sr.schedule_date === proctorDateFilter.value)
@@ -446,26 +474,75 @@ const proctorSheetsByDate = computed(() => {
   const list = filteredProctorScheduleRooms.value || []
   if (list.length === 0) return []
 
-  const groups = {}
+  const dateGroups = {}
   list.forEach(item => {
     const dateKey = item.schedule_date || 'Tanpa Tanggal'
-    if (!groups[dateKey]) {
-      groups[dateKey] = []
+    if (!dateGroups[dateKey]) {
+      dateGroups[dateKey] = []
     }
-    groups[dateKey].push(item)
+    dateGroups[dateKey].push(item)
   })
 
-  return Object.keys(groups).sort().map(dateKey => {
-    const items = groups[dateKey]
-    items.sort((a, b) => {
+  return Object.keys(dateGroups).sort().map(dateKey => {
+    const rawItems = dateGroups[dateKey]
+
+    // Kelompokkan per ruang & sesi agar pengawas cukup tanda tangan 1 kali per shift
+    const slotMap = new Map()
+    rawItems.forEach(sr => {
+      const slotKey = `${sr.room_id}_${sr.session_id}`
+      if (!slotMap.has(slotKey)) {
+        slotMap.set(slotKey, {
+          id: slotKey,
+          room_id: sr.room_id,
+          room_name: sr.room_name,
+          room_code: sr.room_code,
+          session_id: sr.session_id,
+          session_name: sr.session_name,
+          session_code: sr.session_code,
+          start_time: sr.start_time,
+          end_time: sr.end_time,
+          proctor_name: sr.proctor_name,
+          proctor_nip: sr.proctor_nip,
+          subjects: [],
+          target_classes_set: new Set()
+        })
+      }
+      const slot = slotMap.get(slotKey)
+      slot.subjects.push({
+        name: sr.subject_name,
+        code: sr.subject_code,
+        order: sr.order_index || 1
+      })
+      if (sr.target_classes) {
+        sr.target_classes.split(',').forEach(c => {
+          const tr = c.trim()
+          if (tr) slot.target_classes_set.add(tr)
+        })
+      }
+      if (sr.proctor_name && !slot.proctor_name) {
+        slot.proctor_name = sr.proctor_name
+        slot.proctor_nip = sr.proctor_nip
+      }
+    })
+
+    const slots = Array.from(slotMap.values()).map(s => {
+      s.subjects.sort((a, b) => a.order - b.order)
+      return {
+        ...s,
+        target_classes: Array.from(s.target_classes_set).join(', ')
+      }
+    })
+
+    slots.sort((a, b) => {
       if (a.start_time !== b.start_time) {
         return (a.start_time || '').localeCompare(b.start_time || '')
       }
       return (a.room_code || '').localeCompare(b.room_code || '')
     })
+
     return {
       date: dateKey,
-      assignments: items
+      assignments: slots
     }
   })
 })
@@ -666,6 +743,20 @@ onMounted(() => {
                 </select>
               </div>
 
+              <!-- Filter Sesi -->
+              <div class="flex items-center gap-1.5 text-brand-muted">
+                <span class="text-[11px] font-medium">Sesi:</span>
+                <select
+                  v-model="sessionFilter"
+                  class="px-2.5 py-1 rounded border border-brand-border bg-white text-brand-dark text-xs font-medium focus:ring-1 focus:ring-brand-primary focus:outline-none cursor-pointer"
+                >
+                  <option value="all">Semua Sesi</option>
+                  <option v-for="s in sessions" :key="s.id" :value="s.name">
+                    {{ s.name }} ({{ s.start_time }} - {{ s.end_time }})
+                  </option>
+                </select>
+              </div>
+
               <!-- Filter Mapel Cerdas (Presensi & BAP) -->
               <div v-if="activeDocumentType === 'attendance' || activeDocumentType === 'bap'" class="flex items-center gap-1.5 text-brand-muted">
                 <span class="text-[11px] font-medium">Mapel:</span>
@@ -684,8 +775,8 @@ onMounted(() => {
 
               <!-- Tombol Reset Filter -->
               <button
-                v-if="(classFilter !== 'all' && activeDocumentType !== 'proctors') || roomFilter !== 'all' || (proctorDateFilter !== 'all' && activeDocumentType === 'proctors')"
-                @click="classFilter = 'all'; roomFilter = 'all'; proctorDateFilter = 'all'"
+                v-if="(classFilter !== 'all' && activeDocumentType !== 'proctors') || roomFilter !== 'all' || sessionFilter !== 'all' || (proctorDateFilter !== 'all' && activeDocumentType === 'proctors')"
+                @click="classFilter = 'all'; roomFilter = 'all'; sessionFilter = 'all'; proctorDateFilter = 'all'"
                 class="px-2 py-1 text-xs text-brand-muted hover:text-brand-dark rounded border border-brand-border bg-white hover:bg-brand-cream cursor-pointer transition-colors"
                 title="Reset seluruh filter"
               >
@@ -729,15 +820,15 @@ onMounted(() => {
                     :key="card.student_id"
                     class="exam-card-item border border-dashed border-stone-400 rounded p-2.5 text-stone-950 bg-white flex flex-col justify-between print-avoid-break shadow-2xs min-h-[64mm]"
                   >
-                    <!-- Kop Kartu: Logo • Nama Sekolah & Judul • Badge Meja -->
+                    <!-- Kop Kartu: Logo • Nama Sekolah & Judul • Badge Meja (Simetris Sempurna) -->
                     <div class="border-b border-stone-900 pb-1 flex items-center justify-between gap-1.5">
-                      <!-- Kiri: Logo (Tanpa Border) -->
-                      <div v-if="schoolProfile?.logo_url" class="w-9 h-9 shrink-0 flex items-center justify-center overflow-hidden">
-                        <img :src="schoolProfile.logo_url" crossorigin="anonymous" alt="Logo" class="w-full h-full object-contain" />
+                      <!-- Kiri: Logo Sekolah (Sisi Kiri Simetris) -->
+                      <div class="w-10 shrink-0 flex items-center justify-start overflow-hidden">
+                        <img v-if="schoolProfile?.logo_url" :src="schoolProfile.logo_url" crossorigin="anonymous" alt="Logo" class="w-9 h-9 object-contain" />
                       </div>
 
-                      <!-- Tengah: Nama Sekolah, Judul Ujian, Tahun Ajaran -->
-                      <div class="flex-1 text-center truncate flex flex-col justify-center space-y-0.5 py-0.5">
+                      <!-- Tengah: Nama Sekolah, Judul Ujian, Tahun Ajaran (Presisi Tengah) -->
+                      <div class="flex-1 text-center min-w-0 flex flex-col justify-center space-y-0.5 py-0.5 px-1">
                         <div class="text-[11px] font-black uppercase text-stone-950 truncate leading-snug tracking-wide">
                           {{ schoolProfile?.school_name || 'SEKOLAH INDONESIA' }}
                         </div>
@@ -749,9 +840,9 @@ onMounted(() => {
                         </div>
                       </div>
 
-                      <!-- Kanan: Meja Badge Terpusat -->
-                      <div class="text-right shrink-0 pl-1 self-center">
-                        <div class="font-mono font-bold text-[11px] uppercase text-stone-950 border border-stone-900 px-2.5 h-7 flex items-center justify-center rounded whitespace-nowrap leading-none">
+                      <!-- Kanan: Meja Badge (Sisi Kanan Simetris Penyeimbang) -->
+                      <div class="w-10 shrink-0 flex items-center justify-end">
+                        <div class="font-mono font-bold text-[10.5px] uppercase text-stone-950 border border-stone-900 px-2 h-6 flex items-center justify-center rounded whitespace-nowrap leading-none">
                           #{{ card.seat_number }}
                         </div>
                       </div>
@@ -780,17 +871,17 @@ onMounted(() => {
                           <tr>
                             <td class="text-stone-700 py-0.5 font-semibold leading-tight">User Login</td>
                             <td class="text-stone-500 font-bold leading-tight">:</td>
-                            <td class="font-mono font-bold text-stone-950 leading-tight">{{ card.student_username || card.student_nisn || '-' }}</td>
+                            <td class="font-mono font-bold text-stone-950 leading-tight">{{ card.student_nisn || '-' }}</td>
                           </tr>
                           <tr>
                             <td class="text-stone-700 py-0.5 font-semibold leading-tight">Ruang</td>
                             <td class="text-stone-500 font-bold leading-tight">:</td>
-                            <td class="font-bold text-stone-950 leading-tight">{{ card.room_name }} ({{ card.room_code }})</td>
+                            <td class="font-bold text-stone-950 leading-tight">{{ card.room_name || '-'}}</td>
                           </tr>
                           <tr>
                             <td class="text-stone-700 py-0.5 font-semibold leading-tight">Sesi</td>
                             <td class="text-stone-500 font-bold leading-tight">:</td>
-                            <td class="font-bold text-stone-950 leading-tight">{{ card.session_name }}</td>
+                            <td class="font-bold text-stone-950 leading-tight">{{ card.session_name || '-' }}</td>
                           </tr>
                         </tbody>
                       </table>
@@ -826,9 +917,9 @@ onMounted(() => {
                     </div>
                   </div>
                 </div>
+                <!-- Pemisah Lembar untuk PDF & Print -->
+                <div v-if="pageIdx < chunkedCards.length - 1" class="html2pdf__page-break print-page-break"></div>
               </div>
-              <!-- Pemisah Lembar untuk PDF & Print -->
-              <div v-if="pageIdx < chunkedCards.length - 1" class="html2pdf__page-break print-page-break"></div>
             </div>
             <div v-else class="py-24 text-center text-brand-muted bg-white rounded-lg border border-brand-border">
               Tidak ada data kartu peserta yang sesuai dengan filter Kelas dan Ruangan yang dipilih.
@@ -1073,8 +1164,13 @@ onMounted(() => {
                           </span>
                         </td>
                         <td class="border border-stone-800 py-2 px-2">
-                          <div class="font-bold">{{ item.subject_name }}</div>
-                          <div v-if="item.target_classes" class="text-[10px] text-stone-600">
+                          <div v-if="item.subjects && item.subjects.length > 0" class="space-y-0.5">
+                            <div v-for="(sub, sIdx) in item.subjects" :key="sIdx" class="text-[11px] font-medium leading-tight">
+                              <span class="font-bold text-stone-700 font-mono text-[10px]">Jam {{ sub.order }}:</span> {{ sub.name }}
+                            </div>
+                          </div>
+                          <div v-else class="font-bold">{{ item.subject_name }}</div>
+                          <div v-if="item.target_classes" class="text-[10px] text-stone-600 mt-0.5">
                             Kelas: {{ item.target_classes }}
                           </div>
                         </td>

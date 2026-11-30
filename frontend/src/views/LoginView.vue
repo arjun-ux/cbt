@@ -30,6 +30,11 @@ const successMessage = ref('')
 const schoolName = ref('SMP ROUDLOTUSSALAM')
 const appName = ref('CBT School')
 const logoUrl = ref('')
+const hasLogoError = ref(false)
+
+const handleLogoError = () => {
+  hasLogoError.value = true
+}
 
 onMounted(async () => {
   try {
@@ -90,9 +95,20 @@ const handleSubmit = async () => {
       
       <!-- Header Identitas Lembaga & Aplikasi -->
       <div class="text-center mb-6">
-        <div class="w-12 h-12 rounded-xl bg-brand-primary flex items-center justify-center text-white mx-auto mb-3 shadow-sm shadow-brand-primary/20">
-          <img v-if="logoUrl" :src="logoUrl" alt="Logo" class="w-8 h-8 object-contain" />
-          <GraduationCap v-else class="w-6 h-6 text-brand-sand" />
+        <div class="mx-auto mb-3 flex items-center justify-center">
+          <!-- Logo Sekolah (Tampil bersih & elegan tanpa background kotak hijau) -->
+          <div v-if="logoUrl && !hasLogoError" class="w-16 h-16 flex items-center justify-center">
+            <img 
+              :src="logoUrl" 
+              :alt="schoolName" 
+              class="max-w-full max-h-full object-contain"
+              @error="handleLogoError"
+            />
+          </div>
+          <!-- Fallback Icon jika logo belum diatur / gagal dimuat -->
+          <div v-else class="w-12 h-12 rounded-xl bg-brand-primary flex items-center justify-center text-white shadow-sm shadow-brand-primary/20">
+            <GraduationCap class="w-6 h-6 text-brand-sand" />
+          </div>
         </div>
         <h1 class="text-lg font-bold text-brand-dark tracking-tight">
           {{ schoolName }}

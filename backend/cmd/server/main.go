@@ -90,6 +90,16 @@ func main() {
 	examCenterService := service.NewExamCenterService(examCenterRepo)
 	examCenterHandler := handler.NewExamCenterHandler(examCenterService)
 
+	// Lakukan evaluasi awal & jadwalkan background ticker setiap 30 detik untuk menutup otomatis ruangan & jadwal yang sesi waktunya telah berakhir
+	_ = examCenterRepo.AutoCloseExpiredSchedulesAndRooms(context.Background())
+	go func() {
+		ticker := time.NewTicker(30 * time.Second)
+		defer ticker.Stop()
+		for range ticker.C {
+			_ = examCenterRepo.AutoCloseExpiredSchedulesAndRooms(context.Background())
+		}
+	}()
+
 	systemSettingsRepo := repository.NewSystemSettingsRepository(db, uploadsDir)
 	systemSettingsService := service.NewSystemSettingsService(systemSettingsRepo)
 	systemSettingsHandler := handler.NewSystemSettingsHandler(systemSettingsService)

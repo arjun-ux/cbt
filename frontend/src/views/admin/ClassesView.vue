@@ -844,7 +844,7 @@ const handleActivateSemester = async (sem) => {
       maxWidth="max-w-lg"
       @close="isClassModalOpen = false"
     >
-      <form @submit.prevent="handleSaveClass" class="space-y-3.5 text-xs">
+      <form id="classForm" @submit.prevent="handleSaveClass" class="space-y-3.5 text-xs">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block font-semibold text-brand-dark mb-1">Nama Rombel *</label>
@@ -897,24 +897,25 @@ const handleActivateSemester = async (sem) => {
             </option>
           </select>
         </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-          <button 
-            type="button" 
-            @click="isClassModalOpen = false" 
-            class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
-          >
-            Batal
-          </button>
-          <button 
-            type="submit" 
-            :disabled="isSubmittingClass"
-            class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
-          >
-            <span>{{ isSubmittingClass ? 'Menyimpan...' : 'Simpan Rombel' }}</span>
-          </button>
-        </div>
       </form>
+
+      <template #footer>
+        <button 
+          type="button" 
+          @click="isClassModalOpen = false" 
+          class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
+        >
+          Batal
+        </button>
+        <button 
+          type="submit" 
+          form="classForm"
+          :disabled="isSubmittingClass"
+          class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer shadow-xs inline-flex items-center gap-2"
+        >
+          <span>{{ isSubmittingClass ? 'Menyimpan...' : 'Simpan Rombel' }}</span>
+        </button>
+      </template>
     </BaseModal>
 
     <!-- ===================================================================== -->
@@ -1088,7 +1089,7 @@ const handleActivateSemester = async (sem) => {
       maxWidth="max-w-md"
       @close="isYearModalOpen = false"
     >
-      <form @submit.prevent="handleCreateYear" class="space-y-3.5 text-xs">
+      <form id="yearForm" @submit.prevent="handleCreateYear" class="space-y-3.5 text-xs">
         <div>
           <label class="block font-semibold text-brand-dark mb-1">Nama Tahun Ajaran *</label>
           <input 
@@ -1119,24 +1120,25 @@ const handleActivateSemester = async (sem) => {
             >
           </div>
         </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-          <button 
-            type="button" 
-            @click="isYearModalOpen = false" 
-            class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button 
-            type="submit" 
-            :disabled="isSubmittingYear"
-            class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer shadow-xs"
-          >
-            <span>{{ isSubmittingYear ? 'Menyimpan...' : 'Simpan Tahun Ajaran' }}</span>
-          </button>
-        </div>
       </form>
+
+      <template #footer>
+        <button 
+          type="button" 
+          @click="isYearModalOpen = false" 
+          class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
+        >
+          Batal
+        </button>
+        <button 
+          type="submit" 
+          form="yearForm"
+          :disabled="isSubmittingYear"
+          class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer shadow-xs"
+        >
+          <span>{{ isSubmittingYear ? 'Menyimpan...' : 'Simpan Tahun Ajaran' }}</span>
+        </button>
+      </template>
     </BaseModal>
 
   </AdminLayout>

@@ -254,7 +254,7 @@ onMounted(() => {
           <div class="p-5 bg-white">
             <div class="max-w-3xl mx-auto border border-stone-200 rounded p-6 bg-white shadow-2xs">
               <!-- Kop Surat Resmi -->
-              <OfficialKopSurat :profile="form" />
+              <OfficialKopSurat :profile="form" :showPlaceholder="true" />
 
               <!-- Simulasi Titimangsa & TTD -->
               <div class="mt-6 flex justify-between text-[11px] font-sans">

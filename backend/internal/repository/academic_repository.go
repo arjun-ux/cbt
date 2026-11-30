@@ -559,7 +559,7 @@ func (r *AcademicRepository) GetAvailableStudentsForClass(ctx context.Context, c
 
 func (r *AcademicRepository) GetSubjects(ctx context.Context) ([]models.Subject, error) {
 	query := `
-		SELECT id, code, name, created_at, created_at
+		SELECT id, code, name, grade_level, created_at, updated_at
 		FROM subjects
 		ORDER BY code ASC;
 	`
@@ -572,7 +572,7 @@ func (r *AcademicRepository) GetSubjects(ctx context.Context) ([]models.Subject,
 	var subjects []models.Subject
 	for rows.Next() {
 		var s models.Subject
-		if err := rows.Scan(&s.ID, &s.Code, &s.Name, &s.CreatedAt, &s.UpdatedAt); err != nil {
+		if err := rows.Scan(&s.ID, &s.Code, &s.Name, &s.GradeLevel, &s.CreatedAt, &s.UpdatedAt); err != nil {
 			return nil, err
 		}
 		subjects = append(subjects, s)
@@ -597,12 +597,12 @@ func (r *AcademicRepository) CreateSubject(ctx context.Context, req *models.Crea
 
 func (r *AcademicRepository) GetSubjectByID(ctx context.Context, id string) (*models.Subject, error) {
 	query := `
-		SELECT id, code, name, created_at, created_at
+		SELECT id, code, name, grade_level, created_at, updated_at
 		FROM subjects
 		WHERE id = $1;
 	`
 	var s models.Subject
-	if err := r.db.Pool.QueryRow(ctx, query, id).Scan(&s.ID, &s.Code, &s.Name, &s.CreatedAt, &s.UpdatedAt); err != nil {
+	if err := r.db.Pool.QueryRow(ctx, query, id).Scan(&s.ID, &s.Code, &s.Name, &s.GradeLevel, &s.CreatedAt, &s.UpdatedAt); err != nil {
 		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("mata pelajaran tidak ditemukan")
 		}

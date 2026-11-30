@@ -190,16 +190,18 @@ type LoginResponse struct {
 }
 
 type UserProfileResponse struct {
-	ID          uuid.UUID  `json:"id"`
-	Username    string     `json:"username"`
-	Email       *string    `json:"email,omitempty"`
-	FullName    string     `json:"full_name"`
-	Phone       *string    `json:"phone,omitempty"`
-	AvatarURL   *string    `json:"avatar_url,omitempty"`
-	Status      string     `json:"status"`
-	Roles       []string   `json:"roles"`
-	Permissions []string   `json:"permissions"`
-	LastLoginAt *time.Time `json:"last_login_at,omitempty"`
+	ID             uuid.UUID       `json:"id"`
+	Username       string          `json:"username"`
+	Email          *string         `json:"email,omitempty"`
+	FullName       string          `json:"full_name"`
+	Phone          *string         `json:"phone,omitempty"`
+	AvatarURL      *string         `json:"avatar_url,omitempty"`
+	Status         string          `json:"status"`
+	Roles          []string        `json:"roles"`
+	Permissions    []string        `json:"permissions"`
+	TeacherProfile *TeacherProfile `json:"teacher_profile,omitempty"`
+	StudentProfile *StudentProfile `json:"student_profile,omitempty"`
+	LastLoginAt    *time.Time      `json:"last_login_at,omitempty"`
 }
 
 type UpdatePasswordRequest struct {

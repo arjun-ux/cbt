@@ -8,24 +8,13 @@ import { academicApi } from '@/api/academic'
 import { useToastStore } from '@/stores/toast'
 import { useConfirmStore } from '@/stores/confirm'
 import {
-  Users,
-  Award,
   Search,
-  Building2,
-  Clock,
-  Trash2,
   Edit3,
-  CheckCircle2,
-  AlertCircle,
   RefreshCw,
   ArrowUpDown,
-  Table as TableIcon,
-  LayoutGrid,
-  RotateCcw,
-  Plus,
-  UserX,
-  Layers,
-  GraduationCap
+  Check,
+  CheckCircle2,
+  Undo2
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -35,78 +24,66 @@ const confirmStore = useConfirmStore()
 
 // State Data Utama
 const isLoading = ref(false)
+const isSaving = ref(false)
 const events = ref([])
 const selectedEventId = ref('')
-const allocations = ref([])
-const unallocatedStudents = ref([])
+const activeEvent = ref(null)
 const rooms = ref([])
 const sessions = ref([])
 const classes = ref([])
 
-// Sub-Tab: 'allocated' (Meja Terplot) | 'unallocated' (Antrean Belum Terplot)
-const activeSubTab = ref('allocated')
-const viewMode = ref('table') // 'table' | 'grid'
+// Data siswa tunggal (gabungan yang sudah dan belum terplot)
+const unifiedStudents = ref([])
 
-// Filter & Paging Meja Terplot
+// Kontrol Master (Filter sekaligus Alat Plotting)
+const selectedClass = ref('')
+const masterRoomId = ref('')
+const masterSessionId = ref('')
+
+// Filter Pencarian & Pagination
 const searchQuery = ref('')
-const filterRoom = ref('all')
-const filterSession = ref('all')
-const filterClass = ref('all')
 const currentPage = ref(1)
-const perPage = ref(15)
-const sortColumn = ref('seat_number')
+const perPage = ref(15) // Default 15 baris
+const sortColumn = ref('student_name')
 const sortDirection = ref('asc')
 
-// Filter & Paging Antrean Belum Terplot
-const unallocatedSearch = ref('')
-const unallocatedClassFilter = ref('all')
-const unallocatedCurrentPage = ref(1)
-const unallocatedPageSize = ref(15)
-const selectedUnallocatedIds = ref([])
+// Modal Edit Nomor Meja Khusus (Opsional)
+const showEditSeatModal = ref(false)
+const isSavingSeat = ref(false)
+const editingStudent = ref(null)
+const customSeatNumber = ref(1)
 
-// Modal Manual Allocate
-const showManualAllocateModal = ref(false)
-const isSavingManual = ref(false)
-const manualAllocForm = ref({
-  room_id: '',
-  session_id: '',
-  seat_mode: 'auto',
-  start_seat: 1
-})
-
-// Modal Edit Alokasi Meja
-const showEditAllocModal = ref(false)
-const isSavingEditAlloc = ref(false)
-const editingAlloc = ref(null)
-const editAllocForm = ref({
-  room_id: '',
-  session_id: '',
-  seat_number: 1
-})
-
-// Inisialisasi Data
+// Ambil kegiatan ujian yang statusnya ready atau active
 const fetchEvents = async () => {
   try {
     const res = await examCenterApi.getEvents()
-    events.value = res.data?.data || []
-    
-    // Pilih event dari query param atau event aktif pertama
+    const allEvents = res.data?.data || []
+
+    // Khusus kegiatan yang statusnya ready, active, atau ongoing
+    const readyOrActive = allEvents.filter(e => e.status === 'ready' || e.status === 'active' || e.status === 'ongoing')
+    events.value = readyOrActive.length > 0 ? readyOrActive : allEvents
+
     if (route.query.event_id && events.value.some(e => e.id === route.query.event_id)) {
       selectedEventId.value = route.query.event_id
     } else if (events.value.length > 0) {
-      const activeEv = events.value.find(e => e.status === 'active' || e.status === 'ongoing')
-      selectedEventId.value = activeEv ? activeEv.id : events.value[0].id
+      const preferred = events.value.find(e => e.status === 'active') ||
+                        events.value.find(e => e.status === 'ready') ||
+                        events.value[0]
+      selectedEventId.value = preferred.id
     }
+
+    activeEvent.value = events.value.find(e => e.id === selectedEventId.value) || null
   } catch (err) {
     console.error('Gagal mengambil daftar event:', err)
     toastStore.error('Gagal Memuat Event', 'Tidak dapat mengambil daftar kegiatan ujian.')
   }
 }
 
+// Ambil data alokasi dan master pendukung
 const fetchEventDetails = async () => {
   if (!selectedEventId.value) return
   isLoading.value = true
-  selectedUnallocatedIds.value = []
+
   try {
     const [allocRes, unallocRes, roomsRes, sessionsRes, classesRes] = await Promise.all([
       examCenterApi.getEventAllocations(selectedEventId.value),
@@ -116,14 +93,68 @@ const fetchEventDetails = async () => {
       academicApi.getClasses()
     ])
 
-    allocations.value = allocRes.data?.data || []
-    unallocatedStudents.value = unallocRes.data?.data || []
+    const allocations = allocRes.data?.data || []
+    const unallocated = unallocRes.data?.data || []
     rooms.value = roomsRes.data?.data || []
     sessions.value = sessionsRes.data?.data || []
     classes.value = classesRes.data?.data || []
+
+    const list = []
+
+    // 1. Siswa yang sudah terplot
+    for (const a of allocations) {
+      list.push({
+        student_id: a.student_id,
+        student_name: a.student_name,
+        student_nisn: a.student_nisn || '-',
+        student_class: a.student_class || '-',
+
+        // Nilai original di database
+        original_allocation_id: a.id,
+        original_room_id: a.room_id || '',
+        original_session_id: a.session_id || '',
+        original_seat_number: a.seat_number,
+
+        // Nilai aktif yang ditampilkan / diubah di tabel
+        room_id: a.room_id || '',
+        session_id: a.session_id || '',
+        seat_number: a.seat_number
+      })
+    }
+
+    // 2. Siswa yang belum terplot (ruangan & sesi kosong)
+    for (const u of unallocated) {
+      list.push({
+        student_id: u.student_id,
+        student_name: u.student_name,
+        student_nisn: u.student_nisn || '-',
+        student_class: u.class_name || '-',
+
+        original_allocation_id: null,
+        original_room_id: '',
+        original_session_id: '',
+        original_seat_number: null,
+
+        room_id: '',
+        session_id: '',
+        seat_number: null
+      })
+    }
+
+    // Default urut berdasarkan Nama
+    list.sort((a, b) => a.student_name.localeCompare(b.student_name))
+    unifiedStudents.value = list
+
+    // Pilih kelas pertama sebagai default jika belum memilih
+    if (!selectedClass.value && classes.value.length > 0) {
+      selectedClass.value = classes.value[0].name
+    }
+
+    // Sinkronisasikan dropdown ruangan & sesi di induk dengan data kelas saat ini
+    syncMasterDropdownsWithClass()
   } catch (err) {
     console.error('Gagal memuat alokasi event:', err)
-    toastStore.error('Gagal Memuat Alokasi', 'Terjadi kesalahan saat memuat data alokasi siswa.')
+    toastStore.error('Gagal Memuat Data', 'Terjadi kesalahan saat memuat data alokasi siswa.')
   } finally {
     isLoading.value = false
   }
@@ -136,61 +167,142 @@ onMounted(async () => {
   }
 })
 
+// Sinkronisasi nilai Ruangan & Sesi induk sesuai isi kelas yang sedang aktif
+const syncMasterDropdownsWithClass = () => {
+  if (!selectedClass.value || selectedClass.value === 'all') {
+    masterRoomId.value = ''
+    masterSessionId.value = ''
+    return
+  }
+
+  const classStudents = unifiedStudents.value.filter(s => s.student_class === selectedClass.value)
+  if (classStudents.length === 0) {
+    masterRoomId.value = ''
+    masterSessionId.value = ''
+    return
+  }
+
+  // Jika seluruh siswa di kelas ini memiliki ruangan yang sama, tampilkan di master
+  const firstRoom = classStudents[0].room_id || ''
+  const isAllSameRoom = classStudents.every(s => (s.room_id || '') === firstRoom)
+  masterRoomId.value = isAllSameRoom ? firstRoom : ''
+
+  // Jika seluruh siswa di kelas ini memiliki sesi yang sama, tampilkan di master
+  const firstSess = classStudents[0].session_id || ''
+  const isAllSameSess = classStudents.every(s => (s.session_id || '') === firstSess)
+  masterSessionId.value = isAllSameSess ? firstSess : ''
+}
+
+// Watcher pergantian kelas: sinkronkan master dropdown
+watch(selectedClass, () => {
+  currentPage.value = 1
+  syncMasterDropdownsWithClass()
+})
+
 // Watcher pergantian event
-watch(selectedEventId, async (newVal) => {
-  if (newVal) {
+watch(selectedEventId, async (newVal, oldVal) => {
+  if (newVal && newVal !== oldVal) {
+    activeEvent.value = events.value.find(e => e.id === newVal) || null
     currentPage.value = 1
-    unallocatedCurrentPage.value = 1
     await fetchEventDetails()
   }
 })
 
-// Reset halaman saat filter berubah
-watch([searchQuery, filterRoom, filterSession, filterClass, perPage], () => {
-  currentPage.value = 1
-})
-watch([unallocatedSearch, unallocatedClassFilter, unallocatedPageSize], () => {
-  unallocatedCurrentPage.value = 1
+// Helper cek perubahan draft per baris siswa
+const isModified = (student) => {
+  return (student.room_id || '') !== (student.original_room_id || '') ||
+         (student.session_id || '') !== (student.original_session_id || '')
+}
+
+// Jumlah baris yang mengalami perubahan
+const modifiedCount = computed(() => {
+  return unifiedStudents.value.filter(s => isModified(s)).length
 })
 
-// Statistik Ringkasan
-const statsSummary = computed(() => {
-  const totalAllocated = allocations.value.length
-  const totalUnallocated = unallocatedStudents.value.length
-  const totalCapacity = rooms.value.reduce((acc, r) => acc + (r.is_active ? (r.capacity || 0) : 0), 0)
-  const activeSessionsCount = sessions.value.length
-  return { totalAllocated, totalUnallocated, totalCapacity, activeSessionsCount }
+// Ruangan aktif
+const activeRooms = computed(() => {
+  return rooms.value.filter(r => r.is_active)
 })
 
-// Data Meja Terplot Terfilter & Terurut
-const filteredAllocations = computed(() => {
-  let list = allocations.value.filter(item => {
+// -----------------------------------------------------------------------------
+// LOGIKA PENGUBAHAN MELALUI FILTER INDUK (ALAT PLOTTING)
+// -----------------------------------------------------------------------------
+const handleMasterRoomChange = () => {
+  const targets = !selectedClass.value || selectedClass.value === 'all'
+    ? filteredStudents.value
+    : unifiedStudents.value.filter(s => s.student_class === selectedClass.value)
+
+  targets.forEach(s => {
+    s.room_id = masterRoomId.value
+    if (s.room_id !== s.original_room_id || s.session_id !== s.original_session_id) {
+      s.seat_number = null // auto nomor meja saat disimpan
+    } else {
+      s.seat_number = s.original_seat_number
+    }
+  })
+}
+
+const handleMasterSessionChange = () => {
+  const targets = !selectedClass.value || selectedClass.value === 'all'
+    ? filteredStudents.value
+    : unifiedStudents.value.filter(s => s.student_class === selectedClass.value)
+
+  targets.forEach(s => {
+    s.session_id = masterSessionId.value
+    if (s.room_id !== s.original_room_id || s.session_id !== s.original_session_id) {
+      s.seat_number = null // auto nomor meja saat disimpan
+    } else {
+      s.seat_number = s.original_seat_number
+    }
+  })
+}
+
+// Handler perubahan dropdown manual per baris
+const handleRowRoomChange = (student) => {
+  if (student.room_id === student.original_room_id && student.session_id === student.original_session_id) {
+    student.seat_number = student.original_seat_number
+  } else {
+    student.seat_number = null
+  }
+}
+
+const handleRowSessionChange = (student) => {
+  if (student.room_id === student.original_room_id && student.session_id === student.original_session_id) {
+    student.seat_number = student.original_seat_number
+  } else {
+    student.seat_number = null
+  }
+}
+
+// Filter Siswa untuk Tabel
+const filteredStudents = computed(() => {
+  let list = unifiedStudents.value.filter(item => {
     const q = searchQuery.value.toLowerCase().trim()
     const matchSearch = !q ||
       item.student_name?.toLowerCase().includes(q) ||
-      item.student_nisn?.toLowerCase().includes(q) ||
-      item.student_class?.toLowerCase().includes(q)
+      item.student_nisn?.toLowerCase().includes(q)
 
-    const matchRoom = filterRoom.value === 'all' || item.room_id === filterRoom.value
-    const matchSession = filterSession.value === 'all' || item.session_id === filterSession.value
-    const matchClass = filterClass.value === 'all' || item.student_class === filterClass.value
+    const matchClass = !selectedClass.value || selectedClass.value === 'all' || item.student_class === selectedClass.value
 
-    return matchSearch && matchRoom && matchSession && matchClass
+    return matchSearch && matchClass
   })
 
+  // Sorting
   list.sort((a, b) => {
-    let valA = a[sortColumn.value]
-    let valB = b[sortColumn.value]
+    let valA = a[sortColumn.value] ?? ''
+    let valB = b[sortColumn.value] ?? ''
 
-    if (valA === null || valA === undefined) valA = ''
-    if (valB === null || valB === undefined) valB = ''
+    if (sortColumn.value === 'seat_number') {
+      valA = a.seat_number ?? 999999
+      valB = b.seat_number ?? 999999
+    }
 
     if (typeof valA === 'number' && typeof valB === 'number') {
       return sortDirection.value === 'asc' ? valA - valB : valB - valA
     }
 
-    if (typeof valA === 'string') valA = valA.toLowerCase()
-    if (typeof valB === 'string') valB = valB.toLowerCase()
+    valA = String(valA).toLowerCase()
+    valB = String(valB).toLowerCase()
 
     if (valA < valB) return sortDirection.value === 'asc' ? -1 : 1
     if (valA > valB) return sortDirection.value === 'asc' ? 1 : -1
@@ -200,71 +312,20 @@ const filteredAllocations = computed(() => {
   return list
 })
 
-const paginatedAllocations = computed(() => {
-  const start = (currentPage.value - 1) * perPage.value
-  return filteredAllocations.value.slice(start, start + perPage.value)
-})
-
+// Pagination
 const totalPages = computed(() => {
-  return Math.ceil(filteredAllocations.value.length / perPage.value) || 1
+  if (perPage.value === 'all') return 1
+  const size = Number(perPage.value)
+  return Math.ceil(filteredStudents.value.length / size) || 1
 })
 
-// Data Antrean Belum Terplot Terfilter
-const filteredUnallocatedStudents = computed(() => {
-  return unallocatedStudents.value.filter(s => {
-    const q = unallocatedSearch.value.toLowerCase().trim()
-    const matchSearch = !q ||
-      s.student_name?.toLowerCase().includes(q) ||
-      (s.student_nisn && s.student_nisn.toLowerCase().includes(q)) ||
-      s.class_name?.toLowerCase().includes(q)
-
-    const matchClass = unallocatedClassFilter.value === 'all' || s.class_id === unallocatedClassFilter.value
-
-    return matchSearch && matchClass
-  })
+const paginatedStudents = computed(() => {
+  if (perPage.value === 'all') return filteredStudents.value
+  const size = Number(perPage.value)
+  const start = (currentPage.value - 1) * size
+  return filteredStudents.value.slice(start, start + size)
 })
 
-const totalUnallocatedPages = computed(() => {
-  return Math.ceil(filteredUnallocatedStudents.value.length / unallocatedPageSize.value) || 1
-})
-
-const paginatedUnallocatedStudents = computed(() => {
-  const start = (unallocatedCurrentPage.value - 1) * unallocatedPageSize.value
-  return filteredUnallocatedStudents.value.slice(start, start + unallocatedPageSize.value)
-})
-
-// Checkbox selection antrean
-const toggleSelectAllUnallocated = () => {
-  if (selectedUnallocatedIds.value.length === filteredUnallocatedStudents.value.length) {
-    selectedUnallocatedIds.value = []
-  } else {
-    selectedUnallocatedIds.value = filteredUnallocatedStudents.value.map(s => s.student_id)
-  }
-}
-
-const toggleSelectUnallocated = (studentId) => {
-  const idx = selectedUnallocatedIds.value.indexOf(studentId)
-  if (idx > -1) {
-    selectedUnallocatedIds.value.splice(idx, 1)
-  } else {
-    selectedUnallocatedIds.value.push(studentId)
-  }
-}
-
-// Menghitung status okupansi meja di suatu ruangan & sesi
-const getRoomSessionOccupancy = (roomId, sessionId) => {
-  if (!roomId || !sessionId) return { occupied: 0, capacity: 0, remaining: 0 }
-  const room = rooms.value.find(r => r.id === roomId)
-  const capacity = room?.capacity || 0
-  const occupied = allocations.value.filter(a => a.room_id === roomId && a.session_id === sessionId).length
-  return {
-    occupied,
-    capacity,
-    remaining: Math.max(0, capacity - occupied)
-  }
-}
-
-// Handler Sort Alokasi
 const handleSort = (column) => {
   if (sortColumn.value === column) {
     sortDirection.value = sortDirection.value === 'asc' ? 'desc' : 'asc'
@@ -274,664 +335,459 @@ const handleSort = (column) => {
   }
 }
 
-// Reset Semua Meja
-const handleClearAllocations = async () => {
-  const confirmed = await confirmStore.ask({
-    title: 'Reset Alokasi Kursi Event',
-    message: 'Apakah Anda yakin ingin mereset seluruh alokasi meja peserta? Seluruh siswa harus di-plot ulang untuk event ini.',
-    confirmText: 'Reset Alokasi',
-    confirmVariant: 'danger'
-  })
-
-  if (!confirmed) return
-
-  try {
-    await examCenterApi.clearEventAllocations(selectedEventId.value)
-    toastStore.success('Alokasi Direset', 'Seluruh nomor meja peserta event ini telah dikosongkan.')
-    await fetchEventDetails()
-  } catch (err) {
-    console.error('Gagal mereset alokasi:', err)
-    toastStore.error('Gagal Reset', err.response?.data?.message || 'Terjadi kesalahan saat mereset alokasi.')
-  }
-}
-
-// Lepas Alokasi Tunggal Siswa
-const handleReleaseSingleAllocation = async (item) => {
-  const confirmed = await confirmStore.ask({
-    title: 'Lepas Alokasi Meja Siswa',
-    message: `Lepas alokasi meja "${item.student_name}" (Meja ${item.seat_number})? Siswa akan dikembalikan ke antrean belum terplot.`,
-    confirmText: 'Lepas Alokasi',
-    confirmVariant: 'warning'
-  })
-
-  if (!confirmed) return
-
-  try {
-    await examCenterApi.deleteAllocation(selectedEventId.value, item.id)
-    toastStore.success('Alokasi Dilepas', `Alokasi meja "${item.student_name}" berhasil dilepas.`)
-    await fetchEventDetails()
-  } catch (err) {
-    console.error('Gagal melepas alokasi:', err)
-    toastStore.error('Gagal Melepas Alokasi', err.response?.data?.message || 'Terjadi kesalahan saat melepas nomor meja.')
-  }
-}
-
-// Handler Plotting Siswa Manual
-const openManualAllocateModal = () => {
-  if (selectedUnallocatedIds.value.length === 0) {
-    toastStore.warning('Pilih Siswa', 'Pilih minimal satu siswa dari antrean untuk di-plot.')
-    return
-  }
-  const activeRooms = rooms.value.filter(r => r.is_active)
-  manualAllocForm.value = {
-    room_id: activeRooms[0]?.id || '',
-    session_id: sessions.value[0]?.id || '',
-    seat_mode: 'auto',
-    start_seat: 1
-  }
-  showManualAllocateModal.value = true
-}
-
-const openManualAllocateForSingle = (student) => {
-  selectedUnallocatedIds.value = [student.student_id]
-  openManualAllocateModal()
-}
-
-const handleExecuteManualAllocate = async () => {
-  if (!manualAllocForm.value.room_id) {
-    toastStore.warning('Validasi Gagal', 'Pilih ruangan laboratorium ujian.')
-    return
-  }
-  if (!manualAllocForm.value.session_id) {
-    toastStore.warning('Validasi Gagal', 'Pilih sesi waktu ujian.')
-    return
-  }
-  if (selectedUnallocatedIds.value.length === 0) {
-    toastStore.warning('Validasi Gagal', 'Pilih minimal satu siswa.')
+// -----------------------------------------------------------------------------
+// PENYIMPANAN DATA ALOKASI
+// -----------------------------------------------------------------------------
+const handleSave = async () => {
+  const modifiedList = unifiedStudents.value.filter(s => isModified(s))
+  if (modifiedList.length === 0) {
+    toastStore.info('Tidak Ada Perubahan', 'Seluruh data alokasi siswa sudah sesuai dengan yang tersimpan di server.')
     return
   }
 
-  const occupancy = getRoomSessionOccupancy(manualAllocForm.value.room_id, manualAllocForm.value.session_id)
-  if (selectedUnallocatedIds.value.length > occupancy.remaining) {
+  // Validasi: tidak boleh hanya salah satu yang terisi (ruang saja / sesi saja)
+  const incomplete = modifiedList.filter(s => (s.room_id && !s.session_id) || (!s.room_id && s.session_id))
+  if (incomplete.length > 0) {
     toastStore.warning(
-      'Kapasitas Tidak Cukup',
-      `Sisa meja tersedia hanya ${occupancy.remaining} kursi, namun Anda memilih ${selectedUnallocatedIds.value.length} siswa.`
+      'Alokasi Belum Lengkap',
+      `Terdapat ${incomplete.length} siswa yang hanya dipilih Ruangan atau Sesi saja. Harap lengkapi keduanya atau kosongkan keduanya.`
     )
     return
   }
 
-  isSavingManual.value = true
-  try {
-    const payload = {
-      room_id: manualAllocForm.value.room_id,
-      session_id: manualAllocForm.value.session_id,
-      student_ids: selectedUnallocatedIds.value,
-      start_seat: manualAllocForm.value.seat_mode === 'custom' ? Number(manualAllocForm.value.start_seat) : 0
+  const toAllocate = modifiedList.filter(s => s.room_id && s.session_id)
+  const toDelete = modifiedList.filter(s => !s.room_id && !s.session_id && s.original_allocation_id)
+
+  // Kelompokkan toAllocate berdasarkan pasangan (room_id, session_id)
+  const allocGroups = {}
+  for (const s of toAllocate) {
+    const key = `${s.room_id}_${s.session_id}`
+    if (!allocGroups[key]) {
+      allocGroups[key] = {
+        room_id: s.room_id,
+        session_id: s.session_id,
+        student_ids: []
+      }
     }
-    await examCenterApi.manualAllocate(selectedEventId.value, payload)
-    toastStore.success(
-      'Plotting Berhasil',
-      `Berhasil mengalokasikan ${selectedUnallocatedIds.value.length} siswa ke ruangan terpilih.`
-    )
-    showManualAllocateModal.value = false
-    selectedUnallocatedIds.value = []
+    allocGroups[key].student_ids.push(s.student_id)
+  }
+
+  // Validasi kapasitas ruangan
+  for (const key in allocGroups) {
+    const g = allocGroups[key]
+    const room = rooms.value.find(r => r.id === g.room_id)
+    const capacity = room?.capacity || 0
+    const totalInThis = unifiedStudents.value.filter(
+      s => s.room_id === g.room_id && s.session_id === g.session_id
+    ).length
+
+    if (totalInThis > capacity) {
+      const sess = sessions.value.find(s => s.id === g.session_id)
+      toastStore.warning(
+        'Kapasitas Terlampaui',
+        `Ruangan ${room?.name} pada ${sess?.name} melebihi kapasitas! Total dialokasikan: ${totalInThis}, Kapasitas maksimal: ${capacity} meja.`
+      )
+      return
+    }
+  }
+
+  isSaving.value = true
+  try {
+    const promises = []
+
+    for (const key in allocGroups) {
+      const g = allocGroups[key]
+      promises.push(
+        examCenterApi.manualAllocate(selectedEventId.value, {
+          room_id: g.room_id,
+          session_id: g.session_id,
+          student_ids: g.student_ids
+        })
+      )
+    }
+
+    for (const s of toDelete) {
+      promises.push(
+        examCenterApi.deleteAllocation(selectedEventId.value, s.original_allocation_id)
+      )
+    }
+
+    await Promise.all(promises)
+
+    toastStore.success('Alokasi Disimpan', `Alokasi untuk ${modifiedList.length} peserta ujian berhasil disimpan.`)
     await fetchEventDetails()
+    syncMasterDropdownsWithClass()
   } catch (err) {
-    console.error('Gagal alokasi manual:', err)
-    toastStore.error('Gagal Plotting Manual', err.response?.data?.message || 'Terjadi kesalahan sistem saat alokasi siswa.')
+    console.error('Gagal menyimpan alokasi:', err)
+    toastStore.error('Gagal Menyimpan', err.response?.data?.message || 'Terjadi kesalahan sistem saat menyimpan alokasi.')
   } finally {
-    isSavingManual.value = false
+    isSaving.value = false
   }
 }
 
-// Handler Edit Alokasi Siswa
-const openEditAllocationModal = (item) => {
-  editingAlloc.value = item
-  editAllocForm.value = {
-    room_id: item.room_id,
-    session_id: item.session_id,
-    seat_number: item.seat_number
-  }
-  showEditAllocModal.value = true
+// Batal seluruh draf yang belum disimpan
+const handleCancelChanges = () => {
+  unifiedStudents.value.forEach(s => {
+    s.room_id = s.original_room_id || ''
+    s.session_id = s.original_session_id || ''
+    s.seat_number = s.original_seat_number
+  })
+  syncMasterDropdownsWithClass()
+  toastStore.info('Perubahan Dibatalkan', 'Data tabel telah dikembalikan ke kondisi awal.')
 }
 
-const handleSaveEditAllocation = async () => {
-  if (!editAllocForm.value.seat_number || editAllocForm.value.seat_number < 1) {
+// Modal Custom Nomor Meja (Opsional)
+const openEditSeatModal = (student) => {
+  if (!student.room_id || !student.session_id) {
+    toastStore.warning('Pilih Ruangan & Sesi', 'Tentukan ruangan dan sesi terlebih dahulu sebelum mengatur nomor meja spesifik.')
+    return
+  }
+  editingStudent.value = student
+  customSeatNumber.value = student.seat_number || 1
+  showEditSeatModal.value = true
+}
+
+const handleSaveCustomSeat = async () => {
+  if (!customSeatNumber.value || customSeatNumber.value < 1) {
     toastStore.warning('Validasi Gagal', 'Nomor meja harus berupa angka lebih besar dari 0.')
     return
   }
 
-  isSavingEditAlloc.value = true
+  isSavingSeat.value = true
   try {
-    const payload = {
-      room_id: editAllocForm.value.room_id,
-      session_id: editAllocForm.value.session_id,
-      seat_number: Number(editAllocForm.value.seat_number)
+    if (editingStudent.value.original_allocation_id) {
+      await examCenterApi.updateAllocation(selectedEventId.value, editingStudent.value.original_allocation_id, {
+        room_id: editingStudent.value.room_id,
+        session_id: editingStudent.value.session_id,
+        seat_number: Number(customSeatNumber.value)
+      })
+    } else {
+      await examCenterApi.manualAllocate(selectedEventId.value, {
+        room_id: editingStudent.value.room_id,
+        session_id: editingStudent.value.session_id,
+        students: [{
+          student_id: editingStudent.value.student_id,
+          seat_number: Number(customSeatNumber.value)
+        }]
+      })
     }
-    await examCenterApi.updateAllocation(selectedEventId.value, editingAlloc.value.id, payload)
-    toastStore.success('Alokasi Diperbarui', `Nomor meja ${editingAlloc.value.student_name} berhasil diperbarui.`)
-    showEditAllocModal.value = false
+
+    toastStore.success('Nomor Meja Disimpan', `Nomor meja ${editingStudent.value.student_name} berhasil diperbarui.`)
+    showEditSeatModal.value = false
     await fetchEventDetails()
   } catch (err) {
-    console.error('Gagal update alokasi:', err)
-    toastStore.error('Gagal Memperbarui', err.response?.data?.message || 'Nomor meja mungkin sudah terisi atau di luar kapasitas.')
+    console.error('Gagal ubah nomor meja:', err)
+    toastStore.error('Gagal Menyimpan', err.response?.data?.message || 'Nomor meja mungkin sudah terisi atau di luar batas.')
   } finally {
-    isSavingEditAlloc.value = false
+    isSavingSeat.value = false
   }
 }
 </script>
 
 <template>
   <AdminLayout>
-    <div class="space-y-5">
+    <div class="space-y-4">
 
-      <!-- Header & Pemilihan Event Ujian Induk -->
-      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-2 border-b border-brand-border">
+      <!-- Header Halaman -->
+      <div class="pb-2 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-2">
         <div>
           <h2 class="text-xl font-bold text-brand-dark">Plotting Peserta Ujian</h2>
           <p class="text-xs text-brand-muted mt-0.5">
-            Alokasi peserta ujian ke ruangan laboratorium komputer, sesi waktu pelaksanaan, dan nomor meja CBT.
+            <span v-if="activeEvent">
+              Kegiatan Ujian: <strong class="text-brand-dark">{{ activeEvent.title }}</strong> ({{ activeEvent.academic_year_name || 'Tahun Ajaran Aktif' }})
+            </span>
+            <span v-else>
+              Alokasi peserta ujian ke ruangan laboratorium dan sesi waktu pelaksanaan per rombel.
+            </span>
           </p>
-        </div>
-
-        <!-- Selector Event Ujian Induk -->
-        <div class="flex items-center gap-2">
-          <span class="text-xs font-semibold text-brand-muted shrink-0">Kegiatan Ujian:</span>
-          <select
-            v-model="selectedEventId"
-            class="px-3 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none max-w-[260px] truncate shadow-2xs"
-          >
-            <option v-if="events.length === 0" value="" disabled>Belum ada event ujian</option>
-            <option v-for="ev in events" :key="ev.id" :value="ev.id">
-              {{ ev.title }} ({{ ev.academic_year_name }})
-            </option>
-          </select>
         </div>
       </div>
 
-      <!-- Kontainer Utama Sub-Tab Alokasi -->
-      <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-xs">
+      <!-- BAR KONTROL UTAMA: FILTER SEKALIGUS ALAT PLOTTING -->
+      <div class="bg-brand-surface p-3.5 rounded-lg border border-brand-border shadow-2xs">
+        <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs">
+          
+          <!-- Dropdown Filter & Kontrol Plotting -->
+          <div class="flex flex-wrap items-center gap-3">
 
-        <!-- Sub-Navigasi Tab: Meja Terplot vs Antrean Belum Terplot -->
-        <div class="p-3 border-b border-brand-border bg-brand-cream/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs">
-          <div class="inline-flex rounded-md border border-brand-border bg-white p-0.5">
-            <button
-              @click="activeSubTab = 'allocated'"
-              :class="activeSubTab === 'allocated' ? 'bg-brand-primary text-white font-semibold' : 'text-brand-muted hover:text-brand-dark'"
-              class="px-3 py-1.5 rounded text-xs transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <Award class="w-3.5 h-3.5" />
-              <span>Daftar Meja Terplot ({{ allocations.length }})</span>
-            </button>
-            <button
-              @click="activeSubTab = 'unallocated'"
-              :class="activeSubTab === 'unallocated' ? 'bg-brand-primary text-white font-semibold' : 'text-brand-muted hover:text-brand-dark'"
-              class="px-3 py-1.5 rounded text-xs transition-colors cursor-pointer flex items-center gap-1.5"
-            >
-              <UserX class="w-3.5 h-3.5" />
-              <span>Antrean Belum Terplot</span>
-              <span
-                v-if="unallocatedStudents.length > 0"
-                :class="activeSubTab === 'unallocated' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'"
-                class="px-1.5 py-0.2 rounded-full text-[10px] font-bold"
+            <!-- 1. Kelas Sasaran -->
+            <div class="flex items-center gap-1.5">
+              <span class="font-semibold text-brand-dark shrink-0">Kelas:</span>
+              <select
+                v-model="selectedClass"
+                class="px-2.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-bold text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none min-w-[110px]"
               >
-                {{ unallocatedStudents.length }}
-              </span>
+                <option value="all">Semua Kelas</option>
+                <option v-for="c in classes" :key="c.id" :value="c.name">
+                  Kelas {{ c.name }}
+                </option>
+              </select>
+            </div>
+
+            <!-- 2. Ruangan Tujuan (Plotting Induk) -->
+            <div class="flex items-center gap-1.5">
+              <span class="font-semibold text-brand-dark shrink-0">Ruangan:</span>
+              <select
+                v-model="masterRoomId"
+                @change="handleMasterRoomChange"
+                class="px-2.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-medium text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none min-w-[160px]"
+              >
+                <option value="">-- Kosong (Belum Diplot) --</option>
+                <option v-for="r in activeRooms" :key="r.id" :value="r.id">
+                  {{ r.name }} ({{ r.capacity }} meja)
+                </option>
+              </select>
+            </div>
+
+            <!-- 3. Sesi Waktu Tujuan (Plotting Induk) -->
+            <div class="flex items-center gap-1.5">
+              <span class="font-semibold text-brand-dark shrink-0">Sesi:</span>
+              <select
+                v-model="masterSessionId"
+                @change="handleMasterSessionChange"
+                class="px-2.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-medium text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none min-w-[160px]"
+              >
+                <option value="">-- Kosong (Belum Diplot) --</option>
+                <option v-for="s in sessions" :key="s.id" :value="s.id">
+                  {{ s.name }} ({{ s.start_time }}-{{ s.end_time }})
+                </option>
+              </select>
+            </div>
+
+          </div>
+
+          <!-- Tombol Aksi Simpan & Batal -->
+          <div class="flex items-center gap-2 shrink-0">
+            <button
+              v-if="modifiedCount > 0"
+              @click="handleCancelChanges"
+              :disabled="isSaving"
+              class="px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark hover:bg-brand-cream text-xs font-semibold transition-colors cursor-pointer disabled:opacity-50 flex items-center gap-1"
+            >
+              <Undo2 class="w-3.5 h-3.5 text-brand-muted" />
+              <span>Batal</span>
             </button>
+
+            <button
+              @click="handleSave"
+              :disabled="isSaving || modifiedCount === 0"
+              class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-bold hover:bg-brand-primaryDark transition-all disabled:opacity-50 cursor-pointer shadow-xs flex items-center gap-1.5"
+            >
+              <RefreshCw v-if="isSaving" class="w-3.5 h-3.5 animate-spin" />
+              <Check v-else class="w-3.5 h-3.5" />
+              <span>{{ isSaving ? 'Menyimpan...' : (modifiedCount > 0 ? `Simpan (${modifiedCount})` : 'Simpan') }}</span>
+            </button>
+          </div>
+
+        </div>
+      </div>
+
+      <!-- TABEL DAFTAR SISWA -->
+      <div class="bg-brand-surface rounded-lg border border-brand-border overflow-hidden shadow-2xs">
+
+        <!-- Bar Informasi dan Pencarian Cepat -->
+        <div class="p-3 border-b border-brand-border flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs bg-brand-cream/30">
+          <div class="text-brand-dark font-medium">
+            Menampilkan <strong class="text-brand-dark">{{ filteredStudents.length }}</strong> siswa
+            <span v-if="selectedClass && selectedClass !== 'all'"> pada <strong>Kelas {{ selectedClass }}</strong></span>
+            <span v-if="modifiedCount > 0" class="text-amber-800 font-semibold ml-2">
+              ({{ modifiedCount }} belum disimpan)
+            </span>
           </div>
 
           <div class="flex items-center gap-2">
-            <button
-              v-if="activeSubTab === 'unallocated' && selectedUnallocatedIds.length > 0"
-              @click="openManualAllocateModal"
-              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded bg-brand-primary text-white text-xs font-semibold hover:bg-brand-primaryDark transition-colors shadow-xs cursor-pointer"
-            >
-              <Plus class="w-3.5 h-3.5" />
-              <span>Plot Terpilih ({{ selectedUnallocatedIds.length }})</span>
-            </button>
-            <button
-              v-if="activeSubTab === 'allocated' && allocations.length > 0"
-              @click="handleClearAllocations"
-              class="inline-flex items-center gap-1 px-2.5 py-1.5 text-xs font-semibold rounded border border-red-200 text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
-              title="Reset Seluruh Alokasi Meja"
-            >
-              <RotateCcw class="w-3.5 h-3.5" />
-              <span>Reset Semua Meja</span>
-            </button>
-          </div>
-        </div>
-
-        <!-- ============================================================= -->
-        <!-- SUB-TAB 1: DAFTAR MEJA TERPLOT                                -->
-        <!-- ============================================================= -->
-        <div v-if="activeSubTab === 'allocated'">
-          <!-- Toolbar Kontrol: Baris, Filter Ruang & Sesi, Pencarian, Mode View -->
-          <div class="p-3.5 border-b border-brand-border flex flex-col md:flex-row md:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
-            <div class="flex flex-wrap items-center gap-3">
-              <!-- Baris per halaman -->
-              <div class="flex items-center gap-1.5 text-brand-muted">
-                <span>Baris:</span>
-                <select
-                  v-model.number="perPage"
-                  class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-                >
-                  <option :value="15">15</option>
-                  <option :value="30">30</option>
-                  <option :value="50">50</option>
-                  <option :value="100">100</option>
-                </select>
-              </div>
-
-              <!-- Filter Ruangan -->
-              <div class="flex items-center gap-1.5 text-brand-muted">
-                <span>Ruang:</span>
-                <select
-                  v-model="filterRoom"
-                  class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none max-w-[130px] truncate"
-                >
-                  <option value="all">Semua Ruang</option>
-                  <option v-for="r in rooms" :key="r.id" :value="r.id">{{ r.name }}</option>
-                </select>
-              </div>
-
-              <!-- Filter Sesi -->
-              <div class="flex items-center gap-1.5 text-brand-muted">
-                <span>Sesi:</span>
-                <select
-                  v-model="filterSession"
-                  class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none max-w-[130px] truncate"
-                >
-                  <option value="all">Semua Sesi</option>
-                  <option v-for="s in sessions" :key="s.id" :value="s.id">{{ s.name }}</option>
-                </select>
-              </div>
-
-              <!-- Filter Kelas -->
-              <div class="flex items-center gap-1.5 text-brand-muted">
-                <span>Kelas:</span>
-                <select
-                  v-model="filterClass"
-                  class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none max-w-[130px] truncate"
-                >
-                  <option value="all">Semua Kelas</option>
-                  <option v-for="c in classes" :key="c.id" :value="c.name">{{ c.name }}</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <!-- Pencarian Cepat -->
-              <div class="relative w-full md:w-56">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-brand-muted pointer-events-none">
-                  <Search class="w-3.5 h-3.5" />
-                </span>
-                <input
-                  type="text"
-                  v-model="searchQuery"
-                  placeholder="Cari siswa, NISN, kelas..."
-                  class="w-full pl-8 pr-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none placeholder:text-brand-muted/70"
-                />
-              </div>
-
-              <!-- Toggle View Mode -->
-              <div class="inline-flex rounded border border-brand-border bg-white p-0.5 shrink-0">
-                <button
-                  @click="viewMode = 'table'"
-                  :class="viewMode === 'table' ? 'bg-brand-primary text-white' : 'text-brand-muted hover:text-brand-dark'"
-                  class="p-1 rounded text-xs transition-colors cursor-pointer"
-                  title="Tampilan Tabel"
-                >
-                  <TableIcon class="w-3.5 h-3.5" />
-                </button>
-                <button
-                  @click="viewMode = 'grid'"
-                  :class="viewMode === 'grid' ? 'bg-brand-primary text-white' : 'text-brand-muted hover:text-brand-dark'"
-                  class="p-1 rounded text-xs transition-colors cursor-pointer"
-                  title="Tampilan Denah / Kartu"
-                >
-                  <LayoutGrid class="w-3.5 h-3.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- TAMPILAN TABEL MEJA TERPLOT -->
-          <div v-if="viewMode === 'table'" class="overflow-x-auto w-full">
-            <table class="min-w-[800px] w-full text-left text-xs border-collapse">
-              <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted text-[11px] font-bold whitespace-nowrap">
-                <tr>
-                  <th class="p-3 w-12 text-center">No</th>
-                  <th @click="handleSort('seat_number')" class="p-3 w-28 cursor-pointer select-none hover:text-brand-dark transition-colors">
-                    <div class="flex items-center gap-1">
-                      <span>No Meja</span>
-                      <ArrowUpDown class="w-3 h-3 text-brand-muted" />
-                    </div>
-                  </th>
-                  <th @click="handleSort('student_name')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
-                    <div class="flex items-center gap-1">
-                      <span>Identitas Siswa</span>
-                      <ArrowUpDown class="w-3 h-3 text-brand-muted" />
-                    </div>
-                  </th>
-                  <th class="p-3">Kelas</th>
-                  <th class="p-3">Ruangan Lab</th>
-                  <th class="p-3">Sesi Ujian</th>
-                  <th class="p-3 text-center">Status</th>
-                  <th class="p-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-brand-border">
-                <tr v-if="isLoading">
-                  <td colspan="8" class="p-8 text-center text-brand-muted">
-                    Memuat data alokasi siswa...
-                  </td>
-                </tr>
-                <tr v-else-if="filteredAllocations.length === 0">
-                  <td colspan="8" class="p-8 text-center text-brand-muted">
-                    Belum ada siswa yang dialokasikan atau tidak sesuai filter.
-                  </td>
-                </tr>
-                <tr
-                  v-for="(item, idx) in paginatedAllocations"
-                  :key="item.id"
-                  class="hover:bg-brand-cream/30 transition-colors whitespace-nowrap"
-                >
-                  <td class="p-3 text-center font-mono text-brand-muted">
-                    {{ ((currentPage - 1) * perPage) + idx + 1 }}
-                  </td>
-                  <td class="p-3">
-                    <span class="inline-flex items-center px-2.5 py-0.5 rounded font-mono font-bold text-xs bg-brand-primary text-white shadow-2xs">
-                      Meja {{ item.seat_number }}
-                    </span>
-                  </td>
-                  <td class="p-3">
-                    <div class="font-bold text-brand-dark">{{ item.student_name }}</div>
-                    <div class="text-[11px] text-brand-muted font-mono">NISN: {{ item.student_nisn || '-' }}</div>
-                  </td>
-                  <td class="p-3">
-                    <span class="px-2 py-0.5 rounded bg-brand-cream text-brand-dark text-[11px] font-semibold border border-brand-border">
-                      {{ item.student_class }}
-                    </span>
-                  </td>
-                  <td class="p-3 text-brand-dark font-medium">
-                    {{ item.room_name }}
-                  </td>
-                  <td class="p-3 text-brand-dark font-medium">
-                    {{ item.session_name }}
-                  </td>
-                  <td class="p-3 text-center">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-emerald-50 text-emerald-800 border border-emerald-200">
-                      Terplot
-                    </span>
-                  </td>
-                  <td class="p-3 text-right">
-                    <div class="inline-flex items-center justify-end gap-1">
-                      <button
-                        @click="openEditAllocationModal(item)"
-                        class="p-1.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark transition-colors cursor-pointer"
-                        title="Ubah Alokasi Meja"
-                      >
-                        <Edit3 class="w-3.5 h-3.5" />
-                      </button>
-                      <button
-                        @click="handleReleaseSingleAllocation(item)"
-                        class="p-1.5 rounded hover:bg-red-50 text-red-600 hover:text-red-700 transition-colors cursor-pointer"
-                        title="Lepas Alokasi"
-                      >
-                        <Trash2 class="w-3.5 h-3.5" />
-                      </button>
-                    </div>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- TAMPILAN GRID KARTU DENAH MEJA -->
-          <div v-else class="p-4 grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-3">
-            <div
-              v-for="item in paginatedAllocations"
-              :key="item.id"
-              class="bg-white rounded-lg border border-brand-border p-3 flex flex-col justify-between hover:border-brand-primary transition-colors shadow-2xs"
-            >
-              <div>
-                <div class="flex items-center justify-between mb-1.5">
-                  <span class="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-brand-primary text-white">
-                    #{{ item.seat_number }}
-                  </span>
-                  <span class="text-[10px] font-semibold text-brand-muted uppercase truncate max-w-[70px]">
-                    {{ item.student_class }}
-                  </span>
-                </div>
-                <h4 class="font-bold text-xs text-brand-dark line-clamp-1" :title="item.student_name">
-                  {{ item.student_name }}
-                </h4>
-                <p class="text-[10px] font-mono text-brand-muted mt-0.5">{{ item.student_nisn || '-' }}</p>
-                <div class="mt-2 pt-2 border-t border-brand-border/60 text-[10px] text-brand-muted space-y-0.5">
-                  <div class="truncate"><span class="font-medium">R:</span> {{ item.room_name }}</div>
-                  <div class="truncate"><span class="font-medium">S:</span> {{ item.session_name }}</div>
-                </div>
-              </div>
-
-              <div class="mt-2.5 pt-2 border-t border-brand-border flex items-center justify-end gap-1">
-                <button
-                  @click="openEditAllocationModal(item)"
-                  class="p-1 rounded text-brand-muted hover:text-brand-dark hover:bg-brand-cream cursor-pointer"
-                  title="Ubah"
-                >
-                  <Edit3 class="w-3 h-3" />
-                </button>
-                <button
-                  @click="handleReleaseSingleAllocation(item)"
-                  class="p-1 rounded text-red-500 hover:text-red-700 hover:bg-red-50 cursor-pointer"
-                  title="Lepas"
-                >
-                  <Trash2 class="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <!-- Pagination Footer Meja Terplot -->
-          <div class="p-3.5 border-t border-brand-border bg-brand-cream/30 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
-            <p class="text-brand-muted">
-              {{ filteredAllocations.length === 0
-                ? 'Menampilkan 0 alokasi'
-                : `Menampilkan ${((currentPage - 1) * perPage) + 1} sampai ${Math.min(currentPage * perPage, filteredAllocations.length)} dari ${filteredAllocations.length} alokasi`
-              }}
-            </p>
-            <div v-if="totalPages > 1" class="flex items-center gap-1">
-              <button
-                @click="currentPage--"
-                :disabled="currentPage <= 1"
-                class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs disabled:opacity-50 cursor-pointer"
-              >
-                Sebelumnya
-              </button>
-              <button
-                v-for="p in totalPages"
-                :key="p"
-                @click="currentPage = p"
-                :class="[
-                  'px-2.5 py-1 rounded text-xs font-semibold cursor-pointer',
-                  currentPage === p ? 'bg-brand-primary text-white font-bold' : 'border border-brand-border bg-white text-brand-dark hover:bg-brand-cream'
-                ]"
-              >
-                {{ p }}
-              </button>
-              <button
-                @click="currentPage++"
-                :disabled="currentPage >= totalPages"
-                class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs disabled:opacity-50 cursor-pointer"
-              >
-                Selanjutnya
-              </button>
-            </div>
-          </div>
-        </div>
-
-        <!-- ============================================================= -->
-        <!-- SUB-TAB 2: ANTREAN BELUM TERPLOT                              -->
-        <!-- ============================================================= -->
-        <div v-else>
-          <!-- Toolbar Antrean -->
-          <div class="p-3.5 border-b border-brand-border flex flex-col md:flex-row md:items-center justify-between gap-3 bg-brand-cream/30 text-xs">
-            <div class="flex flex-wrap items-center gap-3">
-              <!-- Filter Kelas -->
-              <div class="flex items-center gap-1.5 text-brand-muted">
-                <span>Filter Kelas:</span>
-                <select
-                  v-model="unallocatedClassFilter"
-                  class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none max-w-[150px] truncate"
-                >
-                  <option value="all">Semua Kelas</option>
-                  <option v-for="c in classes" :key="c.id" :value="c.id">{{ c.name }}</option>
-                </select>
-              </div>
-
-              <!-- Baris per halaman -->
-              <div class="flex items-center gap-1.5 text-brand-muted">
-                <span>Baris:</span>
-                <select
-                  v-model.number="unallocatedPageSize"
-                  class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
-                >
-                  <option :value="15">15</option>
-                  <option :value="30">30</option>
-                  <option :value="50">50</option>
-                  <option :value="100">100</option>
-                </select>
-              </div>
-            </div>
-
-            <div class="flex items-center gap-2">
-              <div class="relative w-full md:w-56">
-                <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-brand-muted pointer-events-none">
-                  <Search class="w-3.5 h-3.5" />
-                </span>
-                <input
-                  type="text"
-                  v-model="unallocatedSearch"
-                  placeholder="Cari siswa dalam antrean..."
-                  class="w-full pl-8 pr-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none placeholder:text-brand-muted/70"
-                />
-              </div>
-            </div>
-          </div>
-
-          <!-- Tabel Antrean Belum Terplot -->
-          <div class="overflow-x-auto w-full">
-            <table class="min-w-[700px] w-full text-left text-xs border-collapse">
-              <thead class="bg-brand-cream/70 border-b border-brand-border text-brand-muted text-[11px] font-bold whitespace-nowrap">
-                <tr>
-                  <th class="p-3 w-10 text-center">
-                    <input
-                      type="checkbox"
-                      :checked="selectedUnallocatedIds.length > 0 && selectedUnallocatedIds.length === filteredUnallocatedStudents.length"
-                      @change="toggleSelectAllUnallocated"
-                      class="rounded border-brand-border text-brand-primary focus:ring-brand-primary"
-                    />
-                  </th>
-                  <th class="p-3 w-12 text-center">No</th>
-                  <th class="p-3">Nama Siswa & NISN</th>
-                  <th class="p-3">Rombongan Belajar</th>
-                  <th class="p-3 text-center">Status</th>
-                  <th class="p-3 text-right">Aksi</th>
-                </tr>
-              </thead>
-              <tbody class="divide-y divide-brand-border">
-                <tr v-if="filteredUnallocatedStudents.length === 0">
-                  <td colspan="6" class="p-8 text-center text-brand-muted">
-                    <span v-if="unallocatedStudents.length === 0" class="text-emerald-700 font-medium">
-                      Seluruh siswa telah dialokasikan ke ruangan & sesi ujian.
-                    </span>
-                    <span v-else>
-                      Tidak ada antrean yang cocok dengan kriteria pencarian/filter.
-                    </span>
-                  </td>
-                </tr>
-                <tr
-                  v-for="(stu, idx) in paginatedUnallocatedStudents"
-                  :key="stu.student_id"
-                  class="hover:bg-brand-cream/30 transition-colors whitespace-nowrap"
-                  :class="selectedUnallocatedIds.includes(stu.student_id) ? 'bg-brand-cream/50' : ''"
-                >
-                  <td class="p-3 text-center">
-                    <input
-                      type="checkbox"
-                      :checked="selectedUnallocatedIds.includes(stu.student_id)"
-                      @change="toggleSelectUnallocated(stu.student_id)"
-                      class="rounded border-brand-border text-brand-primary focus:ring-brand-primary"
-                    />
-                  </td>
-                  <td class="p-3 text-center font-mono text-brand-muted">
-                    {{ ((unallocatedCurrentPage - 1) * unallocatedPageSize) + idx + 1 }}
-                  </td>
-                  <td class="p-3">
-                    <div class="font-bold text-brand-dark">{{ stu.student_name }}</div>
-                    <div class="text-[11px] text-brand-muted font-mono">NISN: {{ stu.student_nisn || '-' }}</div>
-                  </td>
-                  <td class="p-3">
-                    <span class="px-2 py-0.5 rounded bg-brand-cream text-brand-dark text-[11px] font-semibold border border-brand-border">
-                      {{ stu.class_name }}
-                    </span>
-                  </td>
-                  <td class="p-3 text-center">
-                    <span class="px-2 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-800 border border-amber-200">
-                      Antrean
-                    </span>
-                  </td>
-                  <td class="p-3 text-right">
-                    <button
-                      @click="openManualAllocateForSingle(stu)"
-                      class="px-2.5 py-1 rounded bg-brand-primary text-white text-[11px] font-semibold hover:bg-brand-primaryDark transition-colors cursor-pointer"
-                    >
-                      Plot Siswa
-                    </button>
-                  </td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-
-          <!-- Pagination Footer Antrean -->
-          <div class="p-3.5 border-t border-brand-border bg-brand-cream/30 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
-            <p class="text-brand-muted">
-              {{ filteredUnallocatedStudents.length === 0
-                ? 'Menampilkan 0 antrean'
-                : `Menampilkan ${((unallocatedCurrentPage - 1) * unallocatedPageSize) + 1} sampai ${Math.min(unallocatedCurrentPage * unallocatedPageSize, filteredUnallocatedStudents.length)} dari ${filteredUnallocatedStudents.length} siswa antrean`
-              }}
-              <span v-if="selectedUnallocatedIds.length > 0" class="font-bold text-brand-dark ml-1">
-                ({{ selectedUnallocatedIds.length }} dipilih)
+            <!-- Pencarian -->
+            <div class="relative w-full sm:w-56">
+              <span class="absolute inset-y-0 left-0 flex items-center pl-2.5 text-brand-muted pointer-events-none">
+                <Search class="w-3.5 h-3.5" />
               </span>
-            </p>
-            <div v-if="totalUnallocatedPages > 1" class="flex items-center gap-1">
-              <button
-                @click="unallocatedCurrentPage--"
-                :disabled="unallocatedCurrentPage <= 1"
-                class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs disabled:opacity-50 cursor-pointer"
-              >
-                Sebelumnya
-              </button>
-              <button
-                v-for="p in totalUnallocatedPages"
-                :key="p"
-                @click="unallocatedCurrentPage = p"
-                :class="[
-                  'px-2.5 py-1 rounded text-xs font-semibold cursor-pointer',
-                  unallocatedCurrentPage === p ? 'bg-brand-primary text-white font-bold' : 'border border-brand-border bg-white text-brand-dark hover:bg-brand-cream'
-                ]"
-              >
-                {{ p }}
-              </button>
-              <button
-                @click="unallocatedCurrentPage++"
-                :disabled="unallocatedCurrentPage >= totalUnallocatedPages"
-                class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs disabled:opacity-50 cursor-pointer"
-              >
-                Selanjutnya
-              </button>
+              <input
+                type="text"
+                v-model="searchQuery"
+                placeholder="Cari nama siswa..."
+                class="w-full pl-8 pr-3 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none placeholder:text-brand-muted/70"
+              />
             </div>
+
+            <!-- Baris per halaman -->
+            <select
+              v-model.number="perPage"
+              class="px-2 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary"
+            >
+              <option :value="15">15 baris</option>
+              <option :value="30">30 baris</option>
+              <option :value="50">50 baris</option>
+              <option :value="100">100 baris</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- Tabel Tunggal -->
+        <div class="overflow-x-auto w-full">
+          <table class="min-w-[750px] w-full text-left text-xs border-collapse">
+            <thead class="bg-brand-cream/60 border-b border-brand-border text-brand-muted text-[11px] font-bold whitespace-nowrap">
+              <tr>
+                <th class="p-3 w-12 text-center">No</th>
+                <th @click="handleSort('student_name')" class="p-3 cursor-pointer select-none hover:text-brand-dark transition-colors">
+                  <div class="flex items-center gap-1">
+                    <span>Nama Lengkap Siswa</span>
+                    <ArrowUpDown class="w-3 h-3 text-brand-muted" />
+                  </div>
+                </th>
+                <th class="p-3 w-24">Kelas</th>
+                <th class="p-3 w-56">Ruangan Laboratorium</th>
+                <th class="p-3 w-56">Sesi Ujian</th>
+                <th @click="handleSort('seat_number')" class="p-3 w-28 text-center cursor-pointer select-none hover:text-brand-dark transition-colors">
+                  <div class="flex items-center justify-center gap-1">
+                    <span>No Meja</span>
+                    <ArrowUpDown class="w-3 h-3 text-brand-muted" />
+                  </div>
+                </th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-brand-border">
+              <tr v-if="isLoading">
+                <td colspan="6" class="p-8 text-center text-brand-muted">
+                  <div class="flex items-center justify-center gap-2">
+                    <RefreshCw class="w-4 h-4 animate-spin text-brand-primary" />
+                    <span>Memuat data peserta ujian...</span>
+                  </div>
+                </td>
+              </tr>
+              <tr v-else-if="filteredStudents.length === 0">
+                <td colspan="6" class="p-8 text-center text-brand-muted">
+                  Tidak ada data peserta ujian yang sesuai filter.
+                </td>
+              </tr>
+              <tr
+                v-for="(student, idx) in paginatedStudents"
+                :key="student.student_id"
+                class="hover:bg-brand-cream/30 transition-colors whitespace-nowrap"
+                :class="isModified(student) ? 'bg-amber-50/40' : ''"
+              >
+                <!-- Nomor Urut -->
+                <td class="p-3 text-center font-mono text-brand-muted">
+                  {{ perPage === 'all' ? idx + 1 : ((currentPage - 1) * Number(perPage)) + idx + 1 }}
+                </td>
+
+                <!-- Nama Lengkap Siswa -->
+                <td class="p-3">
+                  <div class="font-bold text-brand-dark flex items-center gap-1.5">
+                    <span>{{ student.student_name }}</span>
+                    <span
+                      v-if="isModified(student)"
+                      class="w-1.5 h-1.5 rounded-full bg-amber-500 shrink-0"
+                      title="Terdapat perubahan belum disimpan"
+                    ></span>
+                  </div>
+                </td>
+
+                <!-- Kelas -->
+                <td class="p-3 text-brand-dark font-medium">
+                  {{ student.student_class }}
+                </td>
+
+                <!-- Dropdown Ruangan Inline per Baris -->
+                <td class="p-3">
+                  <select
+                    v-model="student.room_id"
+                    @change="handleRowRoomChange(student)"
+                    class="w-full px-2.5 py-1 rounded border text-xs focus:ring-1 focus:ring-brand-primary focus:outline-none transition-colors"
+                    :class="[
+                      isModified(student) ? 'border-amber-400 bg-amber-50/70 font-semibold text-amber-950' : 'border-brand-border bg-white text-brand-dark',
+                      !student.room_id ? 'text-brand-muted italic' : ''
+                    ]"
+                  >
+                    <option value="">-- Kosong (Belum Diplot) --</option>
+                    <option v-for="r in activeRooms" :key="r.id" :value="r.id">
+                      {{ r.name }}
+                    </option>
+                  </select>
+                </td>
+
+                <!-- Dropdown Sesi Inline per Baris -->
+                <td class="p-3">
+                  <select
+                    v-model="student.session_id"
+                    @change="handleRowSessionChange(student)"
+                    class="w-full px-2.5 py-1 rounded border text-xs focus:ring-1 focus:ring-brand-primary focus:outline-none transition-colors"
+                    :class="[
+                      isModified(student) ? 'border-amber-400 bg-amber-50/70 font-semibold text-amber-950' : 'border-brand-border bg-white text-brand-dark',
+                      !student.session_id ? 'text-brand-muted italic' : ''
+                    ]"
+                  >
+                    <option value="">-- Kosong (Belum Diplot) --</option>
+                    <option v-for="s in sessions" :key="s.id" :value="s.id">
+                      {{ s.name }} ({{ s.start_time }}-{{ s.end_time }})
+                    </option>
+                  </select>
+                </td>
+
+                <!-- Nomor Meja -->
+                <td class="p-3 text-center">
+                  <div class="flex items-center justify-center gap-1">
+                    <span
+                      v-if="student.room_id && student.session_id"
+                      class="font-mono text-xs font-semibold text-brand-dark"
+                    >
+                      {{ student.seat_number ? `Meja ${student.seat_number}` : 'Otomatis' }}
+                    </span>
+                    <span v-else class="text-brand-muted font-mono text-xs">
+                      -
+                    </span>
+
+                    <button
+                      v-if="student.room_id && student.session_id"
+                      @click="openEditSeatModal(student)"
+                      class="p-1 rounded text-brand-muted hover:text-brand-dark hover:bg-brand-cream cursor-pointer"
+                      title="Atur nomor meja manual"
+                    >
+                      <Edit3 class="w-3 h-3" />
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Footer Pagination (Selalu Ditampilkan) -->
+        <div class="p-3 border-t border-brand-border bg-brand-cream/30 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs">
+          <span class="text-brand-muted">
+            {{ filteredStudents.length === 0
+              ? 'Menampilkan 0 siswa'
+              : perPage === 'all'
+                ? `Menampilkan seluruh ${filteredStudents.length} siswa`
+                : `Menampilkan ${((currentPage - 1) * Number(perPage)) + 1} sampai ${Math.min(currentPage * Number(perPage), filteredStudents.length)} dari ${filteredStudents.length} siswa`
+            }}
+          </span>
+
+          <div class="flex items-center gap-1">
+            <button
+              @click="currentPage--"
+              :disabled="currentPage <= 1"
+              class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs disabled:opacity-50 cursor-pointer hover:bg-brand-cream transition-colors"
+            >
+              Sebelumnya
+            </button>
+            <button
+              v-for="p in totalPages"
+              :key="p"
+              @click="currentPage = p"
+              :class="[
+                'px-2.5 py-1 rounded text-xs font-semibold cursor-pointer transition-colors',
+                currentPage === p ? 'bg-brand-primary text-white font-bold' : 'border border-brand-border bg-white text-brand-dark hover:bg-brand-cream'
+              ]"
+            >
+              {{ p }}
+            </button>
+            <button
+              @click="currentPage++"
+              :disabled="currentPage >= totalPages"
+              class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs disabled:opacity-50 cursor-pointer hover:bg-brand-cream transition-colors"
+            >
+              Selanjutnya
+            </button>
           </div>
         </div>
 
@@ -939,188 +795,49 @@ const handleSaveEditAllocation = async () => {
 
     </div>
 
-    <!-- MODAL: PLOTTING MANUAL SISWA KE RUANGAN & SESI -->
+    <!-- MODAL: ATUR NOMOR MEJA SPESIFIK (OPSIONAL) -->
     <BaseModal
-      :isOpen="showManualAllocateModal"
-      title="Plotting Siswa Manual ke Ruangan & Sesi"
-      :subtitle="`Alokasikan ${selectedUnallocatedIds.length} siswa terpilih ke ruangan laboratorium dan sesi ujian`"
-      maxWidth="max-w-md"
-      @close="showManualAllocateModal = false"
+      :isOpen="showEditSeatModal"
+      title="Atur Nomor Meja Spesifik"
+      subtitle="Tentukan nomor kursi/meja khusus untuk peserta terpilih"
+      maxWidth="max-w-sm"
+      @close="showEditSeatModal = false"
     >
-      <form @submit.prevent="handleExecuteManualAllocate" class="space-y-4 text-xs">
-        <div class="p-3 rounded-md bg-brand-cream/50 border border-brand-border text-brand-dark text-xs">
-          Pilih ruangan laboratorium dan sesi waktu untuk <strong>{{ selectedUnallocatedIds.length }} siswa</strong> terpilih. Kursi akan dialokasikan secara berurutan sesuai nomor meja kosong yang tersedia.
-        </div>
-
-        <div>
-          <label class="block font-semibold text-brand-dark mb-1">
-            Ruangan Laboratorium <span class="text-red-500">*</span>
-          </label>
-          <select
-            v-model="manualAllocForm.room_id"
-            required
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary"
-          >
-            <option value="" disabled>-- Pilih Ruangan --</option>
-            <option v-for="r in rooms.filter(rm => rm.is_active)" :key="r.id" :value="r.id">
-              {{ r.name }} (Kapasitas: {{ r.capacity }} meja)
-            </option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block font-semibold text-brand-dark mb-1">
-            Sesi Waktu Pelaksanaan <span class="text-red-500">*</span>
-          </label>
-          <select
-            v-model="manualAllocForm.session_id"
-            required
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary"
-          >
-            <option value="" disabled>-- Pilih Sesi --</option>
-            <option v-for="s in sessions" :key="s.id" :value="s.id">
-              {{ s.name }} ({{ s.start_time }} - {{ s.end_time }})
-            </option>
-          </select>
-        </div>
-
-        <!-- Kartu Indikator Okupansi Ruang -->
-        <div
-          v-if="manualAllocForm.room_id && manualAllocForm.session_id"
-          class="p-3 rounded-md border text-xs"
-          :class="getRoomSessionOccupancy(manualAllocForm.room_id, manualAllocForm.session_id).remaining >= selectedUnallocatedIds.length ? 'bg-emerald-50/70 border-emerald-200 text-emerald-800' : 'bg-red-50 border-red-200 text-red-700'"
-        >
-          <div class="flex items-center justify-between font-semibold">
-            <span>Status Okupansi Ruang & Sesi:</span>
-            <span>
-              {{ getRoomSessionOccupancy(manualAllocForm.room_id, manualAllocForm.session_id).occupied }} /
-              {{ getRoomSessionOccupancy(manualAllocForm.room_id, manualAllocForm.session_id).capacity }} Kursi
-            </span>
-          </div>
-          <div class="mt-1 flex items-center justify-between text-[11px]">
-            <span>Sisa Meja Kosong:</span>
-            <span class="font-bold">
-              {{ getRoomSessionOccupancy(manualAllocForm.room_id, manualAllocForm.session_id).remaining }} Meja
-            </span>
-          </div>
-          <p
-            v-if="getRoomSessionOccupancy(manualAllocForm.room_id, manualAllocForm.session_id).remaining < selectedUnallocatedIds.length"
-            class="mt-1 text-[11px] font-semibold text-red-700"
-          >
-            Kapasitas ruangan ini tidak mencukupi untuk {{ selectedUnallocatedIds.length }} siswa. Silakan kurangi siswa yang dipilih atau pilih ruangan/sesi lain.
-          </p>
-        </div>
-
-        <div>
-          <label class="block font-semibold text-brand-dark mb-1">
-            Penomoran Meja
-          </label>
-          <div class="space-y-1.5">
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input type="radio" value="auto" v-model="manualAllocForm.seat_mode" class="text-brand-primary" />
-              <span>Otomatis (mengisi nomor meja kosong berikutnya)</span>
-            </label>
-            <label class="flex items-center gap-2 cursor-pointer">
-              <input type="radio" value="custom" v-model="manualAllocForm.seat_mode" class="text-brand-primary" />
-              <span>Mulai dari nomor meja tertentu:</span>
-            </label>
-            <input
-              v-if="manualAllocForm.seat_mode === 'custom'"
-              type="number"
-              v-model.number="manualAllocForm.start_seat"
-              min="1"
-              class="w-32 ml-5 px-2.5 py-1 rounded border border-brand-border bg-white text-xs font-mono"
-            />
-          </div>
-        </div>
-
-        <div class="pt-3 border-t border-brand-border flex items-center justify-end gap-2">
-          <button
-            type="button"
-            @click="showManualAllocateModal = false"
-            class="px-3 py-1.5 rounded border border-brand-border bg-white text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            :disabled="isSavingManual || getRoomSessionOccupancy(manualAllocForm.room_id, manualAllocForm.session_id).remaining < selectedUnallocatedIds.length"
-            class="px-4 py-1.5 rounded bg-brand-primary text-white font-semibold hover:bg-brand-primaryDark transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {{ isSavingManual ? 'Menyimpan...' : 'Alokasikan Siswa' }}
-          </button>
-        </div>
-      </form>
-    </BaseModal>
-
-    <!-- MODAL: UBAH ALOKASI MEJA SISWA -->
-    <BaseModal
-      :isOpen="showEditAllocModal"
-      title="Ubah Alokasi Meja Siswa"
-      subtitle="Pindahkan siswa ke ruangan, sesi, atau nomor meja lain"
-      maxWidth="max-w-md"
-      @close="showEditAllocModal = false"
-    >
-      <form v-if="editingAlloc" @submit.prevent="handleSaveEditAllocation" class="space-y-3.5 text-xs">
+      <form v-if="editingStudent" id="customSeatForm" @submit.prevent="handleSaveCustomSeat" class="space-y-3.5 text-xs">
         <div class="p-2.5 rounded bg-brand-cream/50 border border-brand-border">
-          <div class="font-bold text-brand-dark">{{ editingAlloc.student_name }}</div>
-          <div class="text-[11px] text-brand-muted">NISN: {{ editingAlloc.student_nisn || '-' }} &bull; Kelas: {{ editingAlloc.student_class }}</div>
-        </div>
-
-        <div>
-          <label class="block font-semibold text-brand-dark mb-1">Ruangan Laboratorium</label>
-          <select
-            v-model="editAllocForm.room_id"
-            required
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary"
-          >
-            <option v-for="r in rooms.filter(rm => rm.is_active)" :key="r.id" :value="r.id">
-              {{ r.name }} (Kapasitas: {{ r.capacity }})
-            </option>
-          </select>
-        </div>
-
-        <div>
-          <label class="block font-semibold text-brand-dark mb-1">Sesi Ujian</label>
-          <select
-            v-model="editAllocForm.session_id"
-            required
-            class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary"
-          >
-            <option v-for="s in sessions" :key="s.id" :value="s.id">
-              {{ s.name }} ({{ s.start_time }} - {{ s.end_time }})
-            </option>
-          </select>
+          <div class="font-bold text-brand-dark">{{ editingStudent.student_name }}</div>
+          <div class="text-[11px] text-brand-muted">Kelas: {{ editingStudent.student_class }}</div>
         </div>
 
         <div>
           <label class="block font-semibold text-brand-dark mb-1">Nomor Meja</label>
           <input
             type="number"
-            v-model.number="editAllocForm.seat_number"
+            v-model.number="customSeatNumber"
             min="1"
             required
             class="w-full px-3 py-1.5 rounded border border-brand-border bg-white text-xs font-mono text-brand-dark focus:ring-1 focus:ring-brand-primary"
           />
         </div>
-
-        <div class="pt-3 border-t border-brand-border flex items-center justify-end gap-2">
-          <button
-            type="button"
-            @click="showEditAllocModal = false"
-            class="px-3 py-1.5 rounded border border-brand-border bg-white text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button
-            type="submit"
-            :disabled="isSavingEditAlloc"
-            class="px-4 py-1.5 rounded bg-brand-primary text-white font-semibold hover:bg-brand-primaryDark transition-colors disabled:opacity-50 cursor-pointer"
-          >
-            {{ isSavingEditAlloc ? 'Menyimpan...' : 'Simpan Perubahan' }}
-          </button>
-        </div>
       </form>
+
+      <template #footer>
+        <button
+          type="button"
+          @click="showEditSeatModal = false"
+          class="px-3 py-1.5 rounded border border-brand-border bg-white text-brand-dark hover:bg-brand-cream cursor-pointer text-xs font-semibold"
+        >
+          Batal
+        </button>
+        <button
+          type="submit"
+          form="customSeatForm"
+          :disabled="isSavingSeat"
+          class="px-4 py-1.5 rounded bg-brand-primary text-white font-bold hover:bg-brand-primaryDark transition-colors disabled:opacity-50 cursor-pointer text-xs shadow-xs"
+        >
+          {{ isSavingSeat ? 'Menyimpan...' : 'Simpan' }}
+        </button>
+      </template>
     </BaseModal>
 
   </AdminLayout>

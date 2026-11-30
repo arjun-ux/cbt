@@ -242,6 +242,8 @@ func (r *ExamCenterRepository) DeleteSession(ctx context.Context, id string) err
 // ============================================================================
 
 func (r *ExamCenterRepository) ListEvents(ctx context.Context, academicYearID, semesterID, status string) ([]models.ExamEventListItem, error) {
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
 	var conditions []string
 	var args []any
 	argIdx := 1
@@ -276,6 +278,7 @@ func (r *ExamCenterRepository) ListEvents(ctx context.Context, academicYearID, s
 		       (SELECT COUNT(*) FROM exam_event_allocations WHERE event_id = ee.id) AS allocations_count,
 		       (SELECT COUNT(*) FROM exam_schedules WHERE event_id = ee.id) AS schedules_count,
 		       COALESCE(GROUP_CONCAT(DISTINCT c.name), '') AS target_class_names,
+		       COALESCE(GROUP_CONCAT(DISTINCT c.id), '') AS target_class_ids,
 		       ee.created_at, ee.updated_at
 		FROM exam_events ee
 		JOIN academic_years ay ON ee.academic_year_id = ay.id
@@ -296,13 +299,13 @@ func (r *ExamCenterRepository) ListEvents(ctx context.Context, academicYearID, s
 	var events []models.ExamEventListItem
 	for rows.Next() {
 		var item models.ExamEventListItem
-		var classNamesStr string
+		var classNamesStr, classIDsStr string
 		if err := rows.Scan(
 			&item.ID, &item.AcademicYearID, &item.AcademicYearName,
 			&item.SemesterID, &item.SemesterName, &item.Title, &item.ExamType,
 			&item.StartDate, &item.EndDate, &item.Status,
 			&item.Description, &item.ClassesCount, &item.AllocationsCount, &item.SchedulesCount,
-			&classNamesStr, &item.CreatedAt, &item.UpdatedAt,
+			&classNamesStr, &classIDsStr, &item.CreatedAt, &item.UpdatedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan event item: %w", err)
 		}
@@ -310,6 +313,11 @@ func (r *ExamCenterRepository) ListEvents(ctx context.Context, academicYearID, s
 			item.TargetClassNames = strings.Split(classNamesStr, ",")
 		} else {
 			item.TargetClassNames = []string{}
+		}
+		if classIDsStr != "" {
+			item.TargetClassIDs = strings.Split(classIDsStr, ",")
+		} else {
+			item.TargetClassIDs = []string{}
 		}
 		events = append(events, item)
 	}
@@ -378,18 +386,22 @@ func (r *ExamCenterRepository) CreateEvent(ctx context.Context, req *models.Crea
 	defer tx.Rollback(ctx)
 
 	newEventID := uuid.New().String()
+	eventStatus := "draft"
+	if strings.TrimSpace(req.Status) != "" {
+		eventStatus = strings.TrimSpace(req.Status)
+	}
 	insertEvent := `
 		INSERT INTO exam_events (
 			id, academic_year_id, semester_id, title, exam_type,
 			start_date, end_date, status, description
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, 'draft', $8)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
 		RETURNING id
 	`
 	var eventID string
 	err = tx.QueryRow(ctx, insertEvent,
 		newEventID, req.AcademicYearID, req.SemesterID, req.Title, req.ExamType,
-		req.StartDate, req.EndDate, req.Description,
+		req.StartDate, req.EndDate, eventStatus, req.Description,
 	).Scan(&eventID)
 	if err != nil {
 		return nil, fmt.Errorf("insert event: %w", err)
@@ -596,27 +608,24 @@ func (r *ExamCenterRepository) GetUnallocatedStudents(ctx context.Context, event
 	}
 
 	query := fmt.Sprintf(`
-		SELECT student_id, student_name, student_nisn, class_id, class_name, grade_level, student_username
-		FROM (
-			SELECT DISTINCT ON (sp.id)
-				sp.id AS student_id,
-				u.full_name AS student_name,
-				sp.student_number AS student_nisn,
-				c.id AS class_id,
-				c.name AS class_name,
-				c.grade_level,
-				u.username AS student_username
-			FROM exam_event_classes eec
-			JOIN class_students cs ON eec.class_id = cs.class_id AND cs.academic_status = 'active'
-			JOIN student_profiles sp ON cs.student_id = sp.id
-			JOIN users u ON sp.user_id = u.id AND u.status = 'active'
-			JOIN classes c ON cs.class_id = c.id
-			WHERE eec.event_id = $1
-			  AND sp.id NOT IN (SELECT student_id FROM exam_event_allocations WHERE event_id = $1)
-			  %s
-			ORDER BY sp.id, c.grade_level ASC, c.name ASC
-		) sub
-		ORDER BY grade_level ASC, class_name ASC, student_name ASC
+		SELECT
+			sp.id AS student_id,
+			u.full_name AS student_name,
+			sp.student_number AS student_nisn,
+			c.id AS class_id,
+			c.name AS class_name,
+			c.grade_level,
+			u.username AS student_username
+		FROM exam_event_classes eec
+		JOIN class_students cs ON eec.class_id = cs.class_id AND cs.academic_status = 'active'
+		JOIN student_profiles sp ON cs.student_id = sp.id
+		JOIN users u ON sp.user_id = u.id AND u.status = 'active'
+		JOIN classes c ON cs.class_id = c.id
+		WHERE eec.event_id = $1
+		  AND sp.id NOT IN (SELECT student_id FROM exam_event_allocations WHERE event_id = $1)
+		  %s
+		GROUP BY sp.id
+		ORDER BY c.grade_level ASC, c.name ASC, u.full_name ASC
 	`, classCondition)
 
 	rows, err := r.db.Pool.Query(ctx, query, args...)
@@ -812,24 +821,24 @@ func (r *ExamCenterRepository) ManualAllocateStudents(ctx context.Context, event
 
 	// Bersihkan jadwal ruangan yang sudah tidak memiliki siswa & pengawas (orphan rooms)
 	cleanupOrphansQuery := `
-		DELETE FROM exam_schedule_rooms esr
-		WHERE esr.schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $1)
-		  AND esr.room_status = 'standby'
-		  AND esr.is_token_released = false
-		  AND esr.proctor_teacher_id IS NULL
+		DELETE FROM exam_schedule_rooms
+		WHERE schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $1)
+		  AND room_status = 'standby'
+		  AND is_token_released = false
+		  AND proctor_teacher_id IS NULL
 		  AND NOT EXISTS (
 		      SELECT 1 FROM student_exam_attempts sea
-		      WHERE sea.schedule_id = esr.schedule_id
-		        AND sea.room_id = esr.room_id
-		        AND sea.session_id = esr.session_id
+		      WHERE sea.schedule_id = exam_schedule_rooms.schedule_id
+		        AND sea.room_id = exam_schedule_rooms.room_id
+		        AND sea.session_id = exam_schedule_rooms.session_id
 		  )
 		  AND NOT EXISTS (
 		      SELECT 1 FROM exam_event_allocations eea
 		      JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
-		      JOIN exam_schedule_classes esc ON esc.schedule_id = esr.schedule_id AND cs.class_id = esc.class_id
+		      JOIN exam_schedule_classes esc ON esc.schedule_id = exam_schedule_rooms.schedule_id AND cs.class_id = esc.class_id
 		      WHERE eea.event_id = $1
-		        AND eea.room_id = esr.room_id
-		        AND eea.session_id = esr.session_id
+		        AND eea.room_id = exam_schedule_rooms.room_id
+		        AND eea.session_id = exam_schedule_rooms.session_id
 		  )
 	`
 	_, _ = tx.Exec(ctx, cleanupOrphansQuery, eventID)
@@ -891,15 +900,15 @@ func (r *ExamCenterRepository) UpdateStudentAllocation(ctx context.Context, even
 
 	// Sinkronisasi attempt siswa
 	syncAttempts := `
-		UPDATE student_exam_attempts sea
+		UPDATE student_exam_attempts
 		SET room_id = $1, session_id = $2, updated_at = CURRENT_TIMESTAMP
-		FROM exam_schedules es
-		WHERE sea.schedule_id = es.id
-		  AND es.event_id = $3
-		  AND sea.student_id = $4
-		  AND sea.attempt_status = 'not_started'
+		WHERE schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $3)
+		  AND student_id = $4
+		  AND attempt_status = 'not_started'
 	`
-	_, _ = tx.Exec(ctx, syncAttempts, req.RoomID, req.SessionID, eventID, studentID)
+	if _, err := tx.Exec(ctx, syncAttempts, req.RoomID, req.SessionID, eventID, studentID); err != nil {
+		return fmt.Errorf("sync attempts on update: %w", err)
+	}
 
 	// Pastikan jadwal ruangan terhubung
 	syncRoom := `
@@ -915,24 +924,24 @@ func (r *ExamCenterRepository) UpdateStudentAllocation(ctx context.Context, even
 
 	// Bersihkan jadwal ruangan yang sudah tidak memiliki siswa & pengawas (orphan rooms)
 	cleanupOrphansQuery := `
-		DELETE FROM exam_schedule_rooms esr
-		WHERE esr.schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $1)
-		  AND esr.room_status = 'standby'
-		  AND esr.is_token_released = false
-		  AND esr.proctor_teacher_id IS NULL
+		DELETE FROM exam_schedule_rooms
+		WHERE schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $1)
+		  AND room_status = 'standby'
+		  AND is_token_released = false
+		  AND proctor_teacher_id IS NULL
 		  AND NOT EXISTS (
 		      SELECT 1 FROM student_exam_attempts sea
-		      WHERE sea.schedule_id = esr.schedule_id
-		        AND sea.room_id = esr.room_id
-		        AND sea.session_id = esr.session_id
+		      WHERE sea.schedule_id = exam_schedule_rooms.schedule_id
+		        AND sea.room_id = exam_schedule_rooms.room_id
+		        AND sea.session_id = exam_schedule_rooms.session_id
 		  )
 		  AND NOT EXISTS (
 		      SELECT 1 FROM exam_event_allocations eea
 		      JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
-		      JOIN exam_schedule_classes esc ON esc.schedule_id = esr.schedule_id AND cs.class_id = esc.class_id
+		      JOIN exam_schedule_classes esc ON esc.schedule_id = exam_schedule_rooms.schedule_id AND cs.class_id = esc.class_id
 		      WHERE eea.event_id = $1
-		        AND eea.room_id = esr.room_id
-		        AND eea.session_id = esr.session_id
+		        AND eea.room_id = exam_schedule_rooms.room_id
+		        AND eea.session_id = exam_schedule_rooms.session_id
 		  )
 	`
 	_, _ = tx.Exec(ctx, cleanupOrphansQuery, eventID)
@@ -984,24 +993,24 @@ func (r *ExamCenterRepository) DeleteStudentAllocation(ctx context.Context, even
 
 	// Bersihkan jadwal ruangan pengawas yang sudah tidak memiliki siswa sama sekali
 	_, _ = tx.Exec(ctx, `
-		DELETE FROM exam_schedule_rooms esr
-		WHERE esr.schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $1)
-		  AND esr.room_status = 'standby'
-		  AND esr.is_token_released = false
-		  AND esr.proctor_teacher_id IS NULL
+		DELETE FROM exam_schedule_rooms
+		WHERE schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $1)
+		  AND room_status = 'standby'
+		  AND is_token_released = false
+		  AND proctor_teacher_id IS NULL
 		  AND NOT EXISTS (
 		      SELECT 1 FROM student_exam_attempts sea
-		      WHERE sea.schedule_id = esr.schedule_id
-		        AND sea.room_id = esr.room_id
-		        AND sea.session_id = esr.session_id
+		      WHERE sea.schedule_id = exam_schedule_rooms.schedule_id
+		        AND sea.room_id = exam_schedule_rooms.room_id
+		        AND sea.session_id = exam_schedule_rooms.session_id
 		  )
 		  AND NOT EXISTS (
 		      SELECT 1 FROM exam_event_allocations eea
 		      JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
-		      JOIN exam_schedule_classes esc ON esc.schedule_id = esr.schedule_id AND cs.class_id = esc.class_id
+		      JOIN exam_schedule_classes esc ON esc.schedule_id = exam_schedule_rooms.schedule_id AND cs.class_id = esc.class_id
 		      WHERE eea.event_id = $1
-		        AND eea.room_id = esr.room_id
-		        AND eea.session_id = esr.session_id
+		        AND eea.room_id = exam_schedule_rooms.room_id
+		        AND eea.session_id = exam_schedule_rooms.session_id
 		  )
 	`, eventID)
 
@@ -1013,18 +1022,22 @@ func (r *ExamCenterRepository) DeleteStudentAllocation(ctx context.Context, even
 // ============================================================================
 
 func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string) ([]models.ExamScheduleItem, error) {
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
 	query := `
 		SELECT es.id, es.event_id, ee.title AS event_title,
 		       es.subject_id, sub.name AS subject_name, sub.code AS subject_code,
 		       es.bank_soal_id, qb.title AS bank_soal_title,
 		       qb.teacher_id AS bank_soal_teacher_id, u_t.full_name AS bank_soal_teacher_name,
+		       tp.user_id AS bank_soal_teacher_user_id, qb.created_by_user_id AS bank_soal_created_by_user_id,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id), 0) AS bank_soal_total_questions,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id AND q.type = 'essay'), 0) AS bank_soal_essay_questions,
-		       es.exam_date, es.start_time, es.end_time, es.duration_minutes, es.min_duration_minutes,
-		       es.passing_grade, es.mc_weight, es.essay_weight,
+		       es.exam_date, COALESCE(es.order_index, 1) AS order_index, es.duration_minutes, es.min_duration_minutes,
+		       es.passing_grade, COALESCE(qb.mc_weight, es.mc_weight, 100.0) AS mc_weight, COALESCE(qb.essay_weight, es.essay_weight, 0.0) AS essay_weight,
 		       es.randomize_questions, es.randomize_options, es.allow_student_review,
 		       es.status, es.instructions,
 		       (SELECT COUNT(*) FROM exam_schedule_rooms WHERE schedule_id = es.id) AS rooms_assigned_count,
+		       COALESCE((SELECT COUNT(*) FROM student_exam_attempts sea WHERE sea.schedule_id = es.id AND (sea.started_at IS NOT NULL OR sea.attempt_status IN ('submitted', 'graded'))), 0) AS started_students_count,
 		       COALESCE(GROUP_CONCAT(DISTINCT c.name), '') AS target_class_names,
 		       COALESCE(GROUP_CONCAT(DISTINCT c.id), '') AS target_class_ids,
 		       COALESCE(es.is_grades_recapitulated, false), es.grades_recapitulated_at, u_recap.full_name AS recapitulated_by_user_name,
@@ -1039,8 +1052,8 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 		LEFT JOIN classes c ON esc.class_id = c.id
 		LEFT JOIN users u_recap ON es.recapitulated_by_user_id = u_recap.id
 		WHERE ($1 = '' OR es.event_id = $1)
-		GROUP BY es.id, ee.title, sub.name, sub.code, qb.title, qb.id, qb.teacher_id, u_t.full_name, u_recap.full_name
-		ORDER BY es.exam_date ASC, es.created_at ASC
+		GROUP BY es.id, ee.title, sub.name, sub.code, qb.title, qb.id, qb.teacher_id, u_t.full_name, tp.user_id, qb.created_by_user_id, u_recap.full_name
+		ORDER BY es.exam_date ASC, es.order_index ASC, es.created_at ASC
 	`
 	rows, err := r.db.Pool.Query(ctx, query, eventID)
 	if err != nil {
@@ -1057,11 +1070,13 @@ func (r *ExamCenterRepository) ListSchedules(ctx context.Context, eventID string
 			&item.SubjectID, &item.SubjectName, &item.SubjectCode,
 			&item.BankSoalID, &item.BankSoalTitle,
 			&item.BankSoalTeacherID, &item.BankSoalTeacherName,
+			&item.BankSoalTeacherUserID, &item.BankSoalCreatedByUserID,
 			&item.BankSoalTotalQuestions, &item.BankSoalEssayQuestions,
-			&item.ExamDate, &item.StartTime, &item.EndTime, &item.DurationMinutes, &item.MinDurationMinutes,
+			&item.ExamDate, &item.OrderIndex, &item.DurationMinutes, &item.MinDurationMinutes,
 			&item.PassingGrade, &item.MCWeight, &item.EssayWeight,
 			&item.RandomizeQuestions, &item.RandomizeOptions, &item.AllowStudentReview,
 			&item.Status, &item.Instructions, &item.RoomsAssignedCount,
+			&item.StartedStudentsCount,
 			&classNamesStr,
 			&classIDsStr,
 			&item.IsGradesRecapitulated, &item.GradesRecapitulatedAt, &item.RecapitulatedByUserName,
@@ -1229,10 +1244,18 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 
 	var bankSoalID *string
 	initialStatus := "draft"
+	mcWeight := req.MCWeight
+	essayWeight := req.EssayWeight
+	if mcWeight == 0 && essayWeight == 0 {
+		mcWeight = 100.0
+		essayWeight = 0.0
+	}
+
 	if req.BankSoalID != nil && strings.TrimSpace(*req.BankSoalID) != "" {
 		val := strings.TrimSpace(*req.BankSoalID)
 		var bStatus string
-		err := tx.QueryRow(ctx, "SELECT status FROM question_banks WHERE id = $1", val).Scan(&bStatus)
+		var bMCWeight, bEssayWeight float64
+		err := tx.QueryRow(ctx, "SELECT status, COALESCE(mc_weight, 100.0), COALESCE(essay_weight, 0.0) FROM question_banks WHERE id = $1", val).Scan(&bStatus, &bMCWeight, &bEssayWeight)
 		if err != nil {
 			return nil, errors.New("bank soal tidak ditemukan")
 		}
@@ -1241,26 +1264,24 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 		}
 		bankSoalID = &val
 		initialStatus = "ready"
+		mcWeight = bMCWeight
+		essayWeight = bEssayWeight
 	}
 
 	newSchedID := uuid.New().String()
 	insertSched := `
 		INSERT INTO exam_schedules (
-			id, event_id, subject_id, bank_soal_id, exam_date, start_time, end_time,
+			id, event_id, subject_id, bank_soal_id, exam_date, order_index,
 			duration_minutes, min_duration_minutes, passing_grade, mc_weight, essay_weight,
 			randomize_questions, randomize_options, allow_student_review,
 			status, instructions
 		)
-		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
 		RETURNING id
 	`
-	startTime := strings.TrimSpace(req.StartTime)
-	if startTime == "" {
-		startTime = "07:30"
-	}
-	endTime := strings.TrimSpace(req.EndTime)
-	if endTime == "" {
-		endTime = "12:00"
+	orderIndex := req.OrderIndex
+	if orderIndex <= 0 {
+		orderIndex = 1
 	}
 
 	minDuration := req.MinDurationMinutes
@@ -1272,16 +1293,10 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 	if passingGrade <= 0 {
 		passingGrade = 75.0
 	}
-	mcWeight := req.MCWeight
-	essayWeight := req.EssayWeight
-	if mcWeight == 0 && essayWeight == 0 {
-		mcWeight = 100.0
-		essayWeight = 0.0
-	}
 
 	var schedID string
 	err = tx.QueryRow(ctx, insertSched,
-		newSchedID, eventID, req.SubjectID, bankSoalID, req.ExamDate, startTime, endTime,
+		newSchedID, eventID, req.SubjectID, bankSoalID, req.ExamDate, orderIndex,
 		req.DurationMinutes, minDuration, passingGrade, mcWeight, essayWeight,
 		req.RandomizeQuestions, req.RandomizeOptions, req.AllowStudentReview,
 		initialStatus, req.Instructions,
@@ -1293,15 +1308,44 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 	// Hubungkan rombel sasaran
 	targetClasses := req.ClassIDs
 	if len(targetClasses) == 0 {
-		cRows, err := tx.Query(ctx, "SELECT class_id FROM exam_event_classes WHERE event_id = $1", eventID)
-		if err == nil {
-			for cRows.Next() {
-				var cid string
-				if err := cRows.Scan(&cid); err == nil {
-					targetClasses = append(targetClasses, cid)
+		var gradeLevel *int
+		if bankSoalID != nil {
+			_ = tx.QueryRow(ctx, "SELECT grade_level FROM question_banks WHERE id = $1", *bankSoalID).Scan(&gradeLevel)
+		}
+		if gradeLevel == nil || *gradeLevel <= 0 {
+			_ = tx.QueryRow(ctx, "SELECT grade_level FROM subjects WHERE id = $1", req.SubjectID).Scan(&gradeLevel)
+		}
+
+		if gradeLevel != nil && *gradeLevel > 0 {
+			cRows, err := tx.Query(ctx, `
+				SELECT eec.class_id 
+				FROM exam_event_classes eec
+				JOIN classes c ON eec.class_id = c.id
+				WHERE eec.event_id = $1 AND c.grade_level = $2
+			`, eventID, *gradeLevel)
+			if err == nil {
+				for cRows.Next() {
+					var cid string
+					if err := cRows.Scan(&cid); err == nil {
+						targetClasses = append(targetClasses, cid)
+					}
 				}
+				cRows.Close()
 			}
-			cRows.Close()
+		}
+
+		// Fallback jika belum terisi
+		if len(targetClasses) == 0 {
+			cRows, err := tx.Query(ctx, "SELECT class_id FROM exam_event_classes WHERE event_id = $1", eventID)
+			if err == nil {
+				for cRows.Next() {
+					var cid string
+					if err := cRows.Scan(&cid); err == nil {
+						targetClasses = append(targetClasses, cid)
+					}
+				}
+				cRows.Close()
+			}
 		}
 	}
 
@@ -1370,16 +1414,32 @@ func (r *ExamCenterRepository) CreateSchedule(ctx context.Context, eventID strin
 }
 
 func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID string, req *models.UpdateExamScheduleRequest) (*models.ExamScheduleItem, error) {
+	var currentStatus string
+	err := r.db.Pool.QueryRow(ctx, "SELECT status FROM exam_schedules WHERE id = $1", scheduleID).Scan(&currentStatus)
+	if err != nil {
+		if errors.Is(err, database.ErrNoRows) {
+			return nil, errors.New("jadwal ujian tidak ditemukan")
+		}
+		return nil, fmt.Errorf("cek jadwal: %w", err)
+	}
+	if currentStatus == "completed" {
+		return nil, errors.New("jadwal ujian ini telah selesai (Read-Only) dan tidak dapat diubah")
+	}
+
 	var bankSoalID *string
 	if req.BankSoalID != nil && strings.TrimSpace(*req.BankSoalID) != "" {
 		val := strings.TrimSpace(*req.BankSoalID)
 		bankSoalID = &val
 	}
 
+	mcWeight := req.MCWeight
+	essayWeight := req.EssayWeight
+
 	status := strings.TrimSpace(req.Status)
 	if bankSoalID != nil {
 		var bStatus string
-		err := r.db.Pool.QueryRow(ctx, "SELECT status FROM question_banks WHERE id = $1", *bankSoalID).Scan(&bStatus)
+		var bMCWeight, bEssayWeight float64
+		err := r.db.Pool.QueryRow(ctx, "SELECT status, COALESCE(mc_weight, 100.0), COALESCE(essay_weight, 0.0) FROM question_banks WHERE id = $1", *bankSoalID).Scan(&bStatus, &bMCWeight, &bEssayWeight)
 		if err != nil {
 			return nil, errors.New("bank soal tidak ditemukan")
 		}
@@ -1389,6 +1449,8 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 		if status == "draft" || status == "scheduled" || status == "" {
 			status = "ready"
 		}
+		mcWeight = bMCWeight
+		essayWeight = bEssayWeight
 	} else {
 		if status != "ongoing" && status != "completed" {
 			status = "draft"
@@ -1404,29 +1466,27 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 	if passingGrade <= 0 {
 		passingGrade = 75.0
 	}
-	mcWeight := req.MCWeight
-	essayWeight := req.EssayWeight
-	if mcWeight == 0 && essayWeight == 0 {
-		mcWeight = 100.0
-		essayWeight = 0.0
+
+	orderIndex := req.OrderIndex
+	if orderIndex <= 0 {
+		orderIndex = 1
 	}
 
 	query := `
 		UPDATE exam_schedules
 		SET subject_id = $1, bank_soal_id = $2, exam_date = $3,
-		    start_time = COALESCE(NULLIF($4, ''), start_time),
-		    end_time = COALESCE(NULLIF($5, ''), end_time),
-		    duration_minutes = $6, min_duration_minutes = $7,
-		    passing_grade = $8, mc_weight = $9, essay_weight = $10,
-		    randomize_questions = $11, randomize_options = $12, allow_student_review = $13,
-		    status = COALESCE(NULLIF($14, ''), status),
-		    instructions = $15, updated_at = CURRENT_TIMESTAMP
-		WHERE id = $16
+		    order_index = CASE WHEN $4 > 0 THEN $4 ELSE order_index END,
+		    duration_minutes = $5, min_duration_minutes = $6,
+		    passing_grade = $7, mc_weight = $8, essay_weight = $9,
+		    randomize_questions = $10, randomize_options = $11, allow_student_review = $12,
+		    status = COALESCE(NULLIF($13, ''), status),
+		    instructions = $14, updated_at = CURRENT_TIMESTAMP
+		WHERE id = $15
 		RETURNING event_id
 	`
 	var eventID string
-	err := r.db.Pool.QueryRow(ctx, query,
-		req.SubjectID, bankSoalID, req.ExamDate, req.StartTime, req.EndTime,
+	err = r.db.Pool.QueryRow(ctx, query,
+		req.SubjectID, bankSoalID, req.ExamDate, orderIndex,
 		req.DurationMinutes, minDuration, passingGrade, mcWeight, essayWeight,
 		req.RandomizeQuestions, req.RandomizeOptions, req.AllowStudentReview,
 		status, req.Instructions, scheduleID,
@@ -1436,10 +1496,63 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 	}
 
 	if req.ClassIDs != nil {
+		targetClasses := req.ClassIDs
+		if len(targetClasses) == 0 {
+			var gradeLevel *int
+			if bankSoalID != nil {
+				_ = r.db.Pool.QueryRow(ctx, "SELECT grade_level FROM question_banks WHERE id = $1", *bankSoalID).Scan(&gradeLevel)
+			}
+			if gradeLevel == nil || *gradeLevel <= 0 {
+				_ = r.db.Pool.QueryRow(ctx, "SELECT grade_level FROM subjects WHERE id = $1", req.SubjectID).Scan(&gradeLevel)
+			}
+
+			if gradeLevel != nil && *gradeLevel > 0 {
+				cRows, err := r.db.Pool.Query(ctx, `
+					SELECT eec.class_id 
+					FROM exam_event_classes eec
+					JOIN classes c ON eec.class_id = c.id
+					WHERE eec.event_id = $1 AND c.grade_level = $2
+				`, eventID, *gradeLevel)
+				if err == nil {
+					for cRows.Next() {
+						var cid string
+						if err := cRows.Scan(&cid); err == nil {
+							targetClasses = append(targetClasses, cid)
+						}
+					}
+					cRows.Close()
+				}
+			}
+		}
+
 		_, _ = r.db.Pool.Exec(ctx, "DELETE FROM exam_schedule_classes WHERE schedule_id = $1", scheduleID)
-		for _, cid := range req.ClassIDs {
+		for _, cid := range targetClasses {
 			_, _ = r.db.Pool.Exec(ctx, "INSERT INTO exam_schedule_classes (schedule_id, class_id) VALUES ($1, $2) ON CONFLICT DO NOTHING", scheduleID, cid)
 		}
+
+		// Hapus attempt siswa yang rombelnya sudah tidak termasuk di jadwal ini (hanya jika belum mulai)
+		_, _ = r.db.Pool.Exec(ctx, `
+			DELETE FROM student_exam_attempts
+			WHERE schedule_id = $1 
+			  AND attempt_status = 'not_started'
+			  AND student_id NOT IN (
+				SELECT cs.student_id 
+				FROM class_students cs
+				JOIN exam_schedule_classes esc ON cs.class_id = esc.class_id
+				WHERE esc.schedule_id = $1 AND cs.academic_status = 'active'
+			  )
+		`, scheduleID)
+
+		// Hapus ruangan yang tidak lagi memiliki peserta untuk jadwal ini
+		_, _ = r.db.Pool.Exec(ctx, `
+			DELETE FROM exam_schedule_rooms
+			WHERE schedule_id = $1
+			  AND (room_id, session_id) NOT IN (
+				SELECT DISTINCT room_id, session_id
+				FROM student_exam_attempts
+				WHERE schedule_id = $1
+			  )
+		`, scheduleID)
 
 		// Sinkronisasi ulang ruangan & pengerjaan siswa untuk jadwal ini
 		syncRoomsQuery := `
@@ -1494,6 +1607,14 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 	`
 	_, _ = r.db.Pool.Exec(ctx, recalcQuery, mcWeight, essayWeight, passingGrade, scheduleID)
 
+	if status == "completed" {
+		_, _ = r.db.Pool.Exec(ctx, `
+			UPDATE exam_schedule_rooms
+			SET room_status = 'completed', updated_at = CURRENT_TIMESTAMP
+			WHERE schedule_id = $1 AND room_status != 'completed'
+		`, scheduleID)
+	}
+
 	schedules, _ := r.ListSchedules(ctx, eventID)
 	for _, sc := range schedules {
 		if sc.ID == scheduleID {
@@ -1542,6 +1663,26 @@ func (r *ExamCenterRepository) CompleteSchedule(ctx context.Context, scheduleID 
 		WHERE schedule_id = $1 AND room_status != 'completed'
 	`, scheduleID)
 
+	// Cek apakah seluruh jadwal dalam event telah selesai DAN tanggal periode event telah berakhir
+	var eventEndDate string
+	_ = r.db.Pool.QueryRow(ctx, "SELECT end_date FROM exam_events WHERE id = $1", eventID).Scan(&eventEndDate)
+	curDate := time.Now().Format("2006-01-02")
+	if eventEndDate != "" && curDate > eventEndDate {
+		var totalSchedules, totalCompletedSchedules int
+		_ = r.db.Pool.QueryRow(ctx, `
+			SELECT COUNT(*), COUNT(CASE WHEN status = 'completed' THEN 1 END)
+			FROM exam_schedules
+			WHERE event_id = $1
+		`, eventID).Scan(&totalSchedules, &totalCompletedSchedules)
+		if totalSchedules > 0 && totalCompletedSchedules >= totalSchedules {
+			_, _ = r.db.Pool.Exec(ctx, `
+				UPDATE exam_events 
+				SET status = 'completed', updated_at = CURRENT_TIMESTAMP 
+				WHERE id = $1 AND status != 'completed'
+			`, eventID)
+		}
+	}
+
 	schedules, _ := r.ListSchedules(ctx, eventID)
 	for _, sc := range schedules {
 		if sc.ID == scheduleID {
@@ -1549,6 +1690,212 @@ func (r *ExamCenterRepository) CompleteSchedule(ctx context.Context, scheduleID 
 		}
 	}
 	return nil, nil
+}
+
+func (r *ExamCenterRepository) AutoCloseExpiredSchedulesAndRooms(ctx context.Context) error {
+	now := time.Now()
+	curDate := now.Format("2006-01-02")
+	curTime := now.Format("15:04")
+
+	// 0. Ruangan dari jadwal yang telah berstatus 'completed' (diselesaikan oleh admin/sistem) otomatis diselesaikan
+	_, _ = r.db.Pool.Exec(ctx, `
+		UPDATE exam_schedule_rooms
+		SET room_status = 'completed', updated_at = CURRENT_TIMESTAMP
+		WHERE schedule_id IN (SELECT id FROM exam_schedules WHERE status = 'completed')
+		  AND room_status != 'completed'
+	`)
+
+	// Force submit attempts pada jadwal yang telah berstatus 'completed'
+	compAttRows, errComp := r.db.Pool.Query(ctx, `
+		SELECT sea.id 
+		FROM student_exam_attempts sea
+		JOIN exam_schedules es ON sea.schedule_id = es.id
+		WHERE es.status = 'completed' AND sea.attempt_status IN ('in_progress', 'locked_disconnect')
+	`)
+	if errComp == nil {
+		var compAttIDs []string
+		for compAttRows.Next() {
+			var attID string
+			if err := compAttRows.Scan(&attID); err == nil {
+				compAttIDs = append(compAttIDs, attID)
+			}
+		}
+		compAttRows.Close()
+		for _, attID := range compAttIDs {
+			_ = r.ProctorResetAction(ctx, attID, "force_submit", nil)
+		}
+	}
+
+	// 1. Cari seluruh ruangan ujian yang waktu sesinya telah berakhir namun room_status != 'completed'
+	queryExpiredRooms := `
+		SELECT esr.id, esr.schedule_id, esr.room_id, esr.session_id
+		FROM exam_schedule_rooms esr
+		JOIN exam_schedules es ON esr.schedule_id = es.id
+		JOIN exam_sessions s ON esr.session_id = s.id
+		WHERE esr.room_status != 'completed'
+		  AND (
+		      es.exam_date < $1
+		      OR (
+		          es.exam_date = $1 
+		          AND (CASE WHEN length(s.end_time) = 4 THEN '0' || s.end_time ELSE substr(s.end_time, 1, 5) END) <= $2
+		      )
+		  )
+	`
+	rows, err := r.db.Pool.Query(ctx, queryExpiredRooms, curDate, curTime)
+	if err != nil {
+		return fmt.Errorf("query expired rooms: %w", err)
+	}
+
+	type expiredRoom struct {
+		scheduleRoomID string
+		scheduleID     string
+		roomID         string
+		sessionID      string
+	}
+	var expiredRooms []expiredRoom
+	for rows.Next() {
+		var er expiredRoom
+		if err := rows.Scan(&er.scheduleRoomID, &er.scheduleID, &er.roomID, &er.sessionID); err == nil {
+			expiredRooms = append(expiredRooms, er)
+		}
+	}
+	rows.Close()
+
+	for _, er := range expiredRooms {
+		// Force submit seluruh attempt yang masih aktif/terkunci di ruangan & sesi ini
+		attRows, errAtt := r.db.Pool.Query(ctx, `
+			SELECT id FROM student_exam_attempts
+			WHERE schedule_id = $1 AND room_id = $2 AND session_id = $3
+			  AND attempt_status IN ('in_progress', 'locked_disconnect')
+		`, er.scheduleID, er.roomID, er.sessionID)
+		if errAtt == nil {
+			var attIDs []string
+			for attRows.Next() {
+				var attID string
+				if err := attRows.Scan(&attID); err == nil {
+					attIDs = append(attIDs, attID)
+				}
+			}
+			attRows.Close()
+
+			for _, attID := range attIDs {
+				_ = r.ProctorResetAction(ctx, attID, "force_submit", nil)
+			}
+		}
+
+		// Update room_status menjadi 'completed'
+		_, _ = r.db.Pool.Exec(ctx, `
+			UPDATE exam_schedule_rooms
+			SET room_status = 'completed', updated_at = CURRENT_TIMESTAMP
+			WHERE id = $1 AND room_status != 'completed'
+		`, er.scheduleRoomID)
+	}
+
+	// 2. Evaluasi status exam_schedules:
+	// Jadwal berstatus selain 'completed' berubah menjadi 'completed' jika:
+	// a. Memiliki alokasi ruangan dan SELURUH ruangannya telah berstatus 'completed'
+	// b. ATAU tanggal ujian jadwal tersebut sudah lewat (es.exam_date < curDate)
+	queryCheckScheds := `
+		SELECT es.id, es.event_id
+		FROM exam_schedules es
+		WHERE es.status != 'completed'
+		  AND (
+		      es.exam_date < $1
+		      OR (
+		          EXISTS (SELECT 1 FROM exam_schedule_rooms WHERE schedule_id = es.id)
+		          AND NOT EXISTS (
+		              SELECT 1 FROM exam_schedule_rooms WHERE schedule_id = es.id AND room_status != 'completed'
+		          )
+		      )
+		  )
+	`
+	sRows, err := r.db.Pool.Query(ctx, queryCheckScheds, curDate)
+	if err == nil {
+		type schedItem struct {
+			scheduleID string
+			eventID    string
+		}
+		var closedScheds []schedItem
+		for sRows.Next() {
+			var si schedItem
+			if err := sRows.Scan(&si.scheduleID, &si.eventID); err == nil {
+				closedScheds = append(closedScheds, si)
+			}
+		}
+		sRows.Close()
+
+		affectedEvents := make(map[string]struct{})
+		for _, si := range closedScheds {
+			// Selesaikan sisa attempt jika ada
+			attRows, errAtt := r.db.Pool.Query(ctx, `
+				SELECT id FROM student_exam_attempts
+				WHERE schedule_id = $1 AND attempt_status IN ('in_progress', 'locked_disconnect')
+			`, si.scheduleID)
+			if errAtt == nil {
+				var attIDs []string
+				for attRows.Next() {
+					var attID string
+					if err := attRows.Scan(&attID); err == nil {
+						attIDs = append(attIDs, attID)
+					}
+				}
+				attRows.Close()
+				for _, attID := range attIDs {
+					_ = r.ProctorResetAction(ctx, attID, "force_submit", nil)
+				}
+			}
+
+			// Update exam_schedules status = 'completed'
+			_, _ = r.db.Pool.Exec(ctx, `
+				UPDATE exam_schedules
+				SET status = 'completed', updated_at = CURRENT_TIMESTAMP
+				WHERE id = $1 AND status != 'completed'
+			`, si.scheduleID)
+
+			// Pastikan seluruh ruangan pada jadwal ini juga 'completed'
+			_, _ = r.db.Pool.Exec(ctx, `
+				UPDATE exam_schedule_rooms
+				SET room_status = 'completed', updated_at = CURRENT_TIMESTAMP
+				WHERE schedule_id = $1 AND room_status != 'completed'
+			`, si.scheduleID)
+
+			affectedEvents[si.eventID] = struct{}{}
+		}
+
+		// 3. Evaluasi status event:
+		// A. Jika ada event yang sebelumnya berstatus 'completed' padahal tanggal periode akhirnya belum lewat (end_date >= curDate),
+		// pulihkan statusnya menjadi 'active' karena periode kegiatan ujian masih aktif berjalan.
+		_, _ = r.db.Pool.Exec(ctx, `
+			UPDATE exam_events
+			SET status = 'active', updated_at = CURRENT_TIMESTAMP
+			WHERE status = 'completed' AND end_date >= $1
+		`, curDate)
+
+		// B. Sebuah event HANYA boleh diselesaikan otomatis jika tanggal periode event tersebut telah berakhir (curDate > end_date)
+		// dan seluruh jadwal di dalamnya telah berstatus 'completed'.
+		for evID := range affectedEvents {
+			var eventEndDate string
+			_ = r.db.Pool.QueryRow(ctx, "SELECT end_date FROM exam_events WHERE id = $1", evID).Scan(&eventEndDate)
+			if eventEndDate != "" && curDate > eventEndDate {
+				var totalSchedules, totalCompleted int
+				_ = r.db.Pool.QueryRow(ctx, `
+					SELECT COUNT(*), COUNT(CASE WHEN status = 'completed' THEN 1 END)
+					FROM exam_schedules
+					WHERE event_id = $1
+				`, evID).Scan(&totalSchedules, &totalCompleted)
+
+				if totalSchedules > 0 && totalCompleted >= totalSchedules {
+					_, _ = r.db.Pool.Exec(ctx, `
+						UPDATE exam_events
+						SET status = 'completed', updated_at = CURRENT_TIMESTAMP
+						WHERE id = $1 AND status != 'completed'
+					`, evID)
+				}
+			}
+		}
+	}
+
+	return nil
 }
 
 func (r *ExamCenterRepository) DeleteSchedule(ctx context.Context, scheduleID string) error {
@@ -1573,76 +1920,98 @@ func (r *ExamCenterRepository) DeleteSchedule(ctx context.Context, scheduleID st
 	}
 
 	// 2. Proteksi Ujian Sedang Berlangsung
-	// Kriteria berlangsung HANYA berlaku jika jadwal BELUM berstatus 'completed'.
-	// Jika sudah 'completed', proteksi penghapusan beralih ke pengecekan rekap nilai di langkah 3.
-	if status != "completed" {
-		var activeStudentsCount int
-		_ = r.db.Pool.QueryRow(ctx, `
-			SELECT COUNT(*) FROM student_exam_attempts
-			WHERE schedule_id = $1 AND attempt_status IN ('in_progress', 'locked_disconnect')
-		`, scheduleID).Scan(&activeStudentsCount)
-
-		var activeRoomsCount int
-		_ = r.db.Pool.QueryRow(ctx, `
-			SELECT COUNT(*) FROM exam_schedule_rooms
-			WHERE schedule_id = $1 AND room_status = 'in_progress'
-		`, scheduleID).Scan(&activeRoomsCount)
-
-		if status == "ongoing" || status == "active" || status == "in_progress" || activeStudentsCount > 0 || activeRoomsCount > 0 {
-			return fmt.Errorf("jadwal ujian %s sedang berlangsung. Jadwal tidak boleh dihapus selama sesi ujian masih aktif", subjectName)
-		}
-	}
-
-	// 3. Proteksi Rekap Nilai Siswa
-	// Cek apakah ada riwayat pengerjaan siswa yang sudah dikumpulkan (submitted / graded)
-	var submittedStudentsCount int
+	var activeStudentsCount int
 	_ = r.db.Pool.QueryRow(ctx, `
 		SELECT COUNT(*) FROM student_exam_attempts
-		WHERE schedule_id = $1 AND attempt_status IN ('submitted', 'graded')
-	`, scheduleID).Scan(&submittedStudentsCount)
+		WHERE schedule_id = $1 AND attempt_status IN ('in_progress', 'locked_disconnect')
+	`, scheduleID).Scan(&activeStudentsCount)
 
-	// Jika status jadwal sudah completed ATAU sudah ada siswa yang mengumpulkan pengerjaan:
-	// Jadwal TIDAK BOLEH dihapus KECUALI guru sudah melakukan rekap nilai!
-	if (status == "completed" || submittedStudentsCount > 0) && submittedStudentsCount > 0 {
-		if !isGradesRecapitulated {
-			return fmt.Errorf("jadwal ujian %s tidak dapat dihapus karena status ujian telah selesai tetapi guru mata pelajaran belum melakukan rekapitulasi nilai. Harap lakukan rekap nilai terlebih dahulu di menu Penilaian Ujian", subjectName)
-		}
+	var activeRoomsCount int
+	_ = r.db.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM exam_schedule_rooms
+		WHERE schedule_id = $1 AND room_status = 'in_progress'
+	`, scheduleID).Scan(&activeRoomsCount)
+
+	if status == "ongoing" || status == "active" || status == "in_progress" || activeStudentsCount > 0 || activeRoomsCount > 0 {
+		return fmt.Errorf("jadwal ujian %s sedang berlangsung. Jadwal tidak boleh dihapus selama sesi ujian masih aktif", subjectName)
 	}
 
-	// 4. Lolos proteksi, jalankan penghapusan
-	cmd, err := r.db.Pool.Exec(ctx, "DELETE FROM exam_schedules WHERE id = $1", scheduleID)
+	// 3. Proteksi Riwayat Pengerjaan Siswa
+	// Cek apakah ada siswa yang PERNAH memulai pengerjaan atau sudah mengumpulkan ujian ini
+	var startedOrSubmittedCount int
+	_ = r.db.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM student_exam_attempts
+		WHERE schedule_id = $1 AND (started_at IS NOT NULL OR attempt_status IN ('submitted', 'graded'))
+	`, scheduleID).Scan(&startedOrSubmittedCount)
+
+	// Jika SUDAH ada siswa yang pernah login/mengerjakan:
+	if startedOrSubmittedCount > 0 {
+		if !isGradesRecapitulated {
+			return fmt.Errorf("jadwal ujian %s tidak dapat dihapus karena sudah memiliki riwayat pengerjaan dari %d siswa dan nilai belum direkapitulasi. Harap lakukan rekap nilai terlebih dahulu di menu Penilaian", subjectName, startedOrSubmittedCount)
+		}
+		return fmt.Errorf("jadwal ujian %s tidak dapat dihapus karena telah memiliki riwayat pengerjaan dari %d siswa demi integritas data dan riwayat nilai CBT", subjectName, startedOrSubmittedCount)
+	}
+
+	// 4. Lolos proteksi: Belum ada siswa yang mengerjakan sama sekali (0 siswa aktif).
+	// Jadwal aman dihapus beserta relasi ruangan, kelas, dan attempt kosongnya secara atomik.
+	tx, err := r.db.Pool.Begin(ctx)
+	if err != nil {
+		return fmt.Errorf("begin tx delete schedule: %w", err)
+	}
+	defer tx.Rollback(ctx)
+
+	_, _ = tx.Exec(ctx, "DELETE FROM student_exam_attempts WHERE schedule_id = $1", scheduleID)
+	_, _ = tx.Exec(ctx, "DELETE FROM exam_schedule_rooms WHERE schedule_id = $1", scheduleID)
+	_, _ = tx.Exec(ctx, "DELETE FROM exam_schedule_classes WHERE schedule_id = $1", scheduleID)
+	cmd, err := tx.Exec(ctx, "DELETE FROM exam_schedules WHERE id = $1", scheduleID)
 	if err != nil {
 		return fmt.Errorf("delete schedule: %w", err)
 	}
 	if cmd.RowsAffected() == 0 {
 		return errors.New("jadwal tidak ditemukan")
 	}
-	return nil
+	return tx.Commit(ctx)
 }
 
 func (r *ExamCenterRepository) RecapScheduleGrades(ctx context.Context, scheduleID, userID string) (*models.ExamScheduleItem, error) {
 	var (
-		eventID     string
-		status      string
-		subjectName string
-		bankSoalID  *string
+		eventID               string
+		status                string
+		subjectName           string
+		bankSoalID            *string
+		isGradesRecapitulated bool
 	)
 	err := r.db.Pool.QueryRow(ctx, `
-		SELECT es.event_id, es.status, sub.name, es.bank_soal_id
+		SELECT es.event_id, es.status, sub.name, es.bank_soal_id, es.is_grades_recapitulated
 		FROM exam_schedules es
 		JOIN subjects sub ON es.subject_id = sub.id
 		WHERE es.id = $1
-	`, scheduleID).Scan(&eventID, &status, &subjectName, &bankSoalID)
+	`, scheduleID).Scan(&eventID, &status, &subjectName, &bankSoalID, &isGradesRecapitulated)
 	if err != nil {
 		return nil, fmt.Errorf("jadwal ujian tidak ditemukan: %w", err)
 	}
 
-	// Validasi status ujian
-	if status != "completed" {
-		return nil, fmt.Errorf("rekap nilai hanya dapat disahkan jika status jadwal ujian telah selesai (Completed)")
+	// 1. Validasi: jangan sahkan jika sudah pernah disahkan
+	if isGradesRecapitulated {
+		return nil, fmt.Errorf("rekap nilai untuk jadwal ujian %s sudah pernah disahkan sebelumnya", subjectName)
 	}
 
-	// Validasi koreksi esai jika ada soal esai
+	// 2. Validasi status ujian: pastikan bukan draf
+	if status == "draft" {
+		return nil, fmt.Errorf("rekap nilai hanya dapat disahkan jika jadwal ujian telah aktif atau selesai (bukan draf)")
+	}
+
+	// 3. Validasi minimal ada siswa yang telah mengumpulkan lembar ujian (submitted/graded)
+	var submittedCount int
+	_ = r.db.Pool.QueryRow(ctx, `
+		SELECT COUNT(*) FROM student_exam_attempts
+		WHERE schedule_id = $1 AND attempt_status IN ('submitted', 'graded')
+	`, scheduleID).Scan(&submittedCount)
+	if submittedCount == 0 {
+		return nil, fmt.Errorf("belum ada siswa yang mengumpulkan pengerjaan ujian. Rekap nilai hanya dapat disahkan jika minimal terdapat 1 siswa yang telah selesai")
+	}
+
+	// 4. Validasi koreksi esai jika ada soal esai
 	if bankSoalID != nil {
 		var essayCount int
 		_ = r.db.Pool.QueryRow(ctx, "SELECT COUNT(*) FROM questions WHERE bank_id = $1 AND type = 'essay'", *bankSoalID).Scan(&essayCount)
@@ -1665,6 +2034,7 @@ func (r *ExamCenterRepository) RecapScheduleGrades(ctx context.Context, schedule
 	query := `
 		UPDATE exam_schedules
 		SET is_grades_recapitulated = true,
+		    status = 'completed',
 		    grades_recapitulated_at = CURRENT_TIMESTAMP,
 		    recapitulated_by_user_id = $1,
 		    updated_at = CURRENT_TIMESTAMP
@@ -1696,6 +2066,8 @@ func (r *ExamCenterRepository) RecapScheduleGrades(ctx context.Context, schedule
 // ============================================================================
 
 func (r *ExamCenterRepository) ListScheduleRooms(ctx context.Context, scheduleID string) ([]models.ExamScheduleRoomItem, error) {
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
 	query := `
 		SELECT esr.id, esr.schedule_id, es.exam_date, sub.name AS subject_name,
 		       esr.room_id, r.name AS room_name, r.room_code,
@@ -1703,7 +2075,9 @@ func (r *ExamCenterRepository) ListScheduleRooms(ctx context.Context, scheduleID
 		       s.start_time, s.end_time,
 		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
-		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
+		       CASE WHEN es.status = 'completed' THEN 'completed' ELSE esr.room_status END AS room_status,
+		       esr.bap_notes, esr.bap_signed_at,
+		       es.status AS schedule_status,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id) AS total_allocated,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'present') AS present_count,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'absent') AS absent_count,
@@ -1751,6 +2125,7 @@ func (r *ExamCenterRepository) ListScheduleRooms(ctx context.Context, scheduleID
 			&procID, &procName, &procNIP,
 			&item.RoomToken, &item.IsTokenReleased, &item.TokenReleasedAt,
 			&item.RoomStatus, &item.BAPNotes, &item.BAPSignedAt,
+			&item.ScheduleStatus,
 			&item.TotalAllocated, &item.PresentCount, &item.AbsentCount,
 			&item.InProgressCount, &item.SubmittedCount,
 		); err != nil {
@@ -1765,16 +2140,20 @@ func (r *ExamCenterRepository) ListScheduleRooms(ctx context.Context, scheduleID
 }
 
 func (r *ExamCenterRepository) ListEventScheduleRooms(ctx context.Context, eventID string) ([]models.ExamScheduleRoomItem, error) {
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
 	query := `
-		SELECT esr.id, esr.schedule_id, es.exam_date, sub.name AS subject_name,
+		SELECT esr.id, esr.schedule_id, es.exam_date, COALESCE(es.order_index, 1), sub.name AS subject_name,
 		       COALESCE(sub.code, '') AS subject_code,
-		       COALESCE((SELECT string_agg(c.name, ', ') FROM exam_schedule_classes esc JOIN classes c ON esc.class_id = c.id WHERE esc.schedule_id = es.id), '') AS target_classes,
+		       COALESCE((SELECT group_concat(c.name, ', ') FROM exam_schedule_classes esc JOIN classes c ON esc.class_id = c.id WHERE esc.schedule_id = es.id), '') AS target_classes,
 		       esr.room_id, r.name AS room_name, r.room_code,
 		       esr.session_id, s.name AS session_name, s.session_code,
 		       s.start_time, s.end_time,
 		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
-		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
+		       CASE WHEN es.status = 'completed' THEN 'completed' ELSE esr.room_status END AS room_status,
+		       esr.bap_notes, esr.bap_signed_at,
+		       es.status AS schedule_status,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id) AS total_allocated,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'present') AS present_count,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'absent') AS absent_count,
@@ -1792,7 +2171,7 @@ func (r *ExamCenterRepository) ListEventScheduleRooms(ctx context.Context, event
 		      SELECT COUNT(*) FROM student_exam_attempts 
 		      WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id
 		  ) > 0
-		ORDER BY es.exam_date ASC, s.start_time ASC, r.room_code ASC
+		ORDER BY es.exam_date ASC, s.start_time ASC, r.room_code ASC, COALESCE(es.order_index, 1) ASC
 	`
 	rows, err := r.db.Pool.Query(ctx, query, eventID)
 	if err != nil {
@@ -1805,7 +2184,7 @@ func (r *ExamCenterRepository) ListEventScheduleRooms(ctx context.Context, event
 		var item models.ExamScheduleRoomItem
 		var procID, procName, procNIP *string
 		if err := rows.Scan(
-			&item.ID, &item.ScheduleID, &item.ScheduleDate, &item.SubjectName,
+			&item.ID, &item.ScheduleID, &item.ScheduleDate, &item.OrderIndex, &item.SubjectName,
 			&item.SubjectCode, &item.TargetClasses,
 			&item.RoomID, &item.RoomName, &item.RoomCode,
 			&item.SessionID, &item.SessionName, &item.SessionCode,
@@ -1813,6 +2192,7 @@ func (r *ExamCenterRepository) ListEventScheduleRooms(ctx context.Context, event
 			&procID, &procName, &procNIP,
 			&item.RoomToken, &item.IsTokenReleased, &item.TokenReleasedAt,
 			&item.RoomStatus, &item.BAPNotes, &item.BAPSignedAt,
+			&item.ScheduleStatus,
 			&item.TotalAllocated, &item.PresentCount, &item.AbsentCount,
 			&item.InProgressCount, &item.SubmittedCount,
 		); err != nil {
@@ -1887,19 +2267,49 @@ func (r *ExamCenterRepository) BatchAssignProctors(ctx context.Context, schedule
 }
 
 func (r *ExamCenterRepository) ReleaseRoomToken(ctx context.Context, scheduleRoomID string) (string, error) {
+	// Validasi status ruangan dan jadwal: jika telah completed, tolak rilis token (Read-Only)
+	var roomStatus, schedStatus string
+	checkErr := r.db.Pool.QueryRow(ctx, `
+		SELECT COALESCE(esr.room_status, 'standby'), es.status
+		FROM exam_schedule_rooms esr
+		JOIN exam_schedules es ON esr.schedule_id = es.id
+		WHERE esr.id = $1
+	`, scheduleRoomID).Scan(&roomStatus, &schedStatus)
+	if checkErr != nil {
+		return "", errors.New("ruangan ujian tidak ditemukan")
+	}
+	if roomStatus == "completed" || schedStatus == "completed" {
+		return "", errors.New("sesi ujian pada ruangan/jadwal ini telah selesai (Read-Only). Rilis token tidak diizinkan")
+	}
+
 	newToken := strings.ToUpper(strings.TrimSpace(fmt.Sprintf("%06X", time.Now().UnixNano()%0xFFFFFF)))
 	query := `
 		UPDATE exam_schedule_rooms
 		SET room_token = $1, is_token_released = true, token_released_at = CURRENT_TIMESTAMP,
 		    room_status = 'in_progress', updated_at = CURRENT_TIMESTAMP
 		WHERE id = $2
-		RETURNING room_token
+		RETURNING room_token, schedule_id
 	`
-	var token string
-	err := r.db.Pool.QueryRow(ctx, query, newToken, scheduleRoomID).Scan(&token)
+	var token, scheduleID string
+	err := r.db.Pool.QueryRow(ctx, query, newToken, scheduleRoomID).Scan(&token, &scheduleID)
 	if err != nil {
 		return "", fmt.Errorf("release room token: %w", err)
 	}
+
+	// Otomatis ubah status jadwal menjadi 'ongoing' jika masih 'ready' atau 'scheduled'
+	_, _ = r.db.Pool.Exec(ctx, `
+		UPDATE exam_schedules 
+		SET status = 'ongoing', updated_at = CURRENT_TIMESTAMP 
+		WHERE id = $1 AND status IN ('ready', 'scheduled')
+	`, scheduleID)
+
+	// Otomatis ubah status event menjadi 'ongoing' jika masih 'ready'
+	_, _ = r.db.Pool.Exec(ctx, `
+		UPDATE exam_events 
+		SET status = 'ongoing', updated_at = CURRENT_TIMESTAMP 
+		WHERE id = (SELECT event_id FROM exam_schedules WHERE id = $1) AND status = 'ready'
+	`, scheduleID)
+
 	return token, nil
 }
 
@@ -1908,6 +2318,8 @@ func (r *ExamCenterRepository) ReleaseRoomToken(ctx context.Context, scheduleRoo
 // ============================================================================
 
 func (r *ExamCenterRepository) ListTeacherProctorAssignments(ctx context.Context, teacherID string, dateFilter string) ([]models.ExamScheduleRoomItem, error) {
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
 	whereClause := "WHERE esr.proctor_teacher_id = $1"
 	args := []interface{}{teacherID}
 
@@ -1925,8 +2337,10 @@ func (r *ExamCenterRepository) ListTeacherProctorAssignments(ctx context.Context
 		       s.start_time, s.end_time,
 		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
-		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
+		       CASE WHEN es.status = 'completed' THEN 'completed' ELSE esr.room_status END AS room_status,
+		       esr.bap_notes, esr.bap_signed_at,
 		       COALESCE(ee.title, 'Ujian Sekolah') AS event_title,
+		       es.status AS schedule_status,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id) AS total_allocated,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'present') AS present_count,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'absent') AS absent_count,
@@ -1962,6 +2376,7 @@ func (r *ExamCenterRepository) ListTeacherProctorAssignments(ctx context.Context
 			&item.RoomToken, &item.IsTokenReleased, &item.TokenReleasedAt,
 			&item.RoomStatus, &item.BAPNotes, &item.BAPSignedAt,
 			&item.EventTitle,
+			&item.ScheduleStatus,
 			&item.TotalAllocated, &item.PresentCount, &item.AbsentCount,
 			&item.InProgressCount, &item.SubmittedCount,
 		); err != nil {
@@ -1986,8 +2401,10 @@ func (r *ExamCenterRepository) GetProctorConsoleData(ctx context.Context, schedu
 		       s.start_time, s.end_time,
 		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
-		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
-		       COALESCE(ee.title, 'Ujian Sekolah') AS event_title
+		       CASE WHEN es.status = 'completed' THEN 'completed' ELSE esr.room_status END AS room_status,
+		       esr.bap_notes, esr.bap_signed_at,
+		       COALESCE(ee.title, 'Ujian Sekolah') AS event_title,
+		       es.status AS schedule_status
 		FROM exam_schedule_rooms esr
 		JOIN exam_schedules es ON esr.schedule_id = es.id
 		JOIN exam_events ee ON es.event_id = ee.id
@@ -2009,6 +2426,7 @@ func (r *ExamCenterRepository) GetProctorConsoleData(ctx context.Context, schedu
 		&rm.RoomToken, &rm.IsTokenReleased, &rm.TokenReleasedAt,
 		&rm.RoomStatus, &rm.BAPNotes, &rm.BAPSignedAt,
 		&rm.EventTitle,
+		&rm.ScheduleStatus,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("get schedule room: %w", err)
@@ -2111,6 +2529,26 @@ func (r *ExamCenterRepository) UpdateStudentAttendance(ctx context.Context, atte
 }
 
 func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID, action string, notes *string) error {
+	// Proteksi Read-Only: Jangan izinkan mutasi aktif jika sesi ujian / jadwal telah selesai
+	if action != "force_submit" {
+		var schedStatus, roomStatus, attStatus string
+		checkErr := r.db.Pool.QueryRow(ctx, `
+			SELECT es.status, COALESCE(esr.room_status, 'standby'), sea.attempt_status
+			FROM student_exam_attempts sea
+			JOIN exam_schedules es ON sea.schedule_id = es.id
+			LEFT JOIN exam_schedule_rooms esr ON sea.schedule_id = esr.schedule_id AND sea.room_id = esr.room_id AND sea.session_id = esr.session_id
+			WHERE sea.id = $1
+		`, attemptID).Scan(&schedStatus, &roomStatus, &attStatus)
+		if checkErr == nil {
+			if schedStatus == "completed" || roomStatus == "completed" {
+				return errors.New("sesi ujian pada ruangan/jadwal ini telah selesai (Read-Only). Aksi panitia/pengawas tidak diizinkan")
+			}
+			if attStatus == "submitted" && action != "reset_exam" {
+				return errors.New("siswa telah menyelesaikan ujian (submitted). Aksi intervensi pengerjaan tidak diizinkan")
+			}
+		}
+	}
+
 	var query string
 	switch action {
 	case "unlock_exam":
@@ -2170,10 +2608,14 @@ func (r *ExamCenterRepository) ProctorResetAction(ctx context.Context, attemptID
 
 		fetchQuery := `
 			SELECT sea.schedule_id, sea.student_answers, sea.total_questions,
-			       es.passing_grade, es.mc_weight, es.essay_weight, es.bank_soal_id,
+			       es.passing_grade,
+			       COALESCE(qb.mc_weight, es.mc_weight, 100.0) AS mc_weight,
+			       COALESCE(qb.essay_weight, es.essay_weight, 0.0) AS essay_weight,
+			       es.bank_soal_id,
 			       es.randomize_options
 			FROM student_exam_attempts sea
 			JOIN exam_schedules es ON sea.schedule_id = es.id
+			LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
 			WHERE sea.id = $1
 		`
 		errFetch := r.db.Pool.QueryRow(ctx, fetchQuery, attemptID).Scan(
@@ -2352,7 +2794,9 @@ func (r *ExamCenterRepository) SubmitBAP(ctx context.Context, scheduleRoomID str
 // ============================================================================
 
 func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studentID string) ([]models.StudentActiveExamCard, error) {
-	// Ambil jadwal ujian hari ini untuk siswa ini berdasarkan alokasi sesi event dan rombel kelas
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
+	// Ambil seluruh jadwal ujian siswa (hari ini maupun riwayat) pada event yang aktif
 	today := time.Now().Format("2006-01-02")
 	query := `
 		SELECT sea.id AS attempt_id, es.id AS schedule_id, ee.id AS event_id, ee.title AS event_title,
@@ -2362,7 +2806,11 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 		       s.name AS session_name, eea.seat_number,
 		       COALESCE(sea.attempt_status, 'not_started') AS attempt_status,
 		       COALESCE((SELECT COUNT(*) FROM questions q WHERE q.bank_id = qb.id), 0) AS total_questions,
-		       COALESCE(esr.is_token_released, false) AS is_token_released
+		       COALESCE(esr.is_token_released, false) AS is_token_released,
+		       es.status AS schedule_status,
+		       COALESCE(esr.room_status, 'standby') AS room_status,
+		       sea.final_score AS score,
+		       sea.submitted_at
 		FROM exam_event_allocations eea
 		JOIN exam_events ee ON eea.event_id = ee.id
 		JOIN exam_schedules es ON ee.id = es.event_id
@@ -2377,10 +2825,9 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 		WHERE eea.student_id = $1 
 		  AND ee.status IN ('ongoing', 'active', 'ready')
 		  AND es.status IN ('ready', 'ongoing', 'completed')
-		  AND es.exam_date = $2
-		ORDER BY s.start_time ASC
+		ORDER BY es.exam_date DESC, s.start_time ASC, es.order_index ASC
 	`
-	rows, err := r.db.Pool.Query(ctx, query, studentID, today)
+	rows, err := r.db.Pool.Query(ctx, query, studentID)
 	if err != nil {
 		return nil, fmt.Errorf("get student active exams: %w", err)
 	}
@@ -2399,17 +2846,22 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 			&c.SessionName, &c.SeatNumber,
 			&c.AttemptStatus, &c.TotalQuestions,
 			&isTokenReleased,
+			&c.ScheduleStatus, &c.RoomStatus,
+			&c.Score, &c.SubmittedAt,
 		); err != nil {
 			return nil, fmt.Errorf("scan active exam card: %w", err)
 		}
 
-		// Validasi kelayakan waktu berbasis JAM SESI RUANGAN dan RILIS TOKEN PENGAWAS
+		// Validasi kelayakan waktu berbasis status sesi ruangan, jadwal, dan rilis token
 		if c.AttemptStatus == "submitted" {
 			c.IsEligibleNow = false
 			c.EligibilityReason = "Anda telah menyelesaikan ujian ini"
 		} else if c.AttemptStatus == "disqualified" {
 			c.IsEligibleNow = false
 			c.EligibilityReason = "Ujian Anda telah dihentikan karena diskualifikasi"
+		} else if c.ScheduleStatus == "completed" || c.RoomStatus == "completed" {
+			c.IsEligibleNow = false
+			c.EligibilityReason = "Sesi ujian telah selesai dan resmi ditutup oleh pengawas/admin"
 		} else if c.AttemptStatus == "in_progress" {
 			// Siswa sedang aktif pengerjaan (bisa melanjutkan)
 			if currentTime > c.EndTime {
@@ -2449,7 +2901,8 @@ func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, s
 	query := `
 		SELECT sea.id, sea.remaining_seconds, sea.total_questions,
 		       esr.room_token, esr.is_token_released, esr.room_status,
-		       sea.attempt_status, s.end_time, es.exam_date, es.duration_minutes
+		       sea.attempt_status, s.end_time, es.exam_date, es.duration_minutes,
+		       es.status
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
 		JOIN exam_sessions s ON sea.session_id = s.id
@@ -2458,13 +2911,14 @@ func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, s
 	`
 	var attemptID string
 	var remSec, totalQ, durationMinutes int
-	var expectedToken, roomStatus, attemptStatus, sessionEndTime, examDateStr string
+	var expectedToken, roomStatus, attemptStatus, sessionEndTime, examDateStr, schedStatus string
 	var isReleasedBool bool
 
 	err := r.db.Pool.QueryRow(ctx, query, scheduleID, studentID).Scan(
 		&attemptID, &remSec, &totalQ,
 		&expectedToken, &isReleasedBool, &roomStatus,
 		&attemptStatus, &sessionEndTime, &examDateStr, &durationMinutes,
+		&schedStatus,
 	)
 	if err != nil {
 		if errors.Is(err, database.ErrNoRows) {
@@ -2523,8 +2977,8 @@ func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, s
 		return nil, errors.New("Akses pengerjaan Anda ditutup oleh pengawas")
 	}
 
-	if roomStatus == "completed" {
-		return nil, errors.New("Sesi ujian di ruangan ini telah selesai dan ditutup oleh pengawas")
+	if schedStatus == "completed" || roomStatus == "completed" {
+		return nil, errors.New("Sesi ujian ini telah selesai dan resmi ditutup oleh pengawas/admin")
 	}
 
 	if !isReleasedBool {
@@ -2739,7 +3193,7 @@ func (r *ExamCenterRepository) GetPrintAttendance(ctx context.Context, scheduleI
 		       r.id AS room_id, r.name AS room_name, r.room_code,
 		       s.id AS session_id, s.name AS session_name, (s.start_time || ' - ' || s.end_time) AS session_time,
 		       COALESCE(u.full_name, 'Pengawas Ruang Laboratorium'), COALESCE(tp.employee_number, '-'),
-		       esr.bap_notes, to_char(esr.bap_signed_at, 'YYYY-MM-DD') AS bap_signed_at
+		       esr.bap_notes, date(esr.bap_signed_at) AS bap_signed_at
 		FROM exam_schedule_rooms esr
 		JOIN exam_schedules es ON esr.schedule_id = es.id
 		JOIN exam_events ee ON es.event_id = ee.id
@@ -3087,35 +3541,35 @@ func (r *ExamCenterRepository) GetGradingStudents(ctx context.Context, scheduleI
 		SELECT es.id, es.event_id, ee.title, es.subject_id, sub.name, sub.code,
 		       es.bank_soal_id, qb.title,
 		       COALESCE((SELECT COUNT(*) FROM questions WHERE bank_id = es.bank_soal_id), 0),
-		       es.exam_date, es.start_time, es.end_time,
+		       es.exam_date, COALESCE(es.order_index, 1),
 		       es.duration_minutes, es.min_duration_minutes,
-		       es.passing_grade, es.mc_weight, es.essay_weight,
+		       es.passing_grade, COALESCE(qb.mc_weight, es.mc_weight, 100.0), COALESCE(qb.essay_weight, es.essay_weight, 0.0),
 		       es.randomize_questions, es.randomize_options, es.allow_student_review,
 		       es.status, es.instructions,
-		       COALESCE(es.is_grades_recapitulated, false), es.grades_recapitulated_at
+		       COALESCE(es.is_grades_recapitulated, false), es.grades_recapitulated_at,
+		       COALESCE(u_recap.full_name, '')
 		FROM exam_schedules es
 		JOIN exam_events ee ON es.event_id = ee.id
 		JOIN subjects sub ON es.subject_id = sub.id
 		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
+		LEFT JOIN users u_recap ON es.recapitulated_by_user_id = u_recap.id
 		WHERE es.id = $1
 	`
 	var sch models.ExamScheduleItem
-	var sTime, eTime string
 	err := r.db.Pool.QueryRow(ctx, schedQuery, scheduleID).Scan(
 		&sch.ID, &sch.EventID, &sch.EventTitle, &sch.SubjectID, &sch.SubjectName, &sch.SubjectCode,
 		&sch.BankSoalID, &sch.BankSoalTitle, &sch.BankSoalTotalQuestions,
-		&sch.ExamDate, &sTime, &eTime,
+		&sch.ExamDate, &sch.OrderIndex,
 		&sch.DurationMinutes, &sch.MinDurationMinutes,
 		&sch.PassingGrade, &sch.MCWeight, &sch.EssayWeight,
 		&sch.RandomizeQuestions, &sch.RandomizeOptions, &sch.AllowStudentReview,
 		&sch.Status, &sch.Instructions,
 		&sch.IsGradesRecapitulated, &sch.GradesRecapitulatedAt,
+		&sch.RecapitulatedByUserName,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("jadwal ujian tidak ditemukan: %w", err)
 	}
-	sch.StartTime = sTime
-	sch.EndTime = eTime
 
 	var essayQuestionsCount int
 	if sch.BankSoalID != nil {
@@ -3238,7 +3692,7 @@ func (r *ExamCenterRepository) GetStudentEssayDetail(ctx context.Context, attemp
 	attemptQuery := `
 		SELECT sea.id, sea.student_id, u.full_name, sp.student_number, c.name,
 		       es.id, sub.name, qb.title, es.bank_soal_id,
-		       es.passing_grade, es.mc_weight, es.essay_weight,
+		       es.passing_grade, COALESCE(qb.mc_weight, es.mc_weight, 100.0), COALESCE(qb.essay_weight, es.essay_weight, 0.0),
 		       sea.mc_score, sea.essay_score, sea.final_score, sea.is_passed,
 		       sea.attempt_status, sea.notes, sea.student_answers,
 		       COALESCE(es.is_grades_recapitulated, false)
@@ -3337,10 +3791,14 @@ func (r *ExamCenterRepository) GetStudentEssayDetail(ctx context.Context, attemp
 
 func (r *ExamCenterRepository) SaveStudentEssayGrade(ctx context.Context, attemptID string, req models.SaveStudentEssayGradeRequest, graderName string) (*models.StudentEssayDetailResponse, error) {
 	attemptQuery := `
-		SELECT sea.mc_score, es.passing_grade, es.mc_weight, es.essay_weight, sea.student_answers,
+		SELECT sea.mc_score, es.passing_grade,
+		       COALESCE(qb.mc_weight, es.mc_weight, 100.0),
+		       COALESCE(qb.essay_weight, es.essay_weight, 0.0),
+		       sea.student_answers,
 		       COALESCE(es.is_grades_recapitulated, false)
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
+		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
 		WHERE sea.id = $1
 	`
 	var mcScore, passingGrade, mcWeight, essayWeight float64
@@ -3413,40 +3871,42 @@ func (r *ExamCenterRepository) SaveStudentEssayGrade(ctx context.Context, attemp
 // ============================================================================
 
 func (r *ExamCenterRepository) GetScheduleMonitoring(ctx context.Context, scheduleID, roomID, sessionID, status, search string) (*models.ExamScheduleMonitoringResponse, error) {
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
 	// 1. Ambil detail jadwal
 	schedQuery := `
 		SELECT es.id, es.event_id, ee.title, es.subject_id, sub.name, sub.code,
 		       es.bank_soal_id, qb.title,
 		       COALESCE((SELECT COUNT(*) FROM questions WHERE bank_id = es.bank_soal_id), 0),
-		       es.exam_date, es.start_time, es.end_time,
+		       es.exam_date, COALESCE(es.order_index, 1),
 		       es.duration_minutes, es.min_duration_minutes,
-		       es.passing_grade, es.mc_weight, es.essay_weight,
+		       es.passing_grade, COALESCE(qb.mc_weight, es.mc_weight, 100.0), COALESCE(qb.essay_weight, es.essay_weight, 0.0),
 		       es.randomize_questions, es.randomize_options, es.allow_student_review,
 		       es.status, es.instructions,
-		       COALESCE(es.is_grades_recapitulated, false), es.grades_recapitulated_at
+		       COALESCE(es.is_grades_recapitulated, false), es.grades_recapitulated_at,
+		       COALESCE(u_recap.full_name, '')
 		FROM exam_schedules es
 		JOIN exam_events ee ON es.event_id = ee.id
 		JOIN subjects sub ON es.subject_id = sub.id
 		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
+		LEFT JOIN users u_recap ON es.recapitulated_by_user_id = u_recap.id
 		WHERE es.id = $1
 	`
 	var sch models.ExamScheduleItem
-	var sTime, eTime string
 	err := r.db.Pool.QueryRow(ctx, schedQuery, scheduleID).Scan(
 		&sch.ID, &sch.EventID, &sch.EventTitle, &sch.SubjectID, &sch.SubjectName, &sch.SubjectCode,
 		&sch.BankSoalID, &sch.BankSoalTitle, &sch.BankSoalTotalQuestions,
-		&sch.ExamDate, &sTime, &eTime,
+		&sch.ExamDate, &sch.OrderIndex,
 		&sch.DurationMinutes, &sch.MinDurationMinutes,
 		&sch.PassingGrade, &sch.MCWeight, &sch.EssayWeight,
 		&sch.RandomizeQuestions, &sch.RandomizeOptions, &sch.AllowStudentReview,
 		&sch.Status, &sch.Instructions,
 		&sch.IsGradesRecapitulated, &sch.GradesRecapitulatedAt,
+		&sch.RecapitulatedByUserName,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("jadwal ujian tidak ditemukan: %w", err)
 	}
-	sch.StartTime = sTime
-	sch.EndTime = eTime
 
 	// 2. Ambil seluruh ruangan untuk jadwal ini
 	rooms, err := r.ListScheduleRooms(ctx, scheduleID)
@@ -3573,6 +4033,15 @@ func (r *ExamCenterRepository) GetScheduleMonitoring(ctx context.Context, schedu
 }
 
 func (r *ExamCenterRepository) ReleaseAllScheduleTokens(ctx context.Context, scheduleID string) ([]models.ExamScheduleRoomItem, error) {
+	// Proteksi Read-Only: Jangan izinkan rilis token massal jika jadwal telah selesai
+	var schedStatus string
+	if err := r.db.Pool.QueryRow(ctx, "SELECT status FROM exam_schedules WHERE id = $1", scheduleID).Scan(&schedStatus); err != nil {
+		return nil, errors.New("jadwal ujian tidak ditemukan")
+	}
+	if schedStatus == "completed" {
+		return nil, errors.New("jadwal ujian ini telah selesai (Read-Only). Rilis token tidak diizinkan")
+	}
+
 	query := `
 		UPDATE exam_schedule_rooms
 		SET room_token = upper(substr(hex(randomblob(4)), 1, 6)),
@@ -3580,33 +4049,43 @@ func (r *ExamCenterRepository) ReleaseAllScheduleTokens(ctx context.Context, sch
 		    token_released_at = CURRENT_TIMESTAMP,
 		    room_status = 'in_progress',
 		    updated_at = CURRENT_TIMESTAMP
-		WHERE schedule_id = $1
+		WHERE schedule_id = $1 AND room_status != 'completed'
 	`
 	if _, err := r.db.Pool.Exec(ctx, query, scheduleID); err != nil {
 		return nil, fmt.Errorf("release all schedule tokens: %w", err)
 	}
+
+	// Update status jadwal & event menjadi ongoing
+	_, _ = r.db.Pool.Exec(ctx, "UPDATE exam_schedules SET status = 'ongoing', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status IN ('ready', 'scheduled')", scheduleID)
+	_, _ = r.db.Pool.Exec(ctx, "UPDATE exam_events SET status = 'ongoing', updated_at = CURRENT_TIMESTAMP WHERE id = (SELECT event_id FROM exam_schedules WHERE id = $1) AND status = 'ready'", scheduleID)
+
 	return r.ListScheduleRooms(ctx, scheduleID)
 }
 
 func (r *ExamCenterRepository) ReleaseAllEventTokens(ctx context.Context, eventID string) ([]models.ExamScheduleRoomItem, error) {
 	query := `
-		UPDATE exam_schedule_rooms esr
+		UPDATE exam_schedule_rooms
 		SET room_token = upper(substr(hex(randomblob(4)), 1, 6)),
 		    is_token_released = true,
 		    token_released_at = CURRENT_TIMESTAMP,
 		    room_status = 'in_progress',
 		    updated_at = CURRENT_TIMESTAMP
-		FROM exam_schedules es
-		WHERE esr.schedule_id = es.id
-		  AND es.event_id = $1
+		WHERE schedule_id IN (SELECT id FROM exam_schedules WHERE event_id = $1)
 	`
 	if _, err := r.db.Pool.Exec(ctx, query, eventID); err != nil {
 		return nil, fmt.Errorf("release all event tokens: %w", err)
 	}
+
+	// Update seluruh jadwal event ini & event itu sendiri menjadi ongoing
+	_, _ = r.db.Pool.Exec(ctx, "UPDATE exam_schedules SET status = 'ongoing', updated_at = CURRENT_TIMESTAMP WHERE event_id = $1 AND status IN ('ready', 'scheduled')", eventID)
+	_, _ = r.db.Pool.Exec(ctx, "UPDATE exam_events SET status = 'ongoing', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status = 'ready'", eventID)
+
 	return r.ListEventScheduleRooms(ctx, eventID)
 }
 
 func (r *ExamCenterRepository) GetEventMonitoring(ctx context.Context, eventID, roomID, sessionID, status, search string) (*models.ExamScheduleMonitoringResponse, error) {
+	_ = r.AutoCloseExpiredSchedulesAndRooms(ctx)
+
 	// 1. Ambil detail event
 	var eventTitle string
 	err := r.db.Pool.QueryRow(ctx, "SELECT title FROM exam_events WHERE id = $1", eventID).Scan(&eventTitle)
@@ -3622,7 +4101,9 @@ func (r *ExamCenterRepository) GetEventMonitoring(ctx context.Context, eventID, 
 		       s.start_time, s.end_time,
 		       esr.proctor_teacher_id, u.full_name AS proctor_name, COALESCE(tp.employee_number, '-'),
 		       esr.room_token, esr.is_token_released, esr.token_released_at,
-		       esr.room_status, esr.bap_notes, esr.bap_signed_at,
+		       CASE WHEN es.status = 'completed' THEN 'completed' ELSE esr.room_status END AS room_status,
+		       esr.bap_notes, esr.bap_signed_at,
+		       es.status AS schedule_status,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id) AS total_allocated,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'present') AS present_count,
 		       (SELECT COUNT(*) FROM student_exam_attempts WHERE schedule_id = esr.schedule_id AND room_id = esr.room_id AND session_id = esr.session_id AND attendance_status = 'absent') AS absent_count,
@@ -3670,6 +4151,7 @@ func (r *ExamCenterRepository) GetEventMonitoring(ctx context.Context, eventID, 
 			&procID, &procName, &procNIP,
 			&item.RoomToken, &item.IsTokenReleased, &item.TokenReleasedAt,
 			&item.RoomStatus, &item.BAPNotes, &item.BAPSignedAt,
+			&item.ScheduleStatus,
 			&item.TotalAllocated, &item.PresentCount, &item.AbsentCount,
 			&item.InProgressCount, &item.SubmittedCount,
 		); err != nil {
@@ -4111,9 +4593,11 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, attemptID, studentID string, req models.SyncStudentAnswersRequest) (*models.SyncStudentAnswersResponse, error) {
 	checkQuery := `
 		SELECT sea.attempt_status, sea.remaining_seconds, sea.student_answers,
-		       sea.total_questions, es.bank_soal_id
+		       sea.total_questions, es.bank_soal_id, es.status,
+		       COALESCE(esr.room_status, 'standby')
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
+		LEFT JOIN exam_schedule_rooms esr ON sea.schedule_id = esr.schedule_id AND sea.room_id = esr.room_id AND sea.session_id = esr.session_id
 		WHERE sea.id = $1
 	`
 	var args []interface{}
@@ -4123,11 +4607,11 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 		args = append(args, studentID)
 	}
 
-	var attemptStatus string
+	var attemptStatus, schedStatus, roomStatus string
 	var currentRemSec, totalQuestions int
 	var rawAnswers []byte
 	var bankSoalID *string
-	err := r.db.Pool.QueryRow(ctx, checkQuery, args...).Scan(&attemptStatus, &currentRemSec, &rawAnswers, &totalQuestions, &bankSoalID)
+	err := r.db.Pool.QueryRow(ctx, checkQuery, args...).Scan(&attemptStatus, &currentRemSec, &rawAnswers, &totalQuestions, &bankSoalID, &schedStatus, &roomStatus)
 	if err != nil {
 		if errors.Is(err, database.ErrNoRows) {
 			return nil, errors.New("sesi pengerjaan tidak ditemukan atau bukan milik Anda")
@@ -4135,7 +4619,7 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 		return nil, fmt.Errorf("periksa sesi pengerjaan: %w", err)
 	}
 
-	if attemptStatus == "submitted" {
+	if attemptStatus == "submitted" || schedStatus == "completed" || roomStatus == "completed" {
 		return &models.SyncStudentAnswersResponse{
 			Success:       true,
 			SyncedCount:   0,
@@ -4276,10 +4760,14 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 	query := `
 		SELECT sea.schedule_id, sea.attempt_status, sea.started_at, sea.student_answers,
 		       sea.total_questions, es.duration_minutes, es.min_duration_minutes,
-		       es.passing_grade, es.mc_weight, es.essay_weight, es.bank_soal_id,
+		       es.passing_grade,
+		       COALESCE(qb.mc_weight, es.mc_weight, 100.0),
+		       COALESCE(qb.essay_weight, es.essay_weight, 0.0),
+		       es.bank_soal_id,
 		       s.end_time, es.exam_date, es.randomize_options
 		FROM student_exam_attempts sea
 		JOIN exam_schedules es ON sea.schedule_id = es.id
+		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
 		JOIN exam_sessions s ON sea.session_id = s.id
 		WHERE sea.id = $1
 	`
@@ -4477,15 +4965,37 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 		return nil, fmt.Errorf("simpan submit ujian: %w", err)
 	}
 
-	// Cek apakah seluruh siswa dalam jadwal ini telah selesai mengerjakan
+	// Cek apakah seluruh siswa dalam jadwal ini telah selesai mengerjakan (baik submitted, disqualified, atau absen)
 	var totalAllocated, totalFinished int
 	_ = r.db.Pool.QueryRow(ctx, `
-		SELECT COUNT(*), COUNT(CASE WHEN attempt_status = 'submitted' THEN 1 END)
+		SELECT COUNT(*), 
+		       COUNT(CASE WHEN attempt_status IN ('submitted', 'disqualified') 
+		                    OR attendance_status IN ('absent', 'sick', 'permit') THEN 1 END)
 		FROM student_exam_attempts
 		WHERE schedule_id = $1
 	`, scheduleID).Scan(&totalAllocated, &totalFinished)
 	if totalAllocated > 0 && totalFinished >= totalAllocated {
 		_, _ = r.db.Pool.Exec(ctx, "UPDATE exam_schedules SET status = 'completed', updated_at = CURRENT_TIMESTAMP WHERE id = $1 AND status != 'completed'", scheduleID)
+
+		// Cek apakah seluruh jadwal dalam event telah selesai DAN tanggal periode event telah berakhir
+		var eventEndDate string
+		_ = r.db.Pool.QueryRow(ctx, "SELECT ee.end_date FROM exam_events ee JOIN exam_schedules es ON ee.id = es.event_id WHERE es.id = $1", scheduleID).Scan(&eventEndDate)
+		curDate := time.Now().Format("2006-01-02")
+		if eventEndDate != "" && curDate > eventEndDate {
+			var totalSchedules, totalCompletedSchedules int
+			_ = r.db.Pool.QueryRow(ctx, `
+				SELECT COUNT(*), COUNT(CASE WHEN status = 'completed' THEN 1 END)
+				FROM exam_schedules
+				WHERE event_id = (SELECT event_id FROM exam_schedules WHERE id = $1)
+			`, scheduleID).Scan(&totalSchedules, &totalCompletedSchedules)
+			if totalSchedules > 0 && totalCompletedSchedules >= totalSchedules {
+				_, _ = r.db.Pool.Exec(ctx, `
+					UPDATE exam_events 
+					SET status = 'completed', updated_at = CURRENT_TIMESTAMP 
+					WHERE id = (SELECT event_id FROM exam_schedules WHERE id = $1) AND status != 'completed'
+				`, scheduleID)
+			}
+		}
 	}
 
 	return &models.FinishStudentExamResponse{

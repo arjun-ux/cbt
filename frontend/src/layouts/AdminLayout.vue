@@ -90,9 +90,9 @@ const penilaiNavItems = [
   { name: 'Penilaian Ujian', to: '/admin/exam-grading', icon: ClipboardCheck },
 ]
 
-const guideNavItems = [
-  { name: 'Panduan Alur Sistem', to: '/guide', icon: Compass },
-]
+// const guideNavItems = [
+//   { name: 'Panduan Alur Sistem', to: '/guide', icon: Compass },
+// ]
 
 const settingsNavItems = [
   { name: 'Pengaturan Sistem', to: '/admin/settings', icon: Settings },
@@ -282,7 +282,7 @@ const handleLogout = async () => {
           </nav>
         </div>
 
-        <div>
+        <!-- <div>
           <span class="px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-muted">Bantuan & Alur</span>
           <nav class="mt-1.5 space-y-1">
             <router-link 
@@ -306,7 +306,7 @@ const handleLogout = async () => {
               </span>
             </router-link>
           </nav>
-        </div>
+        </div> -->
 
         <div>
           <span class="px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-muted">Pengaturan</span>

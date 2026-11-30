@@ -1217,7 +1217,7 @@ const getRoleBadge = (roles) => {
         <span>{{ modalError }}</span>
       </div>
 
-      <form @submit.prevent="handleCreateUser" class="space-y-3.5">
+      <form id="createUserForm" @submit.prevent="handleCreateUser" class="space-y-3.5">
         <!-- Role Selector -->
         <div>
           <label class="block text-[11px] font-bold text-brand-muted uppercase mb-1">Peran Akun</label>
@@ -1373,25 +1373,26 @@ const getRoleBadge = (roles) => {
             </div>
           </div>
         </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-          <button 
-            type="button" 
-            @click="isCreateModalOpen = false" 
-            class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button 
-            type="submit" 
-            :disabled="isSubmitting"
-            class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer flex items-center gap-2 shadow-xs"
-          >
-            <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Pengguna' }}</span>
-            <div v-if="isSubmitting" class="loader !w-3.5 !h-3.5"></div>
-          </button>
-        </div>
       </form>
+
+      <template #footer>
+        <button 
+          type="button" 
+          @click="isCreateModalOpen = false" 
+          class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
+        >
+          Batal
+        </button>
+        <button 
+          type="submit" 
+          form="createUserForm"
+          :disabled="isSubmitting"
+          class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer flex items-center gap-2 shadow-xs"
+        >
+          <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Pengguna' }}</span>
+          <div v-if="isSubmitting" class="loader !w-3.5 !h-3.5"></div>
+        </button>
+      </template>
     </BaseModal>
 
     <!-- Modal Edit Pengguna & Ubah Status -->
@@ -1407,7 +1408,7 @@ const getRoleBadge = (roles) => {
         <span>{{ modalError }}</span>
       </div>
 
-      <form @submit.prevent="handleUpdateUser" class="space-y-3.5">
+      <form id="editUserForm" @submit.prevent="handleUpdateUser" class="space-y-3.5">
         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label class="block text-[11px] font-bold text-brand-muted uppercase mb-1">Nama Lengkap *</label>
@@ -1534,25 +1535,26 @@ const getRoleBadge = (roles) => {
             class="w-full px-3 py-1.5 rounded-md border border-brand-border text-xs focus:ring-1 focus:ring-brand-primary focus:outline-none"
           >
         </div>
-
-        <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-          <button 
-            type="button" 
-            @click="isEditModalOpen = false" 
-            class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-          >
-            Batal
-          </button>
-          <button 
-            type="submit" 
-            :disabled="isSubmitting"
-            class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer flex items-center gap-2 shadow-xs"
-          >
-            <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan' }}</span>
-            <div v-if="isSubmitting" class="loader !w-3.5 !h-3.5"></div>
-          </button>
-        </div>
       </form>
+
+      <template #footer>
+        <button 
+          type="button" 
+          @click="isEditModalOpen = false" 
+          class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
+        >
+          Batal
+        </button>
+        <button 
+          type="submit" 
+          form="editUserForm"
+          :disabled="isSubmitting"
+          class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer flex items-center gap-2 shadow-xs"
+        >
+          <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Perubahan' }}</span>
+          <div v-if="isSubmitting" class="loader !w-3.5 !h-3.5"></div>
+        </button>
+      </template>
     </BaseModal>
 
     <!-- Modal Detail Pengguna -->
@@ -1827,26 +1829,6 @@ const getRoleBadge = (roles) => {
                 </div>
               </div>
             </div>
-
-            <!-- Modal Footer Step 1 -->
-            <div class="flex items-center justify-end gap-2 pt-3 border-t border-brand-border">
-              <button 
-                type="button" 
-                @click="isImportModalOpen = false" 
-                class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-              >
-                Batal
-              </button>
-              <button 
-                type="button" 
-                @click="handleValidateImport" 
-                :disabled="!importFile || isValidatingFile" 
-                class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer flex items-center gap-2 shadow-xs"
-              >
-                <div v-if="isValidatingFile" class="loader !w-3.5 !h-3.5"></div>
-                <span>{{ isValidatingFile ? 'Memvalidasi Berkas...' : 'Lanjutkan ke Pratinjau' }}</span>
-              </button>
-            </div>
           </div>
 
           <!-- Step 2 Content: Pratinjau & Validasi -->
@@ -1940,31 +1922,6 @@ const getRoleBadge = (roles) => {
                 Peringatan: Seluruh proses impor akan dibatalkan jika masih terdapat baris bergalat.
               </p>
             </div>
-
-            <!-- Modal Footer Step 2 -->
-            <div class="flex items-center justify-between pt-3 border-t border-brand-border">
-              <button 
-                type="button" 
-                @click="importStep = 1" 
-                class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
-              >
-                <ArrowLeft class="w-3.5 h-3.5" />
-                <span>Kembali / Ganti Berkas</span>
-              </button>
-
-              <button 
-                type="button" 
-                @click="handleExecuteImport" 
-                :disabled="validationResult.valid_rows === 0 || (!skipImportErrors && validationResult.invalid_rows > 0) || isExecutingImport" 
-                :class="[
-                  'px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark transition-colors flex items-center gap-2 shadow-xs',
-                  isExecutingImport || validationResult.valid_rows === 0 || (!skipImportErrors && validationResult.invalid_rows > 0) ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer'
-                ]"
-              >
-                <div v-if="isExecutingImport" class="loader !w-3.5 !h-3.5 border-2 border-white border-t-transparent animate-spin rounded-full"></div>
-                <span>{{ isExecutingImport ? 'Mendaftarkan Akun...' : 'Daftarkan ' + (skipImportErrors ? validationResult.valid_rows : validationResult.total_rows) + ' Akun' }}</span>
-              </button>
-            </div>
           </div>
 
           <!-- Step 3 Content: Laporan Hasil Impor -->
@@ -2012,19 +1969,66 @@ const getRoleBadge = (roles) => {
                 <li v-for="(errMsg, idx) in importResult.errors" :key="idx">{{ errMsg }}</li>
               </ul>
             </div>
-
-            <!-- Modal Footer Step 3 -->
-            <div class="pt-4 border-t border-brand-border">
-              <button 
-                type="button" 
-                @click="isImportModalOpen = false" 
-                class="px-5 py-2 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark cursor-pointer transition-colors shadow-xs"
-              >
-                Selesai & Lihat Data Pengguna
-              </button>
-            </div>
           </div>
         </div>
+
+        <template #footer>
+          <!-- Step 1 Footer -->
+          <div v-if="importStep === 1" class="flex items-center justify-end gap-2 w-full">
+            <button 
+              type="button" 
+              @click="isImportModalOpen = false" 
+              class="px-3.5 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
+            >
+              Batal
+            </button>
+            <button 
+              type="button" 
+              @click="handleValidateImport" 
+              :disabled="!importFile || isValidatingFile" 
+              class="px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark disabled:opacity-50 cursor-pointer flex items-center gap-2 shadow-xs"
+            >
+              <div v-if="isValidatingFile" class="loader !w-3.5 !h-3.5"></div>
+              <span>{{ isValidatingFile ? 'Memvalidasi Berkas...' : 'Lanjutkan ke Pratinjau' }}</span>
+            </button>
+          </div>
+
+          <!-- Step 2 Footer -->
+          <div v-else-if="importStep === 2 && validationResult" class="flex items-center justify-between w-full">
+            <button 
+              type="button" 
+              @click="importStep = 1" 
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-md border border-brand-border text-xs font-semibold text-brand-dark hover:bg-brand-cream cursor-pointer"
+            >
+              <ArrowLeft class="w-3.5 h-3.5" />
+              <span>Kembali / Ganti Berkas</span>
+            </button>
+
+            <button 
+              type="button" 
+              @click="handleExecuteImport" 
+              :disabled="validationResult.valid_rows === 0 || (!skipImportErrors && validationResult.invalid_rows > 0) || isExecutingImport" 
+              :class="[
+                'px-4 py-1.5 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark transition-colors flex items-center gap-2 shadow-xs',
+                isExecutingImport || validationResult.valid_rows === 0 || (!skipImportErrors && validationResult.invalid_rows > 0) ? 'opacity-50 cursor-not-allowed pointer-events-none' : 'cursor-pointer'
+              ]"
+            >
+              <div v-if="isExecutingImport" class="loader !w-3.5 !h-3.5 border-2 border-white border-t-transparent animate-spin rounded-full"></div>
+              <span>{{ isExecutingImport ? 'Mendaftarkan Akun...' : 'Daftarkan ' + (skipImportErrors ? validationResult.valid_rows : validationResult.total_rows) + ' Akun' }}</span>
+            </button>
+          </div>
+
+          <!-- Step 3 Footer -->
+          <div v-else-if="importStep === 3" class="flex items-center justify-end w-full">
+            <button 
+              type="button" 
+              @click="isImportModalOpen = false" 
+              class="px-5 py-2 rounded-md bg-brand-primary text-white text-xs font-semibold hover:bg-brand-dark cursor-pointer transition-colors shadow-xs"
+            >
+              Selesai & Lihat Data Pengguna
+            </button>
+          </div>
+        </template>
       </BaseModal>
 
   </AdminLayout>

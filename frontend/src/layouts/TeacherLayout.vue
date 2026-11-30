@@ -131,9 +131,9 @@ const assessmentNavItems = computed(() => {
   return items
 })
 
-const guideNavItems = [
-  { name: 'Panduan Alur Sistem', to: '/guide', icon: Compass },
-]
+// const guideNavItems = [
+//   { name: 'Panduan Alur Sistem', to: '/guide', icon: Compass },
+// ]
 
 const isItemActive = (path) => {
   if (path === '/teacher') return route.path === '/teacher'
@@ -302,7 +302,7 @@ const isItemActive = (path) => {
           </nav>
         </div>
 
-        <div>
+        <!-- <div>
           <span class="px-2.5 text-[10px] font-bold uppercase tracking-wider text-brand-muted">Bantuan & Alur</span>
           <nav class="mt-1.5 space-y-1">
             <button 
@@ -327,7 +327,7 @@ const isItemActive = (path) => {
               </span>
             </button>
           </nav>
-        </div>
+        </div> -->
       </div>
     </aside>
 

@@ -87,6 +87,7 @@ type ExamEventListItem struct {
 	AllocationsCount int       `json:"allocations_count"`
 	SchedulesCount   int       `json:"schedules_count"`
 	TargetClassNames []string  `json:"target_class_names"`
+	TargetClassIDs   []string  `json:"target_class_ids"`
 	CreatedAt        time.Time `json:"created_at"`
 	UpdatedAt        time.Time `json:"updated_at"`
 }
@@ -124,6 +125,7 @@ type CreateExamEventRequest struct {
 	ExamType         string   `json:"exam_type"`
 	StartDate        string   `json:"start_date"`
 	EndDate          string   `json:"end_date"`
+	Status           string   `json:"status,omitempty"`
 	Description      *string  `json:"description"`
 	ClassIDs         []string `json:"class_ids"`
 }
@@ -239,13 +241,14 @@ type ExamScheduleItem struct {
 	SubjectCode           string                   `json:"subject_code"`
 	BankSoalID            *string                  `json:"bank_soal_id"`
 	BankSoalTitle         *string                  `json:"bank_soal_title"`
-	BankSoalTeacherID     *string                  `json:"bank_soal_teacher_id,omitempty"`
-	BankSoalTeacherName   *string                  `json:"bank_soal_teacher_name,omitempty"`
-	BankSoalTotalQuestions int                     `json:"bank_soal_total_questions"`
+	BankSoalTeacherID       *string                  `json:"bank_soal_teacher_id,omitempty"`
+	BankSoalTeacherName     *string                  `json:"bank_soal_teacher_name,omitempty"`
+	BankSoalTeacherUserID   *string                  `json:"bank_soal_teacher_user_id,omitempty"`
+	BankSoalCreatedByUserID *string                  `json:"bank_soal_created_by_user_id,omitempty"`
+	BankSoalTotalQuestions  int                      `json:"bank_soal_total_questions"`
 	BankSoalEssayQuestions int                     `json:"bank_soal_essay_questions"`
 	ExamDate              string                   `json:"exam_date"` // YYYY-MM-DD
-	StartTime             string                   `json:"start_time"`
-	EndTime               string                   `json:"end_time"`
+	OrderIndex            int                      `json:"order_index"`
 	DurationMinutes       int                      `json:"duration_minutes"`
 	MinDurationMinutes    int                      `json:"min_duration_minutes"`
 	PassingGrade          float64                  `json:"passing_grade"`
@@ -257,6 +260,7 @@ type ExamScheduleItem struct {
 	Status                string                   `json:"status"` // draft, scheduled, ready, ongoing, completed
 	Instructions          *string                  `json:"instructions"`
 	RoomsAssignedCount    int                      `json:"rooms_assigned_count"`
+	StartedStudentsCount  int                      `json:"started_students_count"`
 	TargetClassNames      []string                 `json:"target_class_names"`
 	TargetClassIDs        []string                 `json:"target_class_ids"`
 	TargetClasses           []EventTargetClass        `json:"target_classes,omitempty"`
@@ -274,8 +278,7 @@ type CreateExamScheduleRequest struct {
 	ClassIDs           []string `json:"class_ids"`
 	BankSoalID         *string  `json:"bank_soal_id"`
 	ExamDate           string   `json:"exam_date"`
-	StartTime          string   `json:"start_time"`
-	EndTime            string   `json:"end_time"`
+	OrderIndex         int      `json:"order_index"`
 	DurationMinutes    int      `json:"duration_minutes"`
 	MinDurationMinutes int      `json:"min_duration_minutes"`
 	PassingGrade       float64  `json:"passing_grade"`
@@ -292,8 +295,7 @@ type UpdateExamScheduleRequest struct {
 	ClassIDs           []string `json:"class_ids"`
 	BankSoalID         *string  `json:"bank_soal_id"`
 	ExamDate           string   `json:"exam_date"`
-	StartTime          string   `json:"start_time"`
-	EndTime            string   `json:"end_time"`
+	OrderIndex         int      `json:"order_index"`
 	DurationMinutes    int      `json:"duration_minutes"`
 	MinDurationMinutes int      `json:"min_duration_minutes"`
 	PassingGrade       float64  `json:"passing_grade"`
@@ -317,6 +319,7 @@ type ExamScheduleRoomItem struct {
 	EventTitle        string     `json:"event_title"`
 	ScheduleDate      string     `json:"schedule_date"`
 	ExamDate          string     `json:"exam_date"`
+	OrderIndex        int        `json:"order_index"`
 	SubjectName       string     `json:"subject_name"`
 	SubjectCode       string     `json:"subject_code"`
 	TargetClasses     string     `json:"target_classes"`
@@ -335,6 +338,7 @@ type ExamScheduleRoomItem struct {
 	IsTokenReleased   bool       `json:"is_token_released"`
 	TokenReleasedAt   *time.Time `json:"token_released_at"`
 	RoomStatus        string     `json:"room_status"` // waiting, in_progress, completed
+	ScheduleStatus    string     `json:"schedule_status,omitempty"` // scheduled, ready, ongoing, completed
 	BAPNotes          *string    `json:"bap_notes"`
 	BAPSignedAt       *time.Time `json:"bap_signed_at"`
 	TotalAllocated    int        `json:"total_allocated"`
@@ -425,8 +429,12 @@ type StudentActiveExamCard struct {
 	SeatNumber         int     `json:"seat_number"`
 	IsEligibleNow      bool    `json:"is_eligible_now"`
 	EligibilityReason  string  `json:"eligibility_reason"`
-	AttemptStatus      string  `json:"attempt_status"`
-	TotalQuestions     int     `json:"total_questions"`
+	AttemptStatus      string   `json:"attempt_status"`
+	TotalQuestions     int      `json:"total_questions"`
+	ScheduleStatus     string   `json:"schedule_status"`
+	RoomStatus         string   `json:"room_status"`
+	Score              *float64 `json:"score,omitempty"`
+	SubmittedAt        *string  `json:"submitted_at,omitempty"`
 }
 
 type StudentVerifyTokenRequest struct {

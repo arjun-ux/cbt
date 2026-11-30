@@ -733,26 +733,11 @@ const handleExecuteImport = async () => {
         <div class="flex items-center gap-3">
           <div>
             <div class="flex items-center gap-2">
-              <span class="text-xs font-bold text-brand-dark">
-                {{ bankDetail?.subject_name }}
-              </span>
-              <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-semibold text-[10px] border border-brand-border">
-                {{ bankDetail?.subject_code || 'MAPEL' }}
-              </span>
-              <span
-                v-if="bankDetail?.class_name"
-                class="px-2 py-0.5 rounded bg-blue-50 text-blue-800 font-semibold text-[10px] border border-blue-200"
-              >
-                Kelas {{ bankDetail?.class_name }}
-              </span>
-              <span
-                v-else
-                class="px-2 py-0.5 rounded bg-brand-sand text-brand-muted font-medium text-[10px] border border-brand-border"
-              >
-                Semua Rombel
-              </span>
               <span class="px-2 py-0.5 rounded bg-emerald-50 text-emerald-800 text-[10px] font-semibold border border-emerald-200">
                 {{ questionStats.total }} Butir Soal
+              </span>
+              <span class="px-2 py-0.5 rounded bg-indigo-50 text-indigo-800 text-[10px] font-bold border border-indigo-200 font-mono">
+                Bobot: {{ bankDetail?.mc_weight ?? 100 }}% PG / {{ bankDetail?.essay_weight ?? 0 }}% Esai
               </span>
               <span
                 class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold border select-none"
@@ -857,11 +842,13 @@ const handleExecuteImport = async () => {
         </div>
 
         <div class="bg-brand-surface p-4 rounded-lg border border-brand-border shadow-xs">
-          <span class="text-[11px] font-semibold text-brand-muted">Komposisi Soal</span>
+          <span class="text-[11px] font-semibold text-brand-muted">Komposisi & Bobot Nilai</span>
           <p class="text-sm font-bold text-brand-dark mt-1">
             {{ questionStats.mcCount }} PG, {{ questionStats.essayCount }} Esai
           </p>
-          <p class="text-[10px] text-brand-muted">{{ questionStats.total }} Total Butir</p>
+          <p class="text-[10px] font-mono font-medium text-brand-primary">
+            Bobot: {{ bankDetail?.mc_weight ?? 100 }}% PG / {{ bankDetail?.essay_weight ?? 0 }}% Esai
+          </p>
         </div>
 
         <div class="bg-brand-surface p-4 rounded-lg border border-brand-border shadow-xs">

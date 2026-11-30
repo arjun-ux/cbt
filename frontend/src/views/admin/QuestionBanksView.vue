@@ -69,8 +69,11 @@ const bankForm = ref({
   id: '',
   title: '',
   subject_id: '',
+  grade_level: 7,
   teacher_id: '',
   description: '',
+  mc_weight: 100,
+  essay_weight: 0,
   status: 'draft',
   is_locked: false
 })
@@ -84,30 +87,6 @@ const titlePresets = [
   'Ulangan Harian'
 ]
 
-// Pengelompokan Mata Pelajaran berdasarkan Jenjang SMP
-const groupedSubjects = computed(() => {
-  const g7 = []
-  const g8 = []
-  const g9 = []
-  const other = []
-
-  subjects.value.forEach(s => {
-    const name = (s.name || '').toLowerCase()
-    const code = (s.code || '').toLowerCase()
-    if (name.includes('kelas 7') || code.endsWith('-7')) {
-      g7.push(s)
-    } else if (name.includes('kelas 8') || code.endsWith('-8')) {
-      g8.push(s)
-    } else if (name.includes('kelas 9') || code.endsWith('-9')) {
-      g9.push(s)
-    } else {
-      other.push(s)
-    }
-  })
-
-  return { g7, g8, g9, other }
-})
-
 // Auto format preset judul berdasarkan mapel yang dipilih
 const applyTitlePreset = (preset) => {
   const selectedSub = subjects.value.find(s => s.id === bankForm.value.subject_id)
@@ -118,7 +97,8 @@ const applyTitlePreset = (preset) => {
   cleanName = cleanName.replace(/Ilmu Pengetahuan Alam/i, 'IPA')
   cleanName = cleanName.replace(/Ilmu Pengetahuan Sosial/i, 'IPS')
 
-  bankForm.value.title = `${preset} ${cleanName}`.trim()
+  const gradeSuffix = bankForm.value.grade_level ? ` Kelas ${bankForm.value.grade_level}` : ''
+  bankForm.value.title = `${preset} ${cleanName}${gradeSuffix}`.trim()
 }
 
 const navigateToDetail = (bankId) => {
@@ -277,12 +257,16 @@ const openCreateModal = () => {
   if (subjects.value.length === 0) {
     fetchInitialData()
   }
+  const firstSub = subjects.value[0]
   bankForm.value = {
     id: '',
     title: '',
-    subject_id: subjects.value[0]?.id || '',
+    subject_id: firstSub?.id || '',
+    grade_level: firstSub?.grade_level || 7,
     teacher_id: '',
     description: '',
+    mc_weight: 100,
+    essay_weight: 0,
     status: 'draft',
     is_locked: false
   }
@@ -300,12 +284,36 @@ const openEditModal = (bank) => {
     id: bank.id,
     title: bank.title,
     subject_id: bank.subject_id,
+    grade_level: bank.grade_level || 7,
     teacher_id: bank.teacher_id || '',
     description: bank.description || '',
+    mc_weight: bank.mc_weight !== undefined ? Number(bank.mc_weight) : 100,
+    essay_weight: bank.essay_weight !== undefined ? Number(bank.essay_weight) : 0,
     status: bank.status || 'draft',
     is_locked: !!bank.is_locked
   }
   showBankModal.value = true
+}
+
+const handleSubjectChangeInForm = () => {
+  const match = subjects.value.find(s => s.id === bankForm.value.subject_id)
+  if (match && match.grade_level) {
+    bankForm.value.grade_level = match.grade_level
+  }
+}
+
+const handleMCWeightChange = () => {
+  const val = Number(bankForm.value.mc_weight)
+  if (!isNaN(val) && val >= 0 && val <= 100) {
+    bankForm.value.essay_weight = 100 - val
+  }
+}
+
+const handleEssayWeightChange = () => {
+  const val = Number(bankForm.value.essay_weight)
+  if (!isNaN(val) && val >= 0 && val <= 100) {
+    bankForm.value.mc_weight = 100 - val
+  }
 }
 
 // Simpan Bank Soal (Create / Update)
@@ -320,6 +328,13 @@ const handleSaveBank = async (andOpen = false) => {
     return
   }
 
+  const mcW = Number(bankForm.value.mc_weight) || 0
+  const essayW = Number(bankForm.value.essay_weight) || 0
+  if (mcW + essayW !== 100) {
+    toastStore.error('Validasi Bobot Nilai', `Total bobot Pilihan Ganda (${mcW}%) dan Esai (${essayW}%) harus tepat berjumlah 100%.`)
+    return
+  }
+
   isSavingBank.value = true
   try {
     const teacherIdPayload = isTeacherPortal.value
@@ -328,10 +343,13 @@ const handleSaveBank = async (andOpen = false) => {
 
     const payload = {
       subject_id: bankForm.value.subject_id,
-      class_id: null, // Di CBT murni, bank soal melekat pada mapel, bukan per rombel
+      grade_level: Number(bankForm.value.grade_level) || null,
+      class_id: null, // Di CBT murni, bank soal melekat pada mapel dan tingkat, bukan per rombel
       teacher_id: teacherIdPayload,
       title: bankForm.value.title.trim(),
       description: bankForm.value.description ? bankForm.value.description.trim() : null,
+      mc_weight: mcW,
+      essay_weight: essayW,
       status: bankForm.value.status || 'draft'
     }
 
@@ -653,10 +671,17 @@ const handleExportBank = async (bank) => {
                   </div>
                 </td>
 
-                <!-- Kolom Butir Pertanyaan -->
+                <!-- Kolom Butir Pertanyaan & Bobot -->
                 <td class="p-3 whitespace-nowrap text-center">
-                  <span class="font-semibold text-brand-dark">{{ bank.question_count || 0 }}</span>
-                  <span class="text-brand-muted text-[10px] ml-1">Soal</span>
+                  <div class="flex flex-col items-center">
+                    <div>
+                      <span class="font-semibold text-brand-dark">{{ bank.question_count || 0 }}</span>
+                      <span class="text-brand-muted text-[10px] ml-1">Soal</span>
+                    </div>
+                    <span class="text-[10px] font-mono text-brand-muted bg-brand-cream/60 px-1.5 py-0.5 rounded border border-brand-border/60 mt-0.5">
+                      {{ bank.mc_weight ?? 100 }}% PG / {{ bank.essay_weight ?? 0 }}% Esai
+                    </span>
+                  </div>
                 </td>
 
                 <!-- Kolom Tanggal Dibuat -->
@@ -759,6 +784,10 @@ const handleExportBank = async (bank) => {
                 <div class="flex items-center justify-between text-brand-muted">
                   <span>Jumlah Butir:</span>
                   <span class="font-medium text-brand-dark">{{ bank.question_count || 0 }} Soal</span>
+                </div>
+                <div class="flex items-center justify-between text-brand-muted">
+                  <span>Bobot Nilai:</span>
+                  <span class="font-mono font-medium text-brand-dark">{{ bank.mc_weight ?? 100 }}% PG / {{ bank.essay_weight ?? 0 }}% Esai</span>
                 </div>
                 <div class="flex items-center justify-between text-brand-muted">
                   <span>Penyusun:</span>
@@ -868,31 +897,34 @@ const handleExportBank = async (bank) => {
           </label>
           <select
             v-model="bankForm.subject_id"
+            @change="handleSubjectChangeInForm"
             required
             class="w-full px-3 py-2 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
           >
             <option value="" disabled>Pilih Mata Pelajaran...</option>
-            <optgroup label="Jenjang Kelas 7" v-if="groupedSubjects.g7.length > 0">
-              <option v-for="sub in groupedSubjects.g7" :key="sub.id" :value="sub.id">
-                {{ sub.name }} ({{ sub.code }})
-              </option>
-            </optgroup>
-            <optgroup label="Jenjang Kelas 8" v-if="groupedSubjects.g8.length > 0">
-              <option v-for="sub in groupedSubjects.g8" :key="sub.id" :value="sub.id">
-                {{ sub.name }} ({{ sub.code }})
-              </option>
-            </optgroup>
-            <optgroup label="Jenjang Kelas 9" v-if="groupedSubjects.g9.length > 0">
-              <option v-for="sub in groupedSubjects.g9" :key="sub.id" :value="sub.id">
-                {{ sub.name }} ({{ sub.code }})
-              </option>
-            </optgroup>
-            <optgroup label="Lainnya" v-if="groupedSubjects.other.length > 0">
-              <option v-for="sub in groupedSubjects.other" :key="sub.id" :value="sub.id">
-                {{ sub.name }} ({{ sub.code }})
-              </option>
-            </optgroup>
+            <option v-for="sub in subjects" :key="sub.id" :value="sub.id">
+              {{ sub.name }} ({{ sub.code }})
+            </option>
           </select>
+        </div>
+
+        <!-- Tingkat / Jenjang Sasaran Bank Soal -->
+        <div>
+          <label class="block font-semibold text-brand-dark mb-1">
+            Tingkat / Jenjang Sasaran <span class="text-red-500">*</span>
+          </label>
+          <select
+            v-model.number="bankForm.grade_level"
+            required
+            class="w-full px-3 py-2 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
+          >
+            <option :value="7">Tingkat 7 (Berlaku untuk Kelas 7A, 7B, dst.)</option>
+            <option :value="8">Tingkat 8 (Berlaku untuk Kelas 8A, 8B, dst.)</option>
+            <option :value="9">Tingkat 9 (Berlaku untuk Kelas 9A, 9B, dst.)</option>
+          </select>
+          <p class="text-[10px] text-brand-muted mt-1">
+            * Naskah bank soal ini berlaku untuk seluruh rombel kelas pada tingkatan yang sama.
+          </p>
         </div>
 
         <!-- 2. Judul Bank Soal & Preset Judul Cepat -->
@@ -947,6 +979,50 @@ const handleExportBank = async (bank) => {
             placeholder="Keterangan materi bab atau kompetensi yang diujikan..."
             class="w-full px-3 py-1.5 rounded-lg border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
           ></textarea>
+        </div>
+
+        <!-- 5. Konfigurasi Bobot Nilai Ujian: Pilihan Ganda & Esai -->
+        <div class="p-3 bg-brand-cream/30 rounded-lg border border-brand-border/80 space-y-2">
+          <div class="flex items-center justify-between">
+            <label class="block font-semibold text-brand-dark">
+              Bobot Nilai Ujian (%) <span class="text-red-500">*</span>
+            </label>
+            <span
+              class="text-[11px] font-bold px-2 py-0.5 rounded-full"
+              :class="(Number(bankForm.mc_weight) || 0) + (Number(bankForm.essay_weight) || 0) === 100 ? 'bg-emerald-100 text-emerald-800' : 'bg-red-100 text-red-800'"
+            >
+              Total: {{ (Number(bankForm.mc_weight) || 0) + (Number(bankForm.essay_weight) || 0) }}% (Wajib 100%)
+            </span>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <span class="block text-[11px] text-brand-muted mb-1 font-medium">Bobot Pilihan Ganda (%)</span>
+              <input
+                v-model.number="bankForm.mc_weight"
+                type="number"
+                min="0"
+                max="100"
+                step="5"
+                class="w-full px-3 py-1.5 rounded-lg border border-brand-border bg-white text-brand-dark font-mono font-semibold focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
+                @input="handleMCWeightChange"
+              />
+            </div>
+            <div>
+              <span class="block text-[11px] text-brand-muted mb-1 font-medium">Bobot Esai (%)</span>
+              <input
+                v-model.number="bankForm.essay_weight"
+                type="number"
+                min="0"
+                max="100"
+                step="5"
+                class="w-full px-3 py-1.5 rounded-lg border border-brand-border bg-white text-brand-dark font-mono font-semibold focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs"
+                @input="handleEssayWeightChange"
+              />
+            </div>
+          </div>
+          <p class="text-[10px] text-brand-muted">
+            Bobot nilai terikat langsung pada bank soal ini dan otomatis menjadi acuan rekapitulasi penilaian pada jadwal ujian.
+          </p>
         </div>
 
         <!-- 5. Status Bank Soal (Hanya Muncul saat Mode Edit) -->

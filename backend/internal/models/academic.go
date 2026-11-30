@@ -99,11 +99,12 @@ type EnrollStudentsRequest struct {
 
 // Subject merepresentasikan mata pelajaran ujian CBT
 type Subject struct {
-	ID        string    `json:"id"`
-	Code      string    `json:"code"`
-	Name      string    `json:"name"`
-	CreatedAt time.Time `json:"created_at"`
-	UpdatedAt time.Time `json:"updated_at"`
+	ID         string    `json:"id"`
+	Code       string    `json:"code"`
+	Name       string    `json:"name"`
+	GradeLevel *int      `json:"grade_level,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 type CreateSubjectRequest struct {
