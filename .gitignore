@@ -24,8 +24,6 @@ vendor/
 
 # Temporary & Upload files
 uploads/tmp_*
-uploads/lessons/*
-uploads/assignments/*
 backend/uploads/tmp_*
 backend/backend/uploads/tmp_*
 

@@ -8,7 +8,7 @@ const apiClient = axios.create({
 })
 
 apiClient.interceptors.request.use((config) => {
-  const token = localStorage.getItem('lms_token')
+  const token = localStorage.getItem('cbt_token')
   if (token) {
     config.headers.Authorization = `Bearer ${token}`
   }
@@ -21,8 +21,8 @@ apiClient.interceptors.response.use(
   (response) => response,
   (error) => {
     if (error.response && error.response.status === 401) {
-      localStorage.removeItem('lms_token')
-      localStorage.removeItem('lms_user')
+      localStorage.removeItem('cbt_token')
+      localStorage.removeItem('cbt_user')
       if (window.location.pathname !== '/login') {
         window.location.href = '/login'
       }

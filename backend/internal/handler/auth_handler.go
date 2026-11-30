@@ -5,9 +5,9 @@ import (
 	"errors"
 	"net/http"
 
-	"lms-backend/internal/middleware"
-	"lms-backend/internal/models"
-	"lms-backend/internal/service"
+	"cbt-backend/internal/middleware"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/service"
 )
 
 type AuthHandler struct {

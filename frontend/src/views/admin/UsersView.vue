@@ -1638,7 +1638,7 @@ const getRoleBadge = (roles) => {
           <input type="radio" value="active" v-model="batchTargetStatus" class="text-brand-primary accent-brand-primary" />
           <div>
             <p class="font-bold text-brand-dark">Aktif</p>
-            <p class="text-[10px] text-brand-muted">Pengguna dapat masuk dan menggunakan seluruh fitur LMS.</p>
+            <p class="text-[10px] text-brand-muted">Pengguna dapat masuk dan menggunakan seluruh fitur ujian CBT.</p>
           </div>
         </label>
 

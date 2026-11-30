@@ -1,6 +1,6 @@
 @echo off
 echo =================================================================
-echo        LMS DATABASE SEED CLEAR ^& CLEAN RUNNER
+echo        CBT DATABASE SEED CLEAR ^& CLEAN RUNNER
 echo =================================================================
 echo Membersihkan seluruh data lama dan menginisialisasi ulang...
 echo.
@@ -14,7 +14,7 @@ if exist "seed.exe" (
 
 if %ERRORLEVEL% EQU 0 (
     echo.
-    echo [SUKSES] Database LMS berhasil di-reset dan di-seed bersih!
+    echo [SUKSES] Database CBT berhasil di-reset dan di-seed bersih!
 ) else (
     echo.
     echo [ERROR] Terjadi kegagalan saat proses seed database.

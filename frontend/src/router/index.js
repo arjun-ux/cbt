@@ -183,22 +183,6 @@ const routes = [
     redirect: '/guide'
   },
   {
-    path: '/admin/courses',
-    redirect: '/admin/exam-center'
-  },
-  {
-    path: '/teacher/courses',
-    redirect: '/teacher'
-  },
-  {
-    path: '/admin/gradebook',
-    redirect: '/admin/exam-grading'
-  },
-  {
-    path: '/teacher/gradebook',
-    redirect: '/teacher/grading'
-  },
-  {
     path: '/:pathMatch(.*)*',
     redirect: '/dashboard'
   }

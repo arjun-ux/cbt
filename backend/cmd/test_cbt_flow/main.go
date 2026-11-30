@@ -7,9 +7,9 @@ import (
 	"os"
 	"path/filepath"
 
-	"lms-backend/internal/database"
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
+	"cbt-backend/internal/database"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
 )
 
 func main() {

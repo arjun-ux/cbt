@@ -11,8 +11,8 @@ import (
 
 	"golang.org/x/crypto/bcrypt"
 
-	"lms-backend/internal/config"
-	"lms-backend/internal/database"
+	"cbt-backend/internal/config"
+	"cbt-backend/internal/database"
 )
 
 func main() {
@@ -81,7 +81,6 @@ func runSQLite(ctx context.Context, cfg *config.Config, dbDir string, isFresh bo
 	if isFresh {
 		dropQuery := `
 			PRAGMA foreign_keys = OFF;
-			DROP TABLE IF EXISTS student_exam_answers;
 			DROP TABLE IF EXISTS student_exam_attempts;
 			DROP TABLE IF EXISTS exam_schedule_rooms;
 			DROP TABLE IF EXISTS exam_schedule_classes;
@@ -188,8 +187,6 @@ func findUploadsDir(dbDir string) string {
 func cleanUploadsDir(uploadsDir string) error {
 	tmpDirs := []string{
 		filepath.Join(uploadsDir, "tmp_import"),
-		filepath.Join(uploadsDir, "assignments"),
-		filepath.Join(uploadsDir, "lessons"),
 	}
 
 	for _, dir := range tmpDirs {

@@ -81,16 +81,16 @@ type TeacherOption struct {
 
 // ClassStudent merepresentasikan penempatan siswa di rombel
 type ClassStudent struct {
-	ID             string     `json:"id"`
-	ClassID        string     `json:"class_id"`
-	StudentID      string     `json:"student_id"`
-	AcademicStatus string     `json:"academic_status"` // active, graduated, transferred
-	EnrolledAt     time.Time  `json:"enrolled_at"`
-	Notes          string     `json:"notes,omitempty"`
-	StudentName    string     `json:"student_name,omitempty"`
-	StudentNISN    string     `json:"student_nisn,omitempty"`
-	Gender         string     `json:"gender,omitempty"`
-	GradeLevel     int        `json:"grade_level,omitempty"`
+	ID             string    `json:"id"`
+	ClassID        string    `json:"class_id"`
+	StudentID      string    `json:"student_id"`
+	AcademicStatus string    `json:"academic_status"` // active, graduated, transferred
+	EnrolledAt     time.Time `json:"enrolled_at"`
+	Notes          string    `json:"notes,omitempty"`
+	StudentName    string    `json:"student_name,omitempty"`
+	StudentNISN    string    `json:"student_nisn,omitempty"`
+	Gender         string    `json:"gender,omitempty"`
+	GradeLevel     int       `json:"grade_level,omitempty"`
 }
 
 type EnrollStudentsRequest struct {

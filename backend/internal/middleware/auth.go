@@ -6,9 +6,9 @@ import (
 	"net/http"
 	"strings"
 
+	"cbt-backend/internal/config"
+	"cbt-backend/internal/models"
 	"github.com/golang-jwt/jwt/v5"
-	"lms-backend/internal/config"
-	"lms-backend/internal/models"
 )
 
 type contextKey string

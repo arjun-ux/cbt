@@ -1,4 +1,4 @@
-module lms-backend
+module cbt-backend
 
 go 1.27.1
 

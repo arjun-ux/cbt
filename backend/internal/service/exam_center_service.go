@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
 )
 
 type ExamCenterService struct {
@@ -575,7 +575,3 @@ func (s *ExamCenterService) ReportStudentViolationLock(ctx context.Context, atte
 	}
 	return s.repo.ReportStudentViolationLock(ctx, attemptID, studentID, req)
 }
-
-
-
-

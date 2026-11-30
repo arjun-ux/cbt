@@ -5,9 +5,9 @@ export const uploadApi = {
   /**
    * Mengunggah berkas gambar ke server (otomatis dikonversi ke WebP untuk efisiensi bandwidth)
    * @param {File|Blob} file Berkas gambar yang dipilih atau dari clipboard
-   * @param {string} category Kategori subdirektori penyimpanan (default: 'lessons')
+   * @param {string} category Kategori subdirektori penyimpanan (default: 'questions')
    */
-  async uploadImage(file, category = 'lessons') {
+  async uploadImage(file, category = 'questions') {
     const optimizedFile = await optimizeImageToWebP(file)
     const formData = new FormData()
     formData.append('image', optimizedFile)

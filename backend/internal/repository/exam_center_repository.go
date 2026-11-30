@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"lms-backend/internal/database"
-	"lms-backend/internal/models"
+	"cbt-backend/internal/database"
+	"cbt-backend/internal/models"
 
 	"github.com/google/uuid"
 )

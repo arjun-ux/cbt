@@ -14,8 +14,8 @@ import (
 
 	"github.com/google/uuid"
 
-	"lms-backend/internal/database"
-	"lms-backend/internal/models"
+	"cbt-backend/internal/database"
+	"cbt-backend/internal/models"
 )
 
 var assessmentMediaRegex = regexp.MustCompile(`/uploads/(questions|audio|lessons)/([a-zA-Z0-9_\-\.]+)`)

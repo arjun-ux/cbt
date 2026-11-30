@@ -6,12 +6,12 @@ import (
 	"fmt"
 	"time"
 
+	"cbt-backend/internal/config"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
 	"github.com/golang-jwt/jwt/v5"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
-	"lms-backend/internal/config"
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
 )
 
 var (
@@ -90,7 +90,7 @@ func (s *AuthService) Login(ctx context.Context, req models.LoginRequest) (*mode
 			ExpiresAt: jwt.NewNumericDate(expiresAt),
 			IssuedAt:  jwt.NewNumericDate(time.Now()),
 			NotBefore: jwt.NewNumericDate(time.Now()),
-			Issuer:    "lms-platform",
+			Issuer:    "cbt-platform",
 			Subject:   user.ID.String(),
 		},
 	}

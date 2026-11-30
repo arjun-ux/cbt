@@ -9,8 +9,8 @@ import (
 	"path/filepath"
 	"strings"
 
+	"cbt-backend/internal/models"
 	"github.com/google/uuid"
-	"lms-backend/internal/models"
 )
 
 type UploadHandler struct {
@@ -87,17 +87,16 @@ func (h *UploadHandler) UploadImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	// 4. Tentukan Subdirektori Sasaran (default: 'lessons')
+	// 4. Tentukan Subdirektori Sasaran (default: 'questions')
 	category := r.URL.Query().Get("category")
 	allowedCategories := map[string]bool{
-		"lessons":     true,
-		"questions":   true,
-		"assignments": true,
-		"branding":    true,
-		"school":      true,
+		"questions": true,
+		"audio":     true,
+		"branding":  true,
+		"school":    true,
 	}
 	if !allowedCategories[category] {
-		category = "lessons"
+		category = "questions"
 	}
 
 	targetDir := filepath.Join(h.uploadDir, category)

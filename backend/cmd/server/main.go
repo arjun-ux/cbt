@@ -16,13 +16,13 @@ import (
 	chimw "github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/cors"
 
-	"lms-backend/internal/config"
-	"lms-backend/internal/database"
-	"lms-backend/internal/handler"
-	"lms-backend/internal/middleware"
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
-	"lms-backend/internal/service"
+	"cbt-backend/internal/config"
+	"cbt-backend/internal/database"
+	"cbt-backend/internal/handler"
+	"cbt-backend/internal/middleware"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
+	"cbt-backend/internal/service"
 )
 
 func main() {

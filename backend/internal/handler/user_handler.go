@@ -6,11 +6,11 @@ import (
 	"net/http"
 	"strconv"
 
+	"cbt-backend/internal/middleware"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/service"
 	"github.com/go-chi/chi/v5"
 	"github.com/google/uuid"
-	"lms-backend/internal/middleware"
-	"lms-backend/internal/models"
-	"lms-backend/internal/service"
 )
 
 type UserHandler struct {

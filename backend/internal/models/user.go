@@ -41,16 +41,16 @@ type TeacherProfile struct {
 }
 
 type StudentProfile struct {
-	ID                uuid.UUID  `json:"id"`
-	UserID            uuid.UUID  `json:"user_id"`
-	StudentNumber     *string    `json:"student_number,omitempty"`
-	Gender            *string    `json:"gender,omitempty"`
-	BirthDate         *string    `json:"birth_date,omitempty"`
-	Address           *string    `json:"address,omitempty"`
-	CurrentGradeLevel int        `json:"current_grade_level"`
-	ClassName         *string    `json:"class_name,omitempty"` // Rombel aktif jika terdaftar
-	CreatedAt         time.Time  `json:"created_at"`
-	UpdatedAt         time.Time  `json:"updated_at"`
+	ID                uuid.UUID `json:"id"`
+	UserID            uuid.UUID `json:"user_id"`
+	StudentNumber     *string   `json:"student_number,omitempty"`
+	Gender            *string   `json:"gender,omitempty"`
+	BirthDate         *string   `json:"birth_date,omitempty"`
+	Address           *string   `json:"address,omitempty"`
+	CurrentGradeLevel int       `json:"current_grade_level"`
+	ClassName         *string   `json:"class_name,omitempty"` // Rombel aktif jika terdaftar
+	CreatedAt         time.Time `json:"created_at"`
+	UpdatedAt         time.Time `json:"updated_at"`
 }
 
 type UserDetail struct {
@@ -68,26 +68,26 @@ type UserListItem struct {
 	Phone             *string    `json:"phone,omitempty"`
 	Status            string     `json:"status"`
 	Roles             []string   `json:"roles"`
-	IdentifierNumber  *string    `json:"identifier_number,omitempty"` // NIP atau NISN
-	Specialization    *string    `json:"specialization,omitempty"`    // Untuk guru
+	IdentifierNumber  *string    `json:"identifier_number,omitempty"`   // NIP atau NISN
+	Specialization    *string    `json:"specialization,omitempty"`      // Untuk guru
 	CurrentGradeLevel *int       `json:"current_grade_level,omitempty"` // Untuk siswa
-	ClassName         *string    `json:"class_name,omitempty"`        // Nama rombel aktif (misal: "9A")
+	ClassName         *string    `json:"class_name,omitempty"`          // Nama rombel aktif (misal: "9A")
 	LastLoginAt       *time.Time `json:"last_login_at,omitempty"`
 	CreatedAt         time.Time  `json:"created_at"`
 }
 
 type CreateUserRequest struct {
-	Username          string  `json:"username"`
-	Email             *string `json:"email,omitempty"`
-	Password          string  `json:"password"`
-	FullName          string  `json:"full_name"`
-	Phone             *string `json:"phone,omitempty"`
-	Role              string  `json:"role"` // 'super_admin', 'admin', 'teacher', 'student'
-	
+	Username string  `json:"username"`
+	Email    *string `json:"email,omitempty"`
+	Password string  `json:"password"`
+	FullName string  `json:"full_name"`
+	Phone    *string `json:"phone,omitempty"`
+	Role     string  `json:"role"` // 'super_admin', 'admin', 'teacher', 'student'
+
 	// Khusus Guru
-	EmployeeNumber    *string `json:"employee_number,omitempty"` // NIP
-	Specialization    *string `json:"specialization,omitempty"`
-	Bio               *string `json:"bio,omitempty"`
+	EmployeeNumber *string `json:"employee_number,omitempty"` // NIP
+	Specialization *string `json:"specialization,omitempty"`
+	Bio            *string `json:"bio,omitempty"`
 
 	// Khusus Siswa
 	StudentNumber     *string `json:"student_number,omitempty"` // NISN
@@ -99,17 +99,17 @@ type CreateUserRequest struct {
 }
 
 type UpdateUserRequest struct {
-	FullName          string  `json:"full_name"`
-	Username          *string `json:"username,omitempty"`
-	Email             *string `json:"email,omitempty"`
-	Phone             *string `json:"phone,omitempty"`
-	Status            string  `json:"status"` // 'active', 'inactive', 'suspended'
-	Password          *string `json:"password,omitempty"` // Optional new password
+	FullName string  `json:"full_name"`
+	Username *string `json:"username,omitempty"`
+	Email    *string `json:"email,omitempty"`
+	Phone    *string `json:"phone,omitempty"`
+	Status   string  `json:"status"`             // 'active', 'inactive', 'suspended'
+	Password *string `json:"password,omitempty"` // Optional new password
 
 	// Khusus Guru
-	EmployeeNumber    *string `json:"employee_number,omitempty"`
-	Specialization    *string `json:"specialization,omitempty"`
-	Bio               *string `json:"bio,omitempty"`
+	EmployeeNumber *string `json:"employee_number,omitempty"`
+	Specialization *string `json:"specialization,omitempty"`
+	Bio            *string `json:"bio,omitempty"`
 
 	// Khusus Siswa
 	StudentNumber     *string `json:"student_number,omitempty"`
@@ -135,7 +135,7 @@ type ImportUserRow struct {
 	Email             *string  `json:"email,omitempty"`
 	Password          string   `json:"password,omitempty"`
 	Phone             *string  `json:"phone,omitempty"`
-	Role              string   `json:"role"` // 'student' or 'teacher'
+	Role              string   `json:"role"`                      // 'student' or 'teacher'
 	EmployeeNumber    *string  `json:"employee_number,omitempty"` // NIP
 	Specialization    *string  `json:"specialization,omitempty"`
 	StudentNumber     *string  `json:"student_number,omitempty"` // NISN

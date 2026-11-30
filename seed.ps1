@@ -1,6 +1,6 @@
-# Script PowerShell untuk Reset & Seed Database LMS (Clear and Clean)
+# Script PowerShell untuk Reset & Seed Database CBT (Clear and Clean)
 Write-Host "=================================================================" -ForegroundColor Cyan
-Write-Host "        LMS DATABASE SEED CLEAR & CLEAN RUNNER                   " -ForegroundColor Cyan
+Write-Host "        CBT DATABASE SEED CLEAR & CLEAN RUNNER                   " -ForegroundColor Cyan
 Write-Host "=================================================================" -ForegroundColor Cyan
 Write-Host "Membersihkan skema lama dan menginisialisasi ulang database...`n" -ForegroundColor Yellow
 
@@ -16,7 +16,7 @@ try {
     }
 
     if ($LASTEXITCODE -eq 0) {
-        Write-Host "`n[SUKSES] Database LMS berhasil di-reset dan di-seed bersih!" -ForegroundColor Green
+        Write-Host "`n[SUKSES] Database CBT berhasil di-reset dan di-seed bersih!" -ForegroundColor Green
     } else {
         Write-Host "`n[GAGAL] Terjadi kesalahan saat proses seed database." -ForegroundColor Red
     }

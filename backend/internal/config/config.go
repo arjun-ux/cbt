@@ -1,6 +1,7 @@
 package config
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 
@@ -40,12 +41,17 @@ func LoadConfig() (*Config, error) {
 		}
 	}
 
+	appSecret := os.Getenv("APP_SECRET")
+	if appSecret == "" {
+		return nil, fmt.Errorf("APP_SECRET wajib disetel di berkas .env atau variabel lingkungan")
+	}
+
 	rawDBPath := getEnv("DB_PATH", "database/cbt.db")
 	resolvedDBPath := resolveProjectRelativePath(rawDBPath)
 
 	cfg := &Config{
 		AppPort:              getEnv("APP_PORT", "8080"),
-		AppSecret:            getEnv("APP_SECRET", "default_secret_lms_super_secure_key_2026"),
+		AppSecret:            appSecret,
 		DBDriver:             getEnv("DB_DRIVER", "sqlite"),
 		DBPath:               resolvedDBPath,
 		DefaultAdminEmail:    getEnv("DEFAULT_ADMIN_EMAIL", "admin@cbt.sch.id"),

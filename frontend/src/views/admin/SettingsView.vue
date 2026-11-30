@@ -35,7 +35,7 @@ const form = ref({
   exam_committee_name: '',
   exam_committee_nip: '',
   city_sign: '',
-  app_name: 'EduPlatform LMS',
+  app_name: 'CBT School',
   app_slogan: 'Sistem Pembelajaran & Ujian Berbasis Komputer'
 })
 
@@ -75,7 +75,7 @@ const fetchSettings = async () => {
         exam_committee_name: data.exam_committee_name || '',
         exam_committee_nip: data.exam_committee_nip || '',
         city_sign: data.city_sign || '',
-        app_name: data.app_name || 'EduPlatform LMS',
+        app_name: data.app_name || 'CBT School',
         app_slogan: data.app_slogan || 'Sistem Pembelajaran & Ujian Berbasis Komputer'
       }
     }
@@ -318,7 +318,7 @@ onMounted(() => {
                 : 'border-transparent text-brand-muted hover:text-brand-dark hover:border-brand-border'
             ]"
           >
-            3. Identitas Aplikasi LMS
+            3. Identitas Aplikasi CBT
           </button>
         </div>
 
@@ -598,17 +598,17 @@ onMounted(() => {
           </div>
         </div>
 
-        <!-- Form Tab 3: Identitas Aplikasi LMS -->
+        <!-- Form Tab 3: Identitas Aplikasi CBT -->
         <div v-else-if="activeTab === 'app'" class="bg-brand-surface border border-brand-border rounded-lg p-5 space-y-4 text-xs">
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
               <label class="block font-semibold text-brand-dark mb-1">
-                Nama Aplikasi LMS
+                Nama Aplikasi CBT
               </label>
               <input
                 type="text"
                 v-model="form.app_name"
-                placeholder="EduPlatform LMS"
+                placeholder="CBT School"
                 class="w-full px-3 py-2 rounded border border-brand-border bg-white text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none"
               />
               <span class="text-[10px] text-brand-muted mt-1 block">Tampil pada header antarmuka sistem dan title bar peramban.</span>

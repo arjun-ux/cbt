@@ -302,7 +302,7 @@ export function renderMathAndText(text, options = {}) {
 }
 
 /**
- * Render konten materi pembelajaran kursus dengan dukungan KaTeX dan aksara Arab otomatis
+ * Render konten soal ujian dengan dukungan KaTeX dan aksara Arab otomatis
  */
 export function renderCourseContent(text) {
   return renderMathAndText(text, { enableArabic: true })

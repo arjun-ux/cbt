@@ -27,7 +27,7 @@ const currentLayout = computed(() => {
 const activeTab = ref('all') // 'all' | 'pipeline' | 'admin' | 'teacher' | 'faq'
 const searchQuery = ref('')
 
-// Data 8 Modul Sistem Lengkap & Terkini
+// Data 6 Modul Sistem CBT yang aktif
 const systemModules = [
   {
     id: 'users',
@@ -89,47 +89,13 @@ const systemModules = [
     ]
   },
   {
-    id: 'courses',
-    number: '03',
-    roleTag: 'Guru & Administrator',
-    roleBadgeClass: 'bg-purple-100 text-purple-800 border-purple-200',
-    title: 'Kursus, Silabus & Materi Pembelajaran',
-    route: '/admin/courses',
-    summary: 'Ruang belajar daring per mata pelajaran dan rombel: susun silabus bab, materi interaktif, dan kuis.',
-    purpose: 'Menyediakan bahan ajar digital terstruktur yang dapat dibaca dan dipelajari oleh siswa di rombel terkait.',
-    prerequisites: 'Rombel kelas sudah dibentuk dan guru pengampu mata pelajaran telah terdaftar.',
-    workflowSteps: [
-      {
-        title: 'Pembuatan Kursus Mata Pelajaran',
-        desc: 'Admin atau Guru membuat kursus dengan memilih mata pelajaran, rombel sasaran, dan guru pengampu. Siswa rombel otomatis terdaftar.'
-      },
-      {
-        title: 'Penyusunan Bab Silabus',
-        desc: 'Di halaman detail kursus, buat struktur Bab (contoh: Bab 1 Bilangan Bulat, Bab 2 Aljabar) untuk mengelompokkan materi.'
-      },
-      {
-        title: 'Penulisan Materi Pembelajaran Luas',
-        desc: 'Gunakan editor materi untuk menulis penjelasan. Teks Arab otomatis diformat font Amiri dan BiDi, rumus matematika didukung penuh oleh KaTeX ($...$), serta dapat disisipkan gambar dan video.'
-      },
-      {
-        title: 'Penetapan Materi Wajib',
-        desc: 'Aktifkan tanda "Materi Wajib" agar siswa diharuskan membuka materi ini untuk melengkapi syarat tuntas kompetensi.'
-      }
-    ],
-    rules: [
-      'Siswa hanya dapat mengakses kursus yang ditugaskan untuk rombel kelasnya.',
-      'Guru pengampu memiliki hak penuh mengedit materi dan silabus pada kursus yang diampunya.',
-      'Materi yang dihapus akan menghapus lampiran dokumen terkait secara permanen.'
-    ]
-  },
-  {
     id: 'question-banks',
-    number: '04',
+    number: '03',
     roleTag: 'Guru, Admin & Panitia',
     roleBadgeClass: 'bg-amber-100 text-amber-800 border-amber-200',
     title: 'Bank Soal Terpusat & Impor/Ekspor',
     route: '/admin/question-banks',
-    summary: 'Gudang penyimpanan butir soal terstandarisasi untuk kuis harian kelas dan ujian sekolah bersama.',
+    summary: 'Gudang penyimpanan butir soal terstandarisasi untuk naskah ujian PTS, PAS, PAT, dan US sekolah.',
     purpose: 'Menyusun naskah soal berkualitas (Pilihan Ganda & Esai) yang dapat digunakan berulang kali tanpa input ulang.',
     prerequisites: 'Mata pelajaran telah terdaftar di sistem.',
     workflowSteps: [
@@ -157,41 +123,8 @@ const systemModules = [
     ]
   },
   {
-    id: 'assessment-link',
-    number: '05',
-    roleTag: 'Guru & Panitia Ujian',
-    roleBadgeClass: 'bg-indigo-100 text-indigo-800 border-indigo-200',
-    title: 'Penautan Soal ke Kuis & Asesmen Kelas',
-    route: '/admin/courses',
-    summary: 'Pemanfaatan butir soal dari Bank Soal ke dalam Kuis Kelas Harian maupun Ujian Formatif.',
-    purpose: 'Mengevaluasi capaian belajar siswa secara otomatis dengan koreksi mandiri dan pembobotan nilai.',
-    prerequisites: 'Butir pertanyaan telah siap di dalam Bank Soal mata pelajaran.',
-    workflowSteps: [
-      {
-        title: 'Pembuatan Kuis Harian di Kursus',
-        desc: 'Buka kursus kelas, buat kuis pada bab tertentu, tentukan batas waktu pengerjaan dan durasi menit.'
-      },
-      {
-        title: 'Penautan Butir Soal dari Bank Soal',
-        desc: 'Klik tombol kelola soal pada kuis, pilih bank soal yang relevan, lalu pilih nomor-nomor soal yang ingin diujikan beserta poinnya.'
-      },
-      {
-        title: 'Pengerjaan CBT oleh Siswa',
-        desc: 'Siswa mengerjakan kuis melalui antarmuka ujian online dengan timer hitung mundur dan penyimpanan jawaban otomatis.'
-      },
-      {
-        title: 'Penerbitan Nilai ke Buku Nilai (Gradebook)',
-        desc: 'Soal pilihan ganda dinilai otomatis oleh sistem. Nilai langsung masuk ke komponen kuis di buku nilai kelas.'
-      }
-    ],
-    rules: [
-      'Ketika soal ditautkan ke kuis, sistem membuat salinan aman (snapshot). Jika bank soal diedit di kemudian hari, naskah kuis yang telah dikerjakan siswa tidak berubah.',
-      'Ujian Bersama Sekolah (PAS/PAT/US) menggunakan master bank soal sekolah yang didistribusikan ke seluruh rombel paralel oleh Panitia Ujian.'
-    ]
-  },
-  {
     id: 'exam-center',
-    number: '06',
+    number: '04',
     roleTag: 'Administrator & Panitia Ujian',
     roleBadgeClass: 'bg-rose-100 text-rose-800 border-rose-200',
     title: 'Pusat Ujian Sekolah 2.0 (School Exam Center)',
@@ -229,7 +162,7 @@ const systemModules = [
   },
   {
     id: 'exam-print',
-    number: '07',
+    number: '05',
     roleTag: 'Administrator & Panitia Ujian',
     roleBadgeClass: 'bg-teal-100 text-teal-800 border-teal-200',
     title: 'Studio Cetak Administrasi Ujian Resmi',
@@ -268,7 +201,7 @@ const systemModules = [
   },
   {
     id: 'settings',
-    number: '08',
+    number: '06',
     roleTag: 'Administrator',
     roleBadgeClass: 'bg-slate-100 text-slate-800 border-slate-200',
     title: 'Pengaturan Sistem & Profil Sekolah',
@@ -298,7 +231,7 @@ const systemModules = [
   }
 ]
 
-// Pipeline 7 Tahap Rantai Dependensi Alur Sistem
+// Pipeline 6 Tahap Rantai Dependensi Alur Sistem
 const pipelineStages = [
   {
     step: '1',
@@ -326,22 +259,14 @@ const pipelineStages = [
   },
   {
     step: '4',
-    name: 'Kursus & Silabus',
-    subtext: 'Mata Pelajaran & Materi',
-    desc: 'Wadah pembelajaran per rombel untuk menyajikan bab, modul teks, KaTeX, dan Arab.',
-    module: 'Kursus dan Mapel',
-    link: '/admin/courses'
-  },
-  {
-    step: '5',
-    name: 'Bank Soal & Asesmen',
-    subtext: 'Gudang Soal, Kuis & Ujian',
-    desc: 'Repositori soal PG/Esai yang ditautkan ke Kuis Harian guru serta naskah PTS/PAS sekolah.',
+    name: 'Bank Soal & Naskah Ujian',
+    subtext: 'Gudang Soal PG & Esai',
+    desc: 'Repositori soal PG/Esai yang menjadi naskah ujian PTS, PAS, PAT, dan US sekolah.',
     module: 'Bank Soal',
     link: '/admin/question-banks'
   },
   {
-    step: '6',
+    step: '5',
     name: 'Pusat Ujian (Exam Center 2.0)',
     subtext: 'Jadwal, Pengawas & Meja Silang',
     desc: 'Penyelenggaraan ujian semester atau asesmen sekolah dengan sistem silang rombel, durasi minimal, dan tab mandiri pengawas.',
@@ -349,7 +274,7 @@ const pipelineStages = [
     link: '/admin/exam-center'
   },
   {
-    step: '7',
+    step: '6',
     name: 'Studio Cetak Administrasi',
     subtext: '5 Berkas Dokumen Resmi Siap Cetak',
     desc: 'Pencetakan Kartu Peserta (8/A4), Label Meja, Presensi Siswa, BAP, dan Daftar Hadir Pengawas Sepekan berbasis native vector print.',
@@ -358,7 +283,7 @@ const pipelineStages = [
   }
 ]
 
-// Checklist Berdasarkan Peran: Administrator (7 Langkah)
+// Checklist Berdasarkan Peran: Administrator (6 Langkah)
 const adminChecklist = [
   {
     step: 1,
@@ -383,27 +308,20 @@ const adminChecklist = [
   },
   {
     step: 4,
-    title: 'Buat Kursus Mata Pelajaran Rombel',
-    desc: 'Masuk ke menu Kursus, pasangkan mata pelajaran, kelas rombel sasaran, dan guru pengampu yang bertugas.',
-    actionLabel: 'Buka Kursus',
-    to: '/admin/courses'
-  },
-  {
-    step: 5,
     title: 'Susun Master Bank Soal Terpusat',
-    desc: 'Pastikan guru atau panitia telah mengisi naskah soal PG dan Esai di Bank Soal terpusat untuk keperluan asesmen.',
+    desc: 'Pastikan guru atau panitia telah mengisi naskah soal PG dan Esai di Bank Soal terpusat untuk keperluan ujian.',
     actionLabel: 'Buka Bank Soal',
     to: '/admin/question-banks'
   },
   {
-    step: 6,
+    step: 5,
     title: 'Kelola Ujian Sekolah di Exam Center 2.0',
     desc: 'Buat event ujian PTS/PAS, lakukan plotting silang rombel meja lab, buat jadwal mapel berdurasi minimal, dan tugaskan pengawas ruangan di tab mandiri.',
     actionLabel: 'Buka Pusat Ujian',
     to: '/admin/exam-center'
   },
   {
-    step: 7,
+    step: 6,
     title: 'Cetak Berkas Administrasi Resmi di Studio Cetak',
     desc: 'Buka menu Cetak Administrasi untuk mencetak Kartu Peserta (8/A4), Label Meja Komputer, Presensi Fisik Siswa, BAP, dan Daftar Hadir Pengawas Sepekan.',
     actionLabel: 'Buka Cetak Administrasi',
@@ -482,24 +400,12 @@ const faqs = [
     a: 'Buka menu Pusat Ujian, masuk ke detail event, lalu buka tab "Pengawas". Centang kotak baris (checkbox) pada penugasan ruang/sesi yang diinginkan, lalu gunakan tombol "Tugaskan Pengawas" di pojok kanan atas untuk penugasan massal (batch assign) dalam sekali aksi.'
   },
   {
-    q: 'Mengapa nama guru atau rombel tidak muncul saat saya ingin membuat kursus?',
-    a: 'Nama guru hanya muncul jika akun guru tersebut telah didaftarkan di menu Pengguna dengan peran Guru. Nama rombel hanya muncul jika rombel telah dibuat di menu Struktur Akademik pada Tahun Ajaran dan Semester yang berstatus Aktif.'
-  },
-  {
-    q: 'Apa perbedaan mendasar antara Bank Soal dan Kuis?',
-    a: 'Bank Soal adalah repositori atau gudang naskah butir soal (satu tempat untuk menyimpan ratusan soal). Kuis adalah kegiatan ujian nyata di dalam kursus yang memiliki durasi waktu, batas pengerjaan, dan diikuti oleh siswa di rombel tertentu dengan mengambil soal dari Bank Soal.'
-  },
-  {
     q: 'Bagaimana cara menulis soal dengan rumus matematika, fisika, atau kimia?',
     a: 'Apit rumus menggunakan tanda dollar ($). Contohnya: ketik $f(x) = ax^2 + bx + c$ untuk rumus sebaris (inline), atau gunakan blok $$...$$ untuk rumus tengah yang terisolasi. Anda juga dapat menggunakan tombol pintasan rumus KaTeX di toolbar editor.'
   },
   {
     q: 'Bagaimana cara menulis soal bahasa Arab atau ayat Al-Quran?',
     a: 'Anda cukup mengetik atau menempelkan (copy-paste) teks Arab secara langsung. Sistem secara otomatis mengenali aksara Arab, menerapkan font Amiri, mengatur arah teks dari kanan ke kiri (BiDi), dan memperbesar ukuran huruf 1.25x lipat agar harakat jelas terlihat.'
-  },
-  {
-    q: 'Jika sebuah butir soal di Bank Soal diubah atau dihapus, apakah nilai kuis siswa yang sudah selesai akan rusak?',
-    a: 'Tidak. Ketika soal ditautkan ke kuis, sistem menyimpan salinan aman (snapshot). Perubahan pada master Bank Soal di kemudian hari tidak akan mengubah naskah atau merusak riwayat jawaban ujian yang telah dikerjakan siswa.'
   },
   {
     q: 'Mengapa sistem menolak saat administrator mencoba menghapus rombel kelas?',
@@ -609,7 +515,7 @@ const totalSearchMatches = computed(() => {
             Peta Alur Kerja & Panduan Penggunaan Sistem
           </h2>
           <p class="text-xs sm:text-sm text-brand-muted max-w-3xl leading-relaxed">
-            Panduan terstruktur untuk Administrator Sekolah dan Guru Pengampu: mulai dari penyiapan tahun ajaran, manajemen pengguna, pembentukan rombel, penyusunan kursus, bank soal, pelaksanaan ujian sekolah 2.0, hingga studio cetak administrasi resmi.
+            Panduan terstruktur untuk Administrator Sekolah dan Guru Pengampu: mulai dari penyiapan tahun ajaran, manajemen pengguna, pembentukan rombel, bank soal, pelaksanaan ujian sekolah, hingga studio cetak administrasi resmi.
           </p>
         </div>
 
@@ -776,7 +682,7 @@ const totalSearchMatches = computed(() => {
 
         <div class="p-3.5 rounded-lg bg-amber-50/70 border border-amber-200 text-xs text-amber-900 leading-relaxed">
           <strong class="font-semibold">Mengapa Urutan Ini Penting?</strong>
-          Anda tidak dapat membuat rombel kelas jika Tahun Ajaran belum diaktifkan. Anda tidak dapat membuat kursus jika rombel belum ada. Anda tidak dapat menyusun jadwal ujian jika Bank Soal belum siap, dan dokumen administrasi hanya dapat dicetak setelah meja siswa dan pengawas selesai diplot.
+          Anda tidak dapat membuat rombel kelas jika Tahun Ajaran belum diaktifkan. Anda tidak dapat menyusun jadwal ujian jika Bank Soal belum siap, dan dokumen administrasi hanya dapat dicetak setelah meja siswa dan pengawas selesai diplot.
         </div>
       </div>
 
@@ -789,7 +695,7 @@ const totalSearchMatches = computed(() => {
           <div>
             <h3 class="text-sm sm:text-base font-bold text-brand-dark flex items-center gap-2">
               <CheckCircle2 class="w-4 h-4 text-blue-700" />
-              <span>Panduan Cepat: 7 Langkah Praktis Administrator Sekolah</span>
+              <span>Panduan Cepat: 6 Langkah Praktis Administrator Sekolah</span>
             </h3>
             <p class="text-xs text-brand-muted mt-1 leading-relaxed">
               Ikuti urutan langkah kerja ini saat menyiapkan data sekolah dan operasional ujian:
@@ -840,10 +746,10 @@ const totalSearchMatches = computed(() => {
           <div>
             <h3 class="text-sm sm:text-base font-bold text-brand-dark flex items-center gap-2">
               <BookOpen class="w-4 h-4 text-emerald-700" />
-              <span>Panduan Cepat: 5 Langkah Praktis untuk Guru Pengampu</span>
+              <span>Panduan Cepat: 4 Langkah Praktis untuk Guru Pengampu</span>
             </h3>
             <p class="text-xs text-brand-muted mt-1 leading-relaxed">
-              Panduan bagi Bapak/Ibu Guru untuk mengelola bahan ajar, asesmen kelas, hingga pengawasan ujian sekolah:
+              Panduan bagi Bapak/Ibu Guru untuk menyusun bank soal, mengawas ujian, hingga menilai lembar jawaban siswa:
             </p>
           </div>
           <span class="text-[10px] font-bold px-2 py-0.5 rounded bg-emerald-100 text-emerald-800 border border-emerald-200 shrink-0">
@@ -879,7 +785,7 @@ const totalSearchMatches = computed(() => {
                 <ArrowRight class="w-3.5 h-3.5" />
               </router-link>
               <span v-else class="text-[11px] text-brand-muted font-medium">
-                Dapat diakses di menu kursus
+                Dapat diakses di menu terkait
               </span>
             </div>
           </div>
@@ -1024,7 +930,7 @@ const totalSearchMatches = computed(() => {
 
       <!-- Footer Info -->
       <div class="text-center py-4 border-t border-brand-border/70 text-xs text-brand-muted space-y-1">
-        <p class="font-semibold text-brand-dark">LMSchool - Sistem Pembelajaran & Manajemen Evaluasi Sekolah Terpadu</p>
+        <p class="font-semibold text-brand-dark">CBT School - Pusat Ujian Sekolah Berbasis Komputer</p>
         <p class="text-[11px]">Dokumentasi operasional diperbarui secara berkala sesuai dengan kapabilitas modul aktif.</p>
       </div>
 

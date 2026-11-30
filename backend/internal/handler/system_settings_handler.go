@@ -4,8 +4,8 @@ import (
 	"encoding/json"
 	"net/http"
 
-	"lms-backend/internal/models"
-	"lms-backend/internal/service"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/service"
 )
 
 type SystemSettingsHandler struct {

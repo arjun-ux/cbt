@@ -14,10 +14,10 @@ import (
 	"sync"
 	"time"
 
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
 	"github.com/google/uuid"
 	"golang.org/x/crypto/bcrypt"
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
 )
 
 type UserService struct {

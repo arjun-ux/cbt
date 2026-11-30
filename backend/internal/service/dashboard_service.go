@@ -3,8 +3,8 @@ package service
 import (
 	"context"
 
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
 )
 
 type DashboardService struct {

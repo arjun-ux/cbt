@@ -3,8 +3,8 @@ import { authApi } from '@/api/auth'
 
 export const useAuthStore = defineStore('auth', {
   state: () => ({
-    user: JSON.parse(localStorage.getItem('lms_user') || 'null'),
-    token: localStorage.getItem('lms_token') || null,
+    user: JSON.parse(localStorage.getItem('cbt_user') || 'null'),
+    token: localStorage.getItem('cbt_token') || null,
     isLoading: false,
     error: null
   }),
@@ -34,8 +34,8 @@ export const useAuthStore = defineStore('auth', {
         const data = response.data.data
         this.token = data.token
         this.user = data.user
-        localStorage.setItem('lms_token', data.token)
-        localStorage.setItem('lms_user', JSON.stringify(data.user))
+        localStorage.setItem('cbt_token', data.token)
+        localStorage.setItem('cbt_user', JSON.stringify(data.user))
         return { success: true, user: data.user }
       } catch (err) {
         const message = err.response?.data?.message || 'Gagal masuk ke sistem. Silakan periksa kredensial Anda.'
@@ -52,7 +52,7 @@ export const useAuthStore = defineStore('auth', {
         const response = await authApi.getMe()
         const user = response.data.data
         this.user = user
-        localStorage.setItem('lms_user', JSON.stringify(user))
+        localStorage.setItem('cbt_user', JSON.stringify(user))
         return user
       } catch (err) {
         this.logout()
@@ -65,8 +65,8 @@ export const useAuthStore = defineStore('auth', {
       this.user = null
       this.token = null
       this.error = null
-      localStorage.removeItem('lms_token')
-      localStorage.removeItem('lms_user')
+      localStorage.removeItem('cbt_token')
+      localStorage.removeItem('cbt_user')
     }
   }
 })

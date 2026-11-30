@@ -14,11 +14,11 @@ import (
 	"regexp"
 	"strings"
 
+	"cbt-backend/internal/models"
 	"github.com/google/uuid"
-	"lms-backend/internal/models"
 )
 
-//go:embed templates/template_soal_lms.docx
+//go:embed templates/template_soal_cbt.docx
 var defaultTemplateDOCX []byte
 
 var allowedImageExtensions = map[string]bool{
@@ -47,7 +47,7 @@ func (s *AssessmentService) GenerateQuestionTemplateDOCX() ([]byte, string, erro
 	}
 
 	// Fallback baca berkas langsung dari direktori templates jika embed kosong
-	templatePath := filepath.Join("templates", "template_soal_lms.docx")
+	templatePath := filepath.Join("templates", "template_soal_cbt.docx")
 	if _, err := os.Stat(templatePath); err == nil {
 		data, err := os.ReadFile(templatePath)
 		if err == nil {

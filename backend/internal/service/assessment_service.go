@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
 )
 
 type AssessmentService struct {

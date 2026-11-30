@@ -5,9 +5,9 @@ import (
 	"net/http"
 	"strconv"
 
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/service"
 	"github.com/go-chi/chi/v5"
-	"lms-backend/internal/models"
-	"lms-backend/internal/service"
 )
 
 type AcademicHandler struct {

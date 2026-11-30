@@ -5,8 +5,8 @@ import (
 	"errors"
 	"strings"
 
-	"lms-backend/internal/models"
-	"lms-backend/internal/repository"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/repository"
 )
 
 type SystemSettingsService struct {
@@ -48,7 +48,7 @@ func (s *SystemSettingsService) UpdateSettings(ctx context.Context, req *models.
 
 	req.AppName = strings.TrimSpace(req.AppName)
 	if req.AppName == "" {
-		req.AppName = "EduPlatform LMS"
+		req.AppName = "CBT School"
 	}
 	req.AppSlogan = strings.TrimSpace(req.AppSlogan)
 

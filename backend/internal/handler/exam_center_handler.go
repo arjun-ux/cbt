@@ -5,10 +5,10 @@ import (
 	"net/http"
 	"strings"
 
+	"cbt-backend/internal/middleware"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/service"
 	"github.com/go-chi/chi/v5"
-	"lms-backend/internal/middleware"
-	"lms-backend/internal/models"
-	"lms-backend/internal/service"
 )
 
 type ExamCenterHandler struct {
@@ -1034,7 +1034,3 @@ func (h *ExamCenterHandler) ReportStudentViolationLock(w http.ResponseWriter, r 
 	}
 	models.RespondSuccess(w, "Sesi ujian berhasil dikunci karena pelanggaran integritas", resp)
 }
-
-
-
-

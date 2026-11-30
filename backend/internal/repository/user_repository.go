@@ -6,9 +6,9 @@ import (
 	"fmt"
 	"strings"
 
+	"cbt-backend/internal/database"
+	"cbt-backend/internal/models"
 	"github.com/google/uuid"
-	"lms-backend/internal/database"
-	"lms-backend/internal/models"
 )
 
 type UserRepository struct {

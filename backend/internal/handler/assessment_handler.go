@@ -7,10 +7,10 @@ import (
 	"io"
 	"net/http"
 
+	"cbt-backend/internal/middleware"
+	"cbt-backend/internal/models"
+	"cbt-backend/internal/service"
 	"github.com/go-chi/chi/v5"
-	"lms-backend/internal/middleware"
-	"lms-backend/internal/models"
-	"lms-backend/internal/service"
 )
 
 type AssessmentHandler struct {

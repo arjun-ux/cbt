@@ -119,25 +119,25 @@ type ExamEventDetail struct {
 }
 
 type CreateExamEventRequest struct {
-	AcademicYearID   string   `json:"academic_year_id"`
-	SemesterID       string   `json:"semester_id"`
-	Title            string   `json:"title"`
-	ExamType         string   `json:"exam_type"`
-	StartDate        string   `json:"start_date"`
-	EndDate          string   `json:"end_date"`
-	Status           string   `json:"status,omitempty"`
-	Description      *string  `json:"description"`
-	ClassIDs         []string `json:"class_ids"`
+	AcademicYearID string   `json:"academic_year_id"`
+	SemesterID     string   `json:"semester_id"`
+	Title          string   `json:"title"`
+	ExamType       string   `json:"exam_type"`
+	StartDate      string   `json:"start_date"`
+	EndDate        string   `json:"end_date"`
+	Status         string   `json:"status,omitempty"`
+	Description    *string  `json:"description"`
+	ClassIDs       []string `json:"class_ids"`
 }
 
 type UpdateExamEventRequest struct {
-	Title            string   `json:"title"`
-	ExamType         string   `json:"exam_type"`
-	StartDate        string   `json:"start_date"`
-	EndDate          string   `json:"end_date"`
-	Status           string   `json:"status"`
-	Description      *string  `json:"description"`
-	ClassIDs         []string `json:"class_ids"`
+	Title       string   `json:"title"`
+	ExamType    string   `json:"exam_type"`
+	StartDate   string   `json:"start_date"`
+	EndDate     string   `json:"end_date"`
+	Status      string   `json:"status"`
+	Description *string  `json:"description"`
+	ClassIDs    []string `json:"class_ids"`
 }
 
 // ============================================================================
@@ -233,37 +233,37 @@ type ScheduleSessionSummary struct {
 }
 
 type ExamScheduleItem struct {
-	ID                    string                   `json:"id"`
-	EventID               string                   `json:"event_id"`
-	EventTitle            string                   `json:"event_title"`
-	SubjectID             string                   `json:"subject_id"`
-	SubjectName           string                   `json:"subject_name"`
-	SubjectCode           string                   `json:"subject_code"`
-	BankSoalID            *string                  `json:"bank_soal_id"`
-	BankSoalTitle         *string                  `json:"bank_soal_title"`
+	ID                      string                   `json:"id"`
+	EventID                 string                   `json:"event_id"`
+	EventTitle              string                   `json:"event_title"`
+	SubjectID               string                   `json:"subject_id"`
+	SubjectName             string                   `json:"subject_name"`
+	SubjectCode             string                   `json:"subject_code"`
+	BankSoalID              *string                  `json:"bank_soal_id"`
+	BankSoalTitle           *string                  `json:"bank_soal_title"`
 	BankSoalTeacherID       *string                  `json:"bank_soal_teacher_id,omitempty"`
 	BankSoalTeacherName     *string                  `json:"bank_soal_teacher_name,omitempty"`
 	BankSoalTeacherUserID   *string                  `json:"bank_soal_teacher_user_id,omitempty"`
 	BankSoalCreatedByUserID *string                  `json:"bank_soal_created_by_user_id,omitempty"`
 	BankSoalTotalQuestions  int                      `json:"bank_soal_total_questions"`
-	BankSoalEssayQuestions int                     `json:"bank_soal_essay_questions"`
-	ExamDate              string                   `json:"exam_date"` // YYYY-MM-DD
-	OrderIndex            int                      `json:"order_index"`
-	DurationMinutes       int                      `json:"duration_minutes"`
-	MinDurationMinutes    int                      `json:"min_duration_minutes"`
-	PassingGrade          float64                  `json:"passing_grade"`
-	MCWeight              float64                  `json:"mc_weight"`
-	EssayWeight           float64                  `json:"essay_weight"`
-	RandomizeQuestions    bool                     `json:"randomize_questions"`
-	RandomizeOptions      bool                     `json:"randomize_options"`
-	AllowStudentReview    bool                     `json:"allow_student_review"`
-	Status                string                   `json:"status"` // draft, scheduled, ready, ongoing, completed
-	Instructions          *string                  `json:"instructions"`
-	RoomsAssignedCount    int                      `json:"rooms_assigned_count"`
-	StartedStudentsCount  int                      `json:"started_students_count"`
-	TargetClassNames      []string                 `json:"target_class_names"`
-	TargetClassIDs        []string                 `json:"target_class_ids"`
-	TargetClasses           []EventTargetClass        `json:"target_classes,omitempty"`
+	BankSoalEssayQuestions  int                      `json:"bank_soal_essay_questions"`
+	ExamDate                string                   `json:"exam_date"` // YYYY-MM-DD
+	OrderIndex              int                      `json:"order_index"`
+	DurationMinutes         int                      `json:"duration_minutes"`
+	MinDurationMinutes      int                      `json:"min_duration_minutes"`
+	PassingGrade            float64                  `json:"passing_grade"`
+	MCWeight                float64                  `json:"mc_weight"`
+	EssayWeight             float64                  `json:"essay_weight"`
+	RandomizeQuestions      bool                     `json:"randomize_questions"`
+	RandomizeOptions        bool                     `json:"randomize_options"`
+	AllowStudentReview      bool                     `json:"allow_student_review"`
+	Status                  string                   `json:"status"` // draft, scheduled, ready, ongoing, completed
+	Instructions            *string                  `json:"instructions"`
+	RoomsAssignedCount      int                      `json:"rooms_assigned_count"`
+	StartedStudentsCount    int                      `json:"started_students_count"`
+	TargetClassNames        []string                 `json:"target_class_names"`
+	TargetClassIDs          []string                 `json:"target_class_ids"`
+	TargetClasses           []EventTargetClass       `json:"target_classes,omitempty"`
 	Sessions                []ScheduleSessionSummary `json:"sessions,omitempty"`
 	IsGradesRecapitulated   bool                     `json:"is_grades_recapitulated"`
 	GradesRecapitulatedAt   *time.Time               `json:"grades_recapitulated_at"`
@@ -313,45 +313,45 @@ type UpdateExamScheduleRequest struct {
 // ============================================================================
 
 type ExamScheduleRoomItem struct {
-	ID                string     `json:"id"`
-	ScheduleRoomID    string     `json:"schedule_room_id"`
-	ScheduleID        string     `json:"schedule_id"`
-	EventTitle        string     `json:"event_title"`
-	ScheduleDate      string     `json:"schedule_date"`
-	ExamDate          string     `json:"exam_date"`
-	OrderIndex        int        `json:"order_index"`
-	SubjectName       string     `json:"subject_name"`
-	SubjectCode       string     `json:"subject_code"`
-	TargetClasses     string     `json:"target_classes"`
-	RoomID            string     `json:"room_id"`
-	RoomName          string     `json:"room_name"`
-	RoomCode          string     `json:"room_code"`
-	SessionID         string     `json:"session_id"`
-	SessionName       string     `json:"session_name"`
-	SessionCode       string     `json:"session_code"`
-	StartTime         string     `json:"start_time"`
-	EndTime           string     `json:"end_time"`
-	ProctorTeacherID  *string    `json:"proctor_teacher_id"`
-	ProctorName       *string    `json:"proctor_name"`
-	ProctorNIP        *string    `json:"proctor_nip"`
-	RoomToken         string     `json:"room_token"`
-	IsTokenReleased   bool       `json:"is_token_released"`
-	TokenReleasedAt   *time.Time `json:"token_released_at"`
-	RoomStatus        string     `json:"room_status"` // waiting, in_progress, completed
-	ScheduleStatus    string     `json:"schedule_status,omitempty"` // scheduled, ready, ongoing, completed
-	BAPNotes          *string    `json:"bap_notes"`
-	BAPSignedAt       *time.Time `json:"bap_signed_at"`
-	TotalAllocated    int        `json:"total_allocated"`
-	PresentCount      int        `json:"present_count"`
-	AbsentCount       int        `json:"absent_count"`
-	InProgressCount   int        `json:"in_progress_count"`
-	SubmittedCount    int        `json:"submitted_count"`
+	ID               string     `json:"id"`
+	ScheduleRoomID   string     `json:"schedule_room_id"`
+	ScheduleID       string     `json:"schedule_id"`
+	EventTitle       string     `json:"event_title"`
+	ScheduleDate     string     `json:"schedule_date"`
+	ExamDate         string     `json:"exam_date"`
+	OrderIndex       int        `json:"order_index"`
+	SubjectName      string     `json:"subject_name"`
+	SubjectCode      string     `json:"subject_code"`
+	TargetClasses    string     `json:"target_classes"`
+	RoomID           string     `json:"room_id"`
+	RoomName         string     `json:"room_name"`
+	RoomCode         string     `json:"room_code"`
+	SessionID        string     `json:"session_id"`
+	SessionName      string     `json:"session_name"`
+	SessionCode      string     `json:"session_code"`
+	StartTime        string     `json:"start_time"`
+	EndTime          string     `json:"end_time"`
+	ProctorTeacherID *string    `json:"proctor_teacher_id"`
+	ProctorName      *string    `json:"proctor_name"`
+	ProctorNIP       *string    `json:"proctor_nip"`
+	RoomToken        string     `json:"room_token"`
+	IsTokenReleased  bool       `json:"is_token_released"`
+	TokenReleasedAt  *time.Time `json:"token_released_at"`
+	RoomStatus       string     `json:"room_status"`               // waiting, in_progress, completed
+	ScheduleStatus   string     `json:"schedule_status,omitempty"` // scheduled, ready, ongoing, completed
+	BAPNotes         *string    `json:"bap_notes"`
+	BAPSignedAt      *time.Time `json:"bap_signed_at"`
+	TotalAllocated   int        `json:"total_allocated"`
+	PresentCount     int        `json:"present_count"`
+	AbsentCount      int        `json:"absent_count"`
+	InProgressCount  int        `json:"in_progress_count"`
+	SubmittedCount   int        `json:"submitted_count"`
 }
 
 type AssignScheduleProctorRequest struct {
-	RoomID    string  `json:"room_id"`
-	SessionID string  `json:"session_id"`
-	TeacherID string  `json:"teacher_id"`
+	RoomID    string `json:"room_id"`
+	SessionID string `json:"session_id"`
+	TeacherID string `json:"teacher_id"`
 }
 
 // ============================================================================
@@ -414,27 +414,27 @@ type SubmitBAPRequest struct {
 // ============================================================================
 
 type StudentActiveExamCard struct {
-	AttemptID          *string `json:"attempt_id"`
-	ScheduleID         string  `json:"schedule_id"`
-	EventID            string  `json:"event_id"`
-	EventTitle         string  `json:"event_title"`
-	SubjectName        string  `json:"subject_name"`
-	ExamDate           string  `json:"exam_date"`
-	StartTime          string  `json:"start_time"`
-	EndTime            string  `json:"end_time"`
-	DurationMinutes    int     `json:"duration_minutes"`
-	RoomName           string  `json:"room_name"`
-	RoomCode           string  `json:"room_code"`
-	SessionName        string  `json:"session_name"`
-	SeatNumber         int     `json:"seat_number"`
-	IsEligibleNow      bool    `json:"is_eligible_now"`
-	EligibilityReason  string  `json:"eligibility_reason"`
-	AttemptStatus      string   `json:"attempt_status"`
-	TotalQuestions     int      `json:"total_questions"`
-	ScheduleStatus     string   `json:"schedule_status"`
-	RoomStatus         string   `json:"room_status"`
-	Score              *float64 `json:"score,omitempty"`
-	SubmittedAt        *string  `json:"submitted_at,omitempty"`
+	AttemptID         *string  `json:"attempt_id"`
+	ScheduleID        string   `json:"schedule_id"`
+	EventID           string   `json:"event_id"`
+	EventTitle        string   `json:"event_title"`
+	SubjectName       string   `json:"subject_name"`
+	ExamDate          string   `json:"exam_date"`
+	StartTime         string   `json:"start_time"`
+	EndTime           string   `json:"end_time"`
+	DurationMinutes   int      `json:"duration_minutes"`
+	RoomName          string   `json:"room_name"`
+	RoomCode          string   `json:"room_code"`
+	SessionName       string   `json:"session_name"`
+	SeatNumber        int      `json:"seat_number"`
+	IsEligibleNow     bool     `json:"is_eligible_now"`
+	EligibilityReason string   `json:"eligibility_reason"`
+	AttemptStatus     string   `json:"attempt_status"`
+	TotalQuestions    int      `json:"total_questions"`
+	ScheduleStatus    string   `json:"schedule_status"`
+	RoomStatus        string   `json:"room_status"`
+	Score             *float64 `json:"score,omitempty"`
+	SubmittedAt       *string  `json:"submitted_at,omitempty"`
 }
 
 type StudentVerifyTokenRequest struct {
@@ -577,12 +577,12 @@ type ExamLabelPrintItem struct {
 }
 
 type ExamAttendanceStudentEntry struct {
-	SeatNumber       int     `json:"seat_number"`
-	StudentName      string  `json:"student_name"`
-	StudentNISN      *string `json:"student_nisn"`
-	ClassName        string  `json:"class_name"`
-	AttendanceStatus string  `json:"attendance_status"`
-	SignaturePlaceholder string `json:"signature_placeholder"`
+	SeatNumber           int     `json:"seat_number"`
+	StudentName          string  `json:"student_name"`
+	StudentNISN          *string `json:"student_nisn"`
+	ClassName            string  `json:"class_name"`
+	AttendanceStatus     string  `json:"attendance_status"`
+	SignaturePlaceholder string  `json:"signature_placeholder"`
 }
 
 type ExamAttendancePrintItem struct {
@@ -683,24 +683,24 @@ type StudentEssayQuestionItem struct {
 }
 
 type StudentEssayDetailResponse struct {
-	AttemptID     string                     `json:"attempt_id"`
-	StudentID     string                     `json:"student_id"`
-	StudentName   string                     `json:"student_name"`
-	StudentNISN   *string                    `json:"student_nisn"`
-	ClassName     string                     `json:"class_name"`
-	ScheduleID    string                     `json:"schedule_id"`
-	SubjectName   string                     `json:"subject_name"`
-	BankSoalTitle *string                    `json:"bank_soal_title"`
-	PassingGrade  float64                    `json:"passing_grade"`
-	MCWeight      float64                    `json:"mc_weight"`
-	EssayWeight   float64                    `json:"essay_weight"`
-	MCScore       float64                    `json:"mc_score"`
-	EssayScore    float64                    `json:"essay_score"`
-	FinalScore    float64                    `json:"final_score"`
-	IsPassed      bool                       `json:"is_passed"`
-	AttemptStatus string                     `json:"attempt_status"`
-	EssayStatus   string                     `json:"essay_status"`
-	Questions     []StudentEssayQuestionItem `json:"questions"`
+	AttemptID             string                     `json:"attempt_id"`
+	StudentID             string                     `json:"student_id"`
+	StudentName           string                     `json:"student_name"`
+	StudentNISN           *string                    `json:"student_nisn"`
+	ClassName             string                     `json:"class_name"`
+	ScheduleID            string                     `json:"schedule_id"`
+	SubjectName           string                     `json:"subject_name"`
+	BankSoalTitle         *string                    `json:"bank_soal_title"`
+	PassingGrade          float64                    `json:"passing_grade"`
+	MCWeight              float64                    `json:"mc_weight"`
+	EssayWeight           float64                    `json:"essay_weight"`
+	MCScore               float64                    `json:"mc_score"`
+	EssayScore            float64                    `json:"essay_score"`
+	FinalScore            float64                    `json:"final_score"`
+	IsPassed              bool                       `json:"is_passed"`
+	AttemptStatus         string                     `json:"attempt_status"`
+	EssayStatus           string                     `json:"essay_status"`
+	Questions             []StudentEssayQuestionItem `json:"questions"`
 	Notes                 *string                    `json:"notes"`
 	IsGradesRecapitulated bool                       `json:"is_grades_recapitulated"`
 	EssayGradedAt         *time.Time                 `json:"essay_graded_at"`
@@ -740,5 +740,3 @@ type ExamScheduleMonitoringResponse struct {
 	Summary  ExamMonitoringSummary       `json:"summary"`
 	Students []StudentProctorMonitorItem `json:"students"`
 }
-
-

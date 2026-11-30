@@ -3,7 +3,7 @@ package repository
 import (
 	"testing"
 
-	"lms-backend/internal/models"
+	"cbt-backend/internal/models"
 )
 
 func TestShuffleOptionsDeterministically(t *testing.T) {
