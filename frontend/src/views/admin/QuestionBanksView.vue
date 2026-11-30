@@ -173,12 +173,18 @@ const statsSummary = computed(() => {
 // Penyaringan dan Pengurutan Data Bank Soal
 const filteredBanks = computed(() => {
   let list = questionBanks.value.filter(item => {
-    // Filter Jenjang Kelas
+    // Filter Jenjang Kelas: pakai grade_level dari bank soal (backend sudah
+    // mengirim COALESCE(qb.grade_level, c.grade_level)). Fallback ke pola
+    // nama/kode mapel hanya untuk bank lama yang grade_level-nya kosong.
     if (selectedGrade.value !== 'all') {
-      const g = selectedGrade.value
+      const g = Number(selectedGrade.value)
+      const grade = Number(item.grade_level)
       const subName = (item.subject_name || '').toLowerCase()
       const subCode = (item.subject_code || '').toLowerCase()
-      const matchesGrade = subName.includes(`kelas ${g}`) || subCode.endsWith(`-${g}`)
+      const hasGrade = item.grade_level !== null && item.grade_level !== undefined && item.grade_level !== ''
+      const matchesGrade = hasGrade
+        ? grade === g
+        : (subName.includes(`kelas ${g}`) || subCode.endsWith(`-${g}`))
       if (!matchesGrade) return false
     }
 
