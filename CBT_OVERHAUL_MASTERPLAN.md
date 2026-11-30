@@ -85,27 +85,27 @@ Setelah membaca berkas kode backend dan frontend baris demi baris, ditemukan daf
 ### 3.1 Backend Code Smells & Hardcoded Values
 
 1. **Hardcoded Tingkat Kelas SMP (Fatal untuk SMA/SD):**
-   - Lokasi: [user_service.go:356-361](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/service/user_service.go#L356-L361)
+   - Lokasi: [user_service.go:356-361](backend/internal/service/user_service.go#L356-L361)
    - Masalah: Kode memvalidasi `if err != nil || (grade != 7 && grade != 8 && grade != 9) { grade = 7 }`. Jika sekolah SMA mengimpor siswa kelas 10, 11, atau 12, sistem secara otomatis memaksa mereka menjadi kelas 7!
    - Solusi: Buat dinamis berdasarkan konfigurasi jenjang sekolah (1–13).
 2. **Hardcoded Kata Sandi Default:**
-   - Lokasi: [user_service.go:350](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/service/user_service.go#L350) dan [user_service.go:405](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/service/user_service.go#L405)
+   - Lokasi: [user_service.go:350](backend/internal/service/user_service.go#L350) dan [user_service.go:405](backend/internal/service/user_service.go#L405)
    - Masalah: `password = "Siswa2026!"` dan `password = "Guru2026!"` ditanam mati dalam kode.
    - Solusi: Ambil dari konfigurasi `.env` atau kolom default di pengaturan sistem.
 3. **Hardcoded Bypass Role di Middleware:**
-   - Lokasi: [middleware/auth.go:108-112](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/middleware/auth.go#L108-L112)
+   - Lokasi: [middleware/auth.go:108-112](backend/internal/middleware/auth.go#L108-L112)
    - Masalah: `if role == "teacher" && (requiredPerm == "academic.view" || requiredPerm == "courses.view")` di-hardcode untuk meloloskan akses guru karena izin di database tidak konsisten.
    - Solusi: Sederhanakan RBAC menjadi sistem berbasis *Role* murni (`super_admin`, `proctor`/guru, `student`).
 4. **Hidden Dependency ke Tabel LMS:**
-   - Lokasi: [exam_center_repository.go:1254](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/repository/exam_center_repository.go#L1254)
+   - Lokasi: [exam_center_repository.go:1254](backend/internal/repository/exam_center_repository.go#L1254)
    - Masalah: Query fallback mencari rombel: `c.id IN (SELECT class_id FROM courses WHERE subject_id = $2)`. Ini menghubungkan CBT ke tabel LMS `courses`.
    - Solusi: Ganti murni berdasarkan rombel yang terdaftar di event ujian.
 5. **Boilerplate Duplikasi Validasi Student Profile:**
-   - Lokasi: [exam_center_handler.go:761-775](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/handler/exam_center_handler.go#L761-L775), [exam_center_handler.go:795-810](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/handler/exam_center_handler.go#L795-L810), dan 2 tempat lainnya.
+   - Lokasi: [exam_center_handler.go:761-775](backend/internal/handler/exam_center_handler.go#L761-L775), [exam_center_handler.go:795-810](backend/internal/handler/exam_center_handler.go#L795-L810), dan 2 tempat lainnya.
    - Masalah: Kode pengecekan `GetStudentProfileIDByUserID` diulang persis 4 kali sepanjang 15 baris setiap endpoint.
    - Solusi: Buat fungsi helper tunggal `resolveStudentID(r, authUser)`.
 6. **Ketiadaan Database Transaction pada Submit Ujian:**
-   - Lokasi: [exam_center_repository.go:4140-4350](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/backend/internal/repository/exam_center_repository.go#L4140-L4350)
+   - Lokasi: [exam_center_repository.go:4140-4350](backend/internal/repository/exam_center_repository.go#L4140-L4350)
    - Masalah: `SELECT`, perhitungan skor PG, dan `UPDATE` dijalankan terpisah tanpa `BeginTx` / commit. Sangat rentan *race condition* jika siswa mengklik tombol submit berkali-kali.
 
 ---
@@ -113,27 +113,27 @@ Setelah membaca berkas kode backend dan frontend baris demi baris, ditemukan daf
 ### 3.2 Frontend Code Smells & Client Memory Bloat
 
 1. **Monolitik Komponen Siswa (2.031 Baris):**
-   - Lokasi: [StudentExamWorkspaceView.vue](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/frontend/src/views/student/StudentExamWorkspaceView.vue)
+   - Lokasi: [StudentExamWorkspaceView.vue](frontend/src/views/student/StudentExamWorkspaceView.vue)
    - Masalah: 7 buah `setInterval` aktif bersamaan (timer ujian, durasi minimal, auto-sync, offline media preloader, heartbeat lockout, warning countdown). Di PC lab berspesifikasi rendah, pembersihan interval yang tidak sempurna menyebabkan *memory leak* dan browser *freeze*.
    - Solusi: Dekomposisi menjadi Vue Composables yang terisolasi dengan siklus hidup *clean on unmount*.
 2. **Re-rendering Rumus KaTeX Tanpa Cache:**
-   - Lokasi: [mathRenderer.js:58-94](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/frontend/src/utils/mathRenderer.js#L58-L94)
+   - Lokasi: [mathRenderer.js:58-94](frontend/src/utils/mathRenderer.js#L58-L94)
    - Masalah: Setiap kali siswa berpindah nomor soal, teks soal diparsing ulang oleh KaTeX secara sinkron di main thread CPU. Pada soal ujian Matematika/IPA yang berisi puluhan rumus, ini menimbulkan jeda rendering (lag 100–300 ms).
    - Solusi: Tambahkan LRU cache di memori JavaScript (`Map<string, string>`) agar rumus yang sudah pernah di-render langsung diambil instan (0 ms).
 3. **Hardcoded Tahun Pelajaran di Layout & Tampilan:**
-   - Lokasi: [AdminLayout.vue:35](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/frontend/src/layouts/AdminLayout.vue#L35) dan [TeacherLayout.vue:35](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/frontend/src/layouts/TeacherLayout.vue#L35)
+   - Lokasi: [AdminLayout.vue:35](frontend/src/layouts/AdminLayout.vue#L35) dan [TeacherLayout.vue:35](frontend/src/layouts/TeacherLayout.vue#L35)
    - Masalah: `const activeAcademicYear = ref('2026/2027')` dan `activeSemester = ref('Ganjil')`.
    - Solusi: Ambil dinamis dari state store/API setting.
 4. **Teks Login Masih Promosi LMS:**
-   - Lokasi: [LoginView.vue:76-92](file:///D:/6.%20PORTOFOLIO%20CODING/1.%20On%20Progress/6.%20Lms/frontend/src/views/LoginView.vue#L76-L92)
+   - Lokasi: [LoginView.vue:76-92](frontend/src/views/LoginView.vue#L76-L92)
    - Masalah: Masih menampilkan *"LMSchool - Sistem Manajemen Pembelajaran: Akses silabus kursus, tugas, dan rekap presensi"*.
    - Solusi: Ganti total menjadi antarmuka formal *"CBT School Exam Center"* yang dinamis membaca identitas sekolah.
 
 ---
 
-## 4. Arsitektur Basis Data SQLite Murni (13 Tabel Bersih)
+## 4. Arsitektur Basis Data SQLite Murni (22 Tabel)
 
-Seluruh tabel LMS (kursus, bab, materi, tugas, pengumpulan berkas, kuis formatif, buku nilai katrol rapor, absensi harian, kenaikan kelas, dan jurusan) **dihapus**. Sistem disederhanakan menjadi **13 tabel SQLite murni**:
+Seluruh tabel LMS (kursus, bab, materi, tugas, pengumpulan berkas, kuis formatif, buku nilai katrol rapor, absensi harian, kenaikan kelas, dan jurusan) **dihapus**. Sistem disederhanakan menjadi **22 tabel SQLite** sesuai `database/schema_cbt_sqlite.sql` dan database aktual `database/cbt.db`. (Angka "13 tabel" pada draf awal sudah dikoreksi; DDL di dokumen ini sendiri juga berisi 22 tabel.)
 
 ```sql
 -- 1. IDENTITAS & OTORISASI AKUN
@@ -415,9 +415,10 @@ flowchart LR
     F3 --> F4["Fase 4<br/>Automated Testing & Stress Test"]
 ```
 
-### Fase 0: Pengamanan Aset & Inisialisasi Version Control (VCS)
-- Buat arsip cadangan zip utuh seluruh direktori proyek saat ini (`Lms_backup_baseline.zip`).
-- Inisialisasi git repository lokal (`git init`), tambahkan `.gitignore` untuk `.env`, `*.exe`, `uploads/tmp_*`, `node_modules/`, dan commit baseline pertama: `"baseline: legacy lms before cbt overhaul"`.
+### Fase 0: Pengamanan Aset & Inisialisasi Version Control (VCS) — SELESAI
+- Arsip cadangan dibuat: **`Lms_backup_pre_cleanup.zip`** (56,06 MB / 929 entri, tanpa `node_modules`).
+- Git sudah terinisialisasi; commit baseline aktual: **`37c132c` `"baseline: initial state before CBT overhaul"`** (bukan pesan yang direncanakan pada draf awal).
+- Working tree sebelum cleanup diamankan dengan commit `08f5d08`.
 
 ### Fase 1: Implementasi Engine SQLite & Pembersihan Skema
 - Pasang driver SQLite pure-Go (`modernc.org/sqlite` atau `github.com/mattn/go-sqlite3`). Driver pure-Go direkomendasikan karena tidak memerlukan CGo compiler (gcc/mingw) saat cross-compile `server.exe`.
@@ -453,12 +454,24 @@ flowchart LR
   - Parsing OMML to LaTeX pada rumus matematika naskah Word.
 - Buat skrip simulasi konkurensi (Go goroutine runner) untuk mensimulasikan 300 siswa submit ujian secara bersamaan dalam 1 detik guna membuktikan SQLite bebas dari `database is locked`.
 
+### Status Implementasi per 30 November 2026
+
+| Fase | Status | Keterangan |
+|---|---|---|
+| Fase 0 | **Selesai** | Backup + commit baseline + commit pengamanan WIP |
+| Fase 1 | **Selesai** | Driver pure-Go, WAL, dual-pool, seeder SQLite aktif |
+| Fase 2 | **Sebagian** | Modul/rute LMS sudah hilang; **belum**: transaksi `BeginTx` di `FinishStudentExam`, verifikasi `sync_version`, helper `resolveStudentID`, penghapusan bypass teacher, password CSV hardcoded |
+| Fase 3 | **Sebagian** | UI/rute CBT aktif; **belum**: dekomposisi `StudentExamWorkspaceView.vue` dan LRU cache KaTeX |
+| Fase 4 | **Sebagian** | `sqlite_test.go` + `shuffle_test.go` + smoke test `cmd/test_cbt_flow`; **belum**: unit test skor/OMML dan stress test 300 siswa |
+
+Detail utang teknis dan urutan prioritas ada di `docs/ROADMAP_CBT.md`.
+
 ---
 
 ## 7. Pernyataan Penutup Senior Software Engineer
 
 Rencana di atas telah menyeimbangkan **keunggulan pengujian lapangan yang telah Anda rasakan** dengan **ketatnya disiplin arsitektur software engineering**. Sistem baru yang akan kita bangun akan:
-1. **Lebih Ringkas:** Menghilangkan ribuan baris kode dead-weight dan 15 tabel yang tidak terpakai.
+1. **Lebih Ringkas:** Menghilangkan ribuan baris kode dead-weight dan seluruh tabel LMS yang tidak terpakai.
 2. **Sangat Hemat Biaya:** Berjalan mulus di VPS RAM 1 GB seharga murah tanpa khawatir PostgreSQL crash.
 3. **Bebas Hardcode:** Fleksibel untuk SD, SMP, SMA, maupun SMK di seluruh Indonesia.
 4. **Teruji Secara Ilmiah:** Dilengkapi unit test dan stress test sebelum diterjunkan kembali ke lapangan.

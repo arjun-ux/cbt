@@ -1,0 +1,85 @@
+# Roadmap — CBT School Exam Center
+
+Status dirangkum pada **2026-11-30** dari kode, skema, database aktual, dan Git.
+Branch kerja: `feature/cbt-sqlite-overhaul` (belum di-merge ke `master`).
+
+## 1. Riwayat dua generasi
+
+| Generasi | Commit/branch | Karakter |
+|---|---|---|
+| 1 — LMS | `master` @ `37c132c` | Monolitik PostgreSQL; Course, Lesson, Assignment, Quiz, Gradebook, Parent |
+| 2 — CBT | `feature/cbt-sqlite-overhaul` @ `28f10c2` + 4 commit cleanup | Pure CBT/SQLite; 22 tabel; UI dan API CBT |
+
+Commit cleanup yang sudah masuk Branch:
+- `08f5d08` — pengamanan working tree sebelum cleanup
+- `66a27c1` — hapus `scratch/`, aset LMS, artifact dev, 450 upload 0-byte
+- `e0a32e1` — hapus DTO/API LMS mati, config & helper seeder tak terpakai
+- `ad5032c` — rebranding `lms_*` → `cbt_*`, `APP_SECRET` wajib, panduan ditulis ulang
+
+## 2. Status fase masterplan
+
+| Fase | Status | Bukti |
+|---|---|---|
+| 0 — Backup & VCS | **Selesai** | `Lms_backup_pre_cleanup.zip` (56 MB), git aktif, baseline `37c132c` |
+| 1 — Engine SQLite | **Selesai** | `modernc.org/sqlite`, WAL, dual-pool, seeder `--fresh` |
+| 2 — Backend core | **Sebagian** | Modul LMS hilang; transaksi submit & `sync_version` belum |
+| 3 — Frontend | **Sebagian** | Rute LMS hilang; workspace siswa masih monolitik, KaTeX tanpa cache |
+| 4 — Testing | **Sebagian** | 2 unit test + 1 smoke test; belum ada stress test 300 siswa |
+
+## 3. Utang teknis prioritas
+
+### P0 — sebelum produksi / ujian serentak
+1. **Transaksi submit ujian.** `FinishStudentExam` di
+   `internal/repository/exam_center_repository.go` masih menjalankan SELECT,
+   hitung skor, dan UPDATE terpisah tanpa `BeginTx`. Risiko race saat ratusan
+   siswa submit bersamaan.
+2. **Verifikasi `sync_version`.** `SyncStudentAnswersBatch` hanya melakukan
+   `sync_version = sync_version + 1` tanpa `WHERE sync_version = <versi>`.
+   Optimistic locking belum efektif; jawaban lama bisa menimpa yang baru.
+3. **Role tidak konsisten.** Beberapa rute memakai `academic_admin`/`admin`,
+   sementara seed hanya membuat `super_admin`, `teacher`, `student` → risiko 403.
+   Putihkan satu daftar peran dan samakan di route + seeder.
+4. **Kredensial & secret.** `APP_SECRET` sudah wajib, tetapi template CSV masih
+   memuat `Siswa2026!`/`Guru2026!` dan seeder memakai `Admin123!`. Jadikan
+   konfigurabel, paksa ganti saat first-login.
+5. **CORS & logout.** `AllowedOrigins: ["*"]` dan logout bersifat stateless;
+   token tetap valid sampai expired. Batasi origin dan simpan deny-list token
+   atau Short lived token + refresh.
+
+### P1 — kualitas & perawatan
+6. **Dekomposisi workspace siswa.** `StudentExamWorkspaceView.vue` ±2.075 baris
+   dengan ±7 interval. Pindahkan ke composables dengan cleanup `onUnmounted`.
+7. **Cache KaTeX.** `mathRenderer.js` mem-parsing ulang rumus pada tiap pindah
+   soal. Tambahkan LRU cache `Map` dengan batas ukuran.
+8. **`resolveStudentID`.** Validasi `GetStudentProfileIDByUserID` diulang 4× di
+   handler exam center; satukan helper.
+9. **Hapus bypass teacher.** `middleware/auth.go` masih meloloskan
+   `academic.view`/`cbt.view` untuk guru. Perbaiki data permission, lalu hapus bypass.
+10. **Bug dashboard.** `dashboard_repository.go:80-81` mengisi
+    `stats.TotalDepartments` dari `COUNT(question_banks)`.
+11. **Kebijakan hapus pengguna.**Samakan hard delete vs `users.deleted_at`
+    (lihat `docs/DATABASE_CBT.md` bagian 6).
+
+### P2 — pengujian
+12. Unit test untuk penghitungan skor PG, bobot esai, dan parsing OMML→LaTeX.
+13. **Stress test 300 siswa** (goroutine) yang membuktikan tidak ada
+    `database is locked` saat submit serentak dalam 1 detik.
+14. Regresi Otomatis: smoke test `backend/cmd/test_cbt_flow` bisa dipindah ke
+    `backend/cmd/smoke_test/` dan dijalankan di CI.
+
+### P3 — kerapian akhir
+15. Satukan narasi dokumentasi: arsip LMS di `docs/archive/`, 4 dokumen CBT aktif,
+    dan koreksi masterplan (22 tabel, status fase).
+16. Rename folder root `Lms` → `CBT` **paling terakhir**, setelah tautan absolut
+    di masterplan diganti ke tautan relatif.
+17. Build ulang binary `.exe` setelah perubahan module `cbt-backend` (binary lama
+    berpotensi stale).
+
+## 4. Definition of done untuk Hari-H ujian
+
+- [ ] Submit 300 attempt serentak: 0 `SQLITE_BUSY`, 0 duplikat skor.
+- [ ] Sinkronisasi jawaban menolak versi lawas (`sync_version`).
+- [ ] Semua endpoint bisa diakses oleh 3 role yang benar-benar ada.
+- [ ] `APP_SECRET`, password admin, dan password CSV tidak memakai nilai bawaan.
+- [ ] 66 gambar soal dirujuk dan semua file hadir.
+- [ ] Backup baseline + commit bersih sebelum deploy.
