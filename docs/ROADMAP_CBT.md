@@ -33,8 +33,10 @@ Commit cleanup yang sudah masuk Branch:
 ### P0 — sebelum produksi / ujian serentak
 1. ~~**Transaksi submit ujian.**~~ **Selesai.** `FinishStudentExam` memakai satu
    transaksi dengan klaim atomik `UPDATE ... RETURNING`, retry idempoten (200 +
-   nilai tersimpan), penutupan jadwal/event di transaksi yang sama, dan guard
-   agar sync terlambat tidak menimpa nilai. Uji konkurensi 100 submit lulus.
+   nilai tersimpan), penutupan jadwal/event di transaksi yang sama, guard agar
+   sync terlambat tidak menimpa nilai, serta finalisasi otomatis jika pengawas
+   menutup ruangan lebih awal (cache klien baru dihapus setelah submit sukses).
+   Uji konkurensi 100 submit lulus.
 2. **Verifikasi `sync_version`.** `SyncStudentAnswersBatch` hanya melakukan
    `sync_version = sync_version + 1` tanpa `WHERE sync_version = <versi>`.
    Optimistic locking belum efektif; jawaban lama bisa menimpa yang baru.

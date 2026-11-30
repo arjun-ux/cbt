@@ -696,15 +696,7 @@ const performSync = async (forceAll = false) => {
       isDisqualified.value = true
       disqualificationReason.value = 'Akses ujian Anda telah dihentikan oleh pengawas ruangan.'
     } else if (data?.proctor_action === 'submitted') {
-      if (periodicSyncTimer.value) clearInterval(periodicSyncTimer.value)
-      if (timerInterval.value) clearInterval(timerInterval.value)
-      if (minDurationInterval.value) clearInterval(minDurationInterval.value)
-      try {
-        localStorage.removeItem(storageKey.value)
-      } catch {}
-      exitFullscreenSafely()
-      toastStore.info('Ujian Telah Selesai', 'Sesi ujian telah resmi diselesaikan dan ditutup oleh pengawas ruangan.')
-      router.push({ name: 'student-dashboard' })
+      await finalizeClosedSession('Sesi ujian telah resmi diselesaikan dan ditutup oleh pengawas ruangan.')
     } else if (data?.proctor_action === 'reset_required') {
       triggerHardLockout('Sesi pengerjaan Anda telah dikunci oleh Pengawas Ruang / Sistem Keamanan Ujian.')
     } else if (data?.proctor_action === 'active' && isHardLocked.value) {
@@ -855,6 +847,37 @@ const finishExamWithRetry = async (payload) => {
   }
 
   throw lastError
+}
+
+// Sinyal "submitted" bisa berarti attempt sudah dikirim ATAU ruangan ditutup
+// pengawas. Pastikan submit berhasil lebih dulu sebelum cache lokal dihapus.
+const finalizeClosedSession = async (message) => {
+  if (periodicSyncTimer.value) clearInterval(periodicSyncTimer.value)
+  if (timerInterval.value) clearInterval(timerInterval.value)
+  if (minDurationInterval.value) clearInterval(minDurationInterval.value)
+  stopTrickleQueue()
+
+  try {
+    await finishExamWithRetry({
+      answers: getAllCurrentAnswers(),
+      violation_count: violationCount.value
+    })
+  } catch (err) {
+    console.warn('Gagal memfinalisasi sesi tertutup:', err)
+    toastStore.error(
+      'Penyerahan Terkendala',
+      'Sesi ditutup pengawas, tetapi pengiriman gagal. Jawaban tetap tersimpan di perangkat ini.'
+    )
+    startPeriodicSync()
+    return
+  }
+
+  try {
+    localStorage.removeItem(storageKey.value)
+  } catch {}
+  exitFullscreenSafely()
+  toastStore.info('Ujian Telah Selesai', message)
+  router.push({ name: 'student-dashboard' })
 }
 
 const submitFinishExam = async () => {

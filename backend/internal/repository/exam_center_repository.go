@@ -4613,10 +4613,29 @@ func (r *ExamCenterRepository) SyncStudentAnswersBatch(ctx context.Context, atte
 		return nil, fmt.Errorf("periksa sesi pengerjaan: %w", err)
 	}
 
-	if attemptStatus == "submitted" || schedStatus == "completed" || roomStatus == "completed" {
+	if attemptStatus == "submitted" {
 		return &models.SyncStudentAnswersResponse{
 			Success:       true,
 			SyncedCount:   0,
+			ServerTime:    time.Now().Format(time.RFC3339),
+			ProctorAction: "submitted",
+		}, nil
+	}
+
+	// Ruangan/jadwal ditutup pengawas lebih awal: finalisasi di server dengan
+	// seluruh jawaban yang dikirim klien, jangan sekadar memberi sinyal "submitted"
+	// yang membuat klien menghapus cache lokal sebelum jawaban sempat disimpan.
+	if schedStatus == "completed" || roomStatus == "completed" {
+		if _, err := r.FinishStudentExam(ctx, attemptID, studentID, models.FinishStudentExamRequest{
+			Answers:        req.Answers,
+			ViolationCount: req.ViolationCount,
+			ForceSubmit:    true,
+		}); err != nil {
+			return nil, fmt.Errorf("finalisasi sesi yang ditutup pengawas: %w", err)
+		}
+		return &models.SyncStudentAnswersResponse{
+			Success:       true,
+			SyncedCount:   len(req.Answers),
 			ServerTime:    time.Now().Format(time.RFC3339),
 			ProctorAction: "submitted",
 		}, nil
@@ -4839,15 +4858,15 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 	}
 	claimQuery += `
 		AND attempt_status IN ('not_started', 'in_progress')
-		RETURNING schedule_id, session_id, started_at, student_answers, total_questions
+		RETURNING schedule_id, room_id, session_id, started_at, student_answers, total_questions
 	`
 
-	var scheduleID, sessionID string
+	var scheduleID, roomID, sessionID string
 	var startedAtStr *string
 	var rawAnswers []byte
 	var totalQuestions int
 	if err := tx.QueryRow(ctx, claimQuery, args...).Scan(
-		&scheduleID, &sessionID, &startedAtStr, &rawAnswers, &totalQuestions,
+		&scheduleID, &roomID, &sessionID, &startedAtStr, &rawAnswers, &totalQuestions,
 	); err != nil {
 		if errors.Is(err, database.ErrNoRows) {
 			// Retry submit: kembalikan nilai tersimpan, bukan error 400.
@@ -4862,27 +4881,35 @@ func (r *ExamCenterRepository) FinishStudentExam(ctx context.Context, attemptID,
 		SELECT es.min_duration_minutes, es.passing_grade,
 		       COALESCE(qb.mc_weight, es.mc_weight, 100.0),
 		       COALESCE(qb.essay_weight, es.essay_weight, 0.0),
-		       es.bank_soal_id, s.end_time, es.exam_date, es.randomize_options
+		       es.bank_soal_id, s.end_time, es.exam_date, es.randomize_options,
+		       es.status, COALESCE(esr.room_status, 'standby')
 		FROM exam_schedules es
 		LEFT JOIN question_banks qb ON es.bank_soal_id = qb.id
 		JOIN exam_sessions s ON s.id = $2
+		LEFT JOIN exam_schedule_rooms esr
+		       ON esr.schedule_id = es.id AND esr.room_id = $3 AND esr.session_id = $2
 		WHERE es.id = $1
 	`
 	var minDurationMinutes int
 	var passingGrade, mcWeight, essayWeight float64
 	var bankSoalID *string
-	var sessionEndTime, examDateStr string
+	var sessionEndTime, examDateStr, scheduleStatus, roomStatus string
 	var randomizeOptions bool
-	if err := tx.QueryRow(ctx, configQuery, scheduleID, sessionID).Scan(
+	if err := tx.QueryRow(ctx, configQuery, scheduleID, sessionID, roomID).Scan(
 		&minDurationMinutes, &passingGrade, &mcWeight, &essayWeight,
 		&bankSoalID, &sessionEndTime, &examDateStr, &randomizeOptions,
+		&scheduleStatus, &roomStatus,
 	); err != nil {
 		return nil, fmt.Errorf("baca konfigurasi ujian: %w", err)
 	}
 
+	// ForceSubmit hanya berlaku jika pengawas memang sudah menutup jadwal/ruangan.
+	// Ini mencegah klien menyiasati durasi minimal dengan mengirim flag sembarangan.
+	scheduleClosed := scheduleStatus == "completed" || roomStatus == "completed"
+
 	// Validasi durasi minimal. Jika gagal, defer Rollback() membatalkan klaim submit.
 	startedAt := parseSQLiteTime(startedAtStr)
-	if startedAt != nil {
+	if startedAt != nil && !(scheduleClosed && req.ForceSubmit) {
 		elapsedMin := int(now.Sub(*startedAt).Minutes())
 		sEnd := strings.TrimSpace(sessionEndTime)
 		if len(sEnd) == 5 {

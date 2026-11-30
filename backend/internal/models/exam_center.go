@@ -524,6 +524,9 @@ type SyncStudentAnswersResponse struct {
 type FinishStudentExamRequest struct {
 	Answers        []StudentAnswerEntry `json:"answers,omitempty"`
 	ViolationCount int                  `json:"violation_count"`
+	// ForceSubmit hanya dipatuhi server jika jadwal/ruangan memang sudah ditutup
+	// pengawas. Dipakai agar siswa yang masih mengerjakan tidak kehilangan jawaban.
+	ForceSubmit bool `json:"force_submit,omitempty"`
 }
 
 type FinishStudentExamResponse struct {

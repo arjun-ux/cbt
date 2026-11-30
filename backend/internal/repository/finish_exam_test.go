@@ -69,6 +69,8 @@ func newFinishExamFixture(t *testing.T, studentCount, minDurationMinutes int) (*
 		"evt1", "ay1", "sem1", "Ujian Uji", "pts", "2026-01-01", "2020-01-01", "ongoing")
 	mustExec(`INSERT INTO exam_schedules (id, event_id, subject_id, bank_soal_id, exam_date, duration_minutes, min_duration_minutes, passing_grade, mc_weight, essay_weight, randomize_options, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		"sch1", "evt1", "sub1", "qb1", "2026-11-30", 90, minDurationMinutes, 75.0, 100.0, 0.0, 0, "ongoing")
+	mustExec(`INSERT INTO exam_schedule_rooms (schedule_id, room_id, session_id, room_token) VALUES (?, ?, ?, ?)`,
+		"sch1", "room1", "ses1", "TOKEN-UJI")
 
 	attemptIDs := make([]string, 0, studentCount)
 	for i := 1; i <= studentCount; i++ {
@@ -259,5 +261,42 @@ func TestLateSyncCannotOverwriteSubmittedScore(t *testing.T) {
 	}
 	if correct != 2 || score != 100 || remaining != 0 {
 		t.Fatalf("nilai ditimpa sync terlambat: correct=%d score=%.2f remaining=%d", correct, score, remaining)
+	}
+}
+
+func TestSyncWhenRoomClosedEarlyFinalizesSubmission(t *testing.T) {
+	// Durasi minimal sengaja belum terpenuhi untuk membuktikan force submit
+	// hanya dipakai karena ruangan memang ditutup pengawas.
+	db, attemptIDs := newFinishExamFixture(t, 1, 60)
+	ctx := context.Background()
+	attemptID := attemptIDs[0]
+	if _, err := db.Exec(ctx, `UPDATE student_exam_attempts SET started_at = datetime('now') WHERE id = ?`, attemptID); err != nil {
+		t.Fatalf("atur started_at: %v", err)
+	}
+	if _, err := db.Exec(ctx, `UPDATE exam_schedule_rooms SET room_status = 'completed' WHERE schedule_id = ?`, "sch1"); err != nil {
+		t.Fatalf("tutup ruangan: %v", err)
+	}
+
+	repo := NewExamCenterRepository(db)
+	resp, err := repo.SyncStudentAnswersBatch(ctx, attemptID, "", models.SyncStudentAnswersRequest{
+		Answers:          correctFinishRequest().Answers,
+		RemainingSeconds: 120,
+	})
+	if err != nil {
+		t.Fatalf("sync saat ruangan tertutup: %v", err)
+	}
+	if resp.ProctorAction != "submitted" {
+		t.Fatalf("proctor_action = %s, ingin submitted", resp.ProctorAction)
+	}
+
+	var status string
+	var correct int
+	var score float64
+	if err := db.QueryRow(ctx, `
+		SELECT attempt_status, mc_correct_count, final_score FROM student_exam_attempts WHERE id = ?`, attemptID).Scan(&status, &correct, &score); err != nil {
+		t.Fatalf("baca attempt: %v", err)
+	}
+	if status != "submitted" || correct != 2 || score != 100 {
+		t.Fatalf("jawaban tidak tersimpan saat ruangan ditutup: status=%s correct=%d score=%.2f", status, correct, score)
 	}
 }
