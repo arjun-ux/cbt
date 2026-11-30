@@ -28,8 +28,43 @@ const schoolProfile = ref(null)
 const schedules = ref([])
 const rooms = ref([])
 const sessions = ref([])
-const classes = ref([])
+const allClasses = ref([])
 const eventScheduleRooms = ref([])
+
+// Opsi kelas cetak: target event digabung kelas yang punya jadwal di event ini,
+// di-resolve dari master classes agar kelas baru seperti 7B tidak tertinggal.
+const sortClassOptions = (list) => [...list].sort((a, b) => {
+  const gradeA = Number(a.grade_level || 0)
+  const gradeB = Number(b.grade_level || 0)
+  if (gradeA !== gradeB) return gradeA - gradeB
+  return String(a.name || '').localeCompare(String(b.name || ''), 'id')
+})
+
+const classes = computed(() => {
+  const normalizeName = (name) => String(name || '').trim().toLowerCase()
+  const targetIds = new Set()
+  const targetNames = new Set()
+
+  for (const sch of schedules.value) {
+    for (const id of sch.target_class_ids || []) targetIds.add(id)
+    for (const name of sch.target_class_names || []) targetNames.add(normalizeName(name))
+    for (const tc of sch.target_classes || []) {
+      if (tc?.id) targetIds.add(tc.id)
+      if (tc?.name) targetNames.add(normalizeName(tc.name))
+    }
+  }
+
+  const eventTargets = eventDetail.value?.target_classes || []
+  const merged = new Map()
+  for (const cls of eventTargets) merged.set(cls.id, cls)
+  for (const cls of allClasses.value) {
+    const inEvent = eventTargets.some(c => c.id === cls.id)
+    const inSchedule = targetIds.has(cls.id) || targetNames.has(normalizeName(cls.name))
+    if (inEvent || inSchedule) merged.set(cls.id, cls)
+  }
+
+  return merged.size > 0 ? sortClassOptions([...merged.values()]) : sortClassOptions(allClasses.value)
+})
 
 // Active Document & Filters
 const activeDocumentType = ref(route.query.type || 'cards')
@@ -142,9 +177,7 @@ const loadMasterData = async (evId) => {
     rooms.value = roomRes.data?.data || []
     sessions.value = sessionRes.data?.data || []
     eventScheduleRooms.value = schedRoomsRes?.data?.data || []
-    classes.value = (eventDetail.value?.target_classes && eventDetail.value.target_classes.length > 0)
-      ? eventDetail.value.target_classes
-      : (classRes.data?.data || [])
+    allClasses.value = classRes.data?.data || []
 
     if (schedules.value.length > 0 && !selectedScheduleId.value) {
       selectedScheduleId.value = schedules.value[0].id

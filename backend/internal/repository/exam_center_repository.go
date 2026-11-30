@@ -610,12 +610,22 @@ func (r *ExamCenterRepository) GetUnallocatedStudents(ctx context.Context, event
 			c.name AS class_name,
 			c.grade_level,
 			u.username AS student_username
-		FROM exam_event_classes eec
-		JOIN class_students cs ON eec.class_id = cs.class_id AND cs.academic_status = 'active'
+		FROM classes c
+		JOIN class_students cs ON cs.class_id = c.id AND cs.academic_status = 'active'
 		JOIN student_profiles sp ON cs.student_id = sp.id
 		JOIN users u ON sp.user_id = u.id AND u.status = 'active'
-		JOIN classes c ON cs.class_id = c.id
-		WHERE eec.event_id = $1
+		WHERE (
+		    EXISTS (
+		        SELECT 1 FROM exam_event_classes eec
+		        WHERE eec.event_id = $1 AND eec.class_id = c.id
+		    )
+		    OR EXISTS (
+		        SELECT 1
+		        FROM exam_schedule_classes esc
+		        JOIN exam_schedules es ON es.id = esc.schedule_id
+		        WHERE es.event_id = $1 AND esc.class_id = c.id
+		    )
+		  )
 		  AND sp.id NOT IN (SELECT student_id FROM exam_event_allocations WHERE event_id = $1)
 		  %s
 		GROUP BY sp.id
