@@ -7,7 +7,7 @@ backend/server.exe
 backend/seed.exe
 backend/server.exe~
 
-# Linux deploy binaries (dibuat saat cross-compile, lihat docs/DEPLOYMENT.md)
+# Linux deploy binaries (dibuat saat cross-compile, lihat panduan deploy lokal)
 deploy/server
 deploy/seed
 
@@ -30,6 +30,9 @@ vendor/
 uploads/
 backend/uploads/
 backend/backend/uploads/
+
+# Dokumen internal - tidak perlu dipublikasikan ke GitHub
+docs/
 
 # Python caches
 __pycache__/
