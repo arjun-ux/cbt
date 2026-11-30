@@ -7,6 +7,7 @@ import TeacherLayout from '@/layouts/TeacherLayout.vue'
 import BaseModal from '@/components/common/BaseModal.vue'
 import OfficialKopSurat from '@/components/common/OfficialKopSurat.vue'
 import { examCenterApi } from '@/api/examCenter'
+import { academicApi } from '@/api/academic'
 import { settingsApi } from '@/api/settings'
 import { useToastStore } from '@/stores/toast'
 import { renderMathAndText } from '@/utils/mathRenderer'
@@ -44,6 +45,7 @@ const currentLayout = computed(() => (isTeacherPortal.value ? TeacherLayout : Ad
 const eventsList = ref([])
 const selectedEventId = ref(route.query.event_id || '')
 const eventClasses = ref([])
+const allClasses = ref([])
 const selectedClassId = ref('')
 const schedulesList = ref([])
 const selectedScheduleId = ref('')
@@ -54,6 +56,33 @@ const isLoadingSchedules = ref(false)
 const isLoadingGrading = ref(false)
 const isSavingGrade = ref(false)
 const errorMessage = ref('')
+
+// Opsi kelas penilaian: target event digabung dengan kelas yang benar-benar punya jadwal,
+// bersumber dari master classes agar kelas baru seperti 7B tidak tertinggal.
+const classOptions = computed(() => {
+  const normalizeName = (name) => String(name || '').trim().toLowerCase()
+  const targetIds = new Set()
+  const targetNames = new Set()
+  for (const sch of schedulesList.value) {
+    for (const id of sch.target_class_ids || []) targetIds.add(id)
+    for (const name of sch.target_class_names || []) targetNames.add(normalizeName(name))
+  }
+
+  const merged = new Map()
+  for (const cls of eventClasses.value) merged.set(cls.id, cls)
+  for (const cls of allClasses.value) {
+    const inEvent = eventClasses.value.some(c => c.id === cls.id)
+    const inSchedule = targetIds.has(cls.id) || targetNames.has(normalizeName(cls.name))
+    if (inEvent || inSchedule) merged.set(cls.id, cls)
+  }
+
+  return [...merged.values()].sort((a, b) => {
+    const gradeA = Number(a.grade_level || 0)
+    const gradeB = Number(b.grade_level || 0)
+    if (gradeA !== gradeB) return gradeA - gradeB
+    return String(a.name || '').localeCompare(String(b.name || ''), 'id')
+  })
+})
 
 // Data Rekap Penilaian
 const gradingData = ref(null)
@@ -115,13 +144,15 @@ const initPage = async () => {
   isLoadingEvents.value = true
   errorMessage.value = ''
   try {
-    const [eventsRes, profileRes] = await Promise.all([
+    const [eventsRes, profileRes, classesRes] = await Promise.all([
       examCenterApi.getEvents(),
-      settingsApi.getSettings().catch(() => ({ data: { data: null } }))
+      settingsApi.getSettings().catch(() => ({ data: { data: null } })),
+      academicApi.getClasses().catch(() => ({ data: { data: [] } }))
     ])
 
     eventsList.value = eventsRes.data?.data || []
     schoolProfile.value = profileRes.data?.data || null
+    allClasses.value = classesRes.data?.data || []
 
     if (!selectedEventId.value && eventsList.value.length > 0) {
       const activeEvent = eventsList.value.find(e => e.status === 'ongoing' || e.status === 'active' || e.status === 'ready')
@@ -154,10 +185,10 @@ const loadEventMaster = async (eventId) => {
     eventClasses.value = ev?.target_classes || []
     schedulesList.value = schedulesRes.data?.data || []
 
-    // Pastikan kelas terpilih valid dalam event ini
-    const isClassValid = eventClasses.value.some(c => c.id === selectedClassId.value)
+    // Pastikan kelas terpilih masih tersedia di opsi penilaian
+    const isClassValid = classOptions.value.some(c => c.id === selectedClassId.value)
     if (!isClassValid) {
-      selectedClassId.value = eventClasses.value.length > 0 ? eventClasses.value[0].id : ''
+      selectedClassId.value = classOptions.value.length > 0 ? classOptions.value[0].id : ''
     }
 
     // Untuk Guru: prioritaskan kelas yang memiliki jadwal ujian milik guru tersebut
@@ -176,7 +207,7 @@ const loadEventMaster = async (eventId) => {
       })
 
       if (teacherSchedules.length > 0) {
-        const matchedClass = eventClasses.value.find(cls =>
+        const matchedClass = classOptions.value.find(cls =>
           teacherSchedules.some(s =>
             !s.target_class_ids || s.target_class_ids.length === 0 || s.target_class_ids.includes(cls.id) ||
             (s.target_class_names && s.target_class_names.some(cn => cn.trim().toLowerCase() === cls.name.trim().toLowerCase()))
@@ -238,7 +269,7 @@ const availableSchedulesForClass = computed(() => {
     })
   }
 
-  const selectedClass = eventClasses.value.find(c => c.id === selectedClassId.value)
+  const selectedClass = classOptions.value.find(c => c.id === selectedClassId.value)
   if (!selectedClass) return validList
 
   const targetNorm = selectedClass.name.trim().toLowerCase()
@@ -585,7 +616,7 @@ const handleExportCSV = () => {
 
   const sched = currentSchedule.value
   const schedName = sched?.subject_name || 'Ujian'
-  const selectedClassName = eventClasses.value.find(c => c.id === selectedClassId.value)?.name || '-'
+  const selectedClassName = classOptions.value.find(c => c.id === selectedClassId.value)?.name || '-'
 
   const headers = ['No', 'Nama Siswa', 'Status Sesi', 'Nilai PG', 'Nilai Esai', 'Nilai Akhir']
   const rows = filteredStudents.value.map((s, idx) => [
@@ -618,7 +649,7 @@ const handleExportCSV = () => {
 
 // Helper Nama Kelas Terpilih
 const selectedClassName = computed(() => {
-  return eventClasses.value.find(c => c.id === selectedClassId.value)?.name || 'Semua Rombel'
+  return classOptions.value.find(c => c.id === selectedClassId.value)?.name || 'Semua Rombel'
 })
 
 // Helper Resolusi Media Gambar/Audio
@@ -880,15 +911,15 @@ onMounted(async () => {
               </select>
             </div>
 
-            <!-- Filter 2: Rombel / Kelas (Hanya Kelas yang Berpartisipasi pada Event) -->
+            <!-- Filter 2: Rombel / Kelas (Target Event + Kelas yang Memiliki Jadwal) -->
             <div class="flex items-center gap-1.5 text-brand-muted">
               <span>Kelas:</span>
               <select
                 v-model="selectedClassId"
-                :disabled="isLoadingEvents || eventClasses.length === 0"
+                :disabled="isLoadingEvents || classOptions.length === 0"
                 class="px-2.5 py-1 rounded border border-brand-border bg-white text-xs text-brand-dark focus:ring-1 focus:ring-brand-primary focus:outline-none cursor-pointer"
               >
-                <option v-for="cls in eventClasses" :key="cls.id" :value="cls.id">
+                <option v-for="cls in classOptions" :key="cls.id" :value="cls.id">
                   Kelas {{ cls.name }}
                 </option>
               </select>
