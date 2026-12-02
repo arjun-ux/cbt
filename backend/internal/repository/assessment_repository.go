@@ -85,10 +85,10 @@ func (r *AssessmentRepository) cleanupOrphanMedia(ctx context.Context, items []m
 		queryQ := `
 			SELECT COUNT(*) 
 			FROM questions 
-			WHERE media_url LIKE '%' || $1 || '%' 
-			   OR options LIKE '%' || $1 || '%' 
-			   OR prompt LIKE '%' || $1 || '%' 
-			   OR explanation LIKE '%' || $1 || '%'
+			WHERE COALESCE(media_url, '') LIKE '%' || $1 || '%' 
+			   OR CAST(COALESCE(options, '') AS TEXT) LIKE '%' || $1 || '%' 
+			   OR COALESCE(prompt, '') LIKE '%' || $1 || '%' 
+			   OR COALESCE(explanation, '') LIKE '%' || $1 || '%'
 		`
 		err := r.db.Pool.QueryRow(ctx, queryQ, item.filename).Scan(&qCount)
 		if err != nil || qCount > 0 {
@@ -490,7 +490,7 @@ func (r *AssessmentRepository) DeleteQuestionBank(ctx context.Context, id string
 	}
 
 	if len(toCleanup) > 0 {
-		go r.cleanupOrphanMedia(context.Background(), toCleanup)
+		r.cleanupOrphanMedia(context.Background(), toCleanup)
 	}
 
 	return nil
@@ -623,7 +623,7 @@ func (r *AssessmentRepository) CreateQuestion(ctx context.Context, bankID string
 	`
 	var id string
 	err = r.db.Pool.QueryRow(ctx, query,
-		newID, bankID, req.Type, req.Prompt, mediaType, req.MediaURL, mediaSettingsJSON, optionsJSON, req.Explanation,
+		newID, bankID, req.Type, req.Prompt, mediaType, req.MediaURL, string(mediaSettingsJSON), string(optionsJSON), req.Explanation,
 	).Scan(&id)
 	if err != nil {
 		return nil, fmt.Errorf("insert question: %w", err)
@@ -710,7 +710,7 @@ func (r *AssessmentRepository) CreateQuestionsBatch(ctx context.Context, bankID 
 
 		newQID := uuid.New().String()
 		qTime := baseTime.Add(time.Duration(idx) * time.Millisecond)
-		_, err = tx.Exec(ctx, insertQuery, newQID, bankID, q.Type, q.Prompt, mediaType, q.MediaURL, mediaSettingsJSON, optionsJSON, q.Explanation, qTime, qTime)
+		_, err = tx.Exec(ctx, insertQuery, newQID, bankID, q.Type, q.Prompt, mediaType, q.MediaURL, string(mediaSettingsJSON), string(optionsJSON), q.Explanation, qTime, qTime)
 		if err != nil {
 			return inserted, fmt.Errorf("eksekusi simpan butir soal %d: %w", inserted+1, err)
 		}
@@ -779,7 +779,7 @@ func (r *AssessmentRepository) UpdateQuestion(ctx context.Context, id string, re
 		WHERE id = $8
 	`
 	cmd, err := r.db.Pool.Exec(ctx, query,
-		req.Type, req.Prompt, mediaType, req.MediaURL, mediaSettingsJSON, optionsJSON, req.Explanation, id,
+		req.Type, req.Prompt, mediaType, req.MediaURL, string(mediaSettingsJSON), string(optionsJSON), req.Explanation, id,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("update question: %w", err)
@@ -789,7 +789,7 @@ func (r *AssessmentRepository) UpdateQuestion(ctx context.Context, id string, re
 	}
 
 	if len(oldMedia) > 0 {
-		go r.cleanupOrphanMedia(context.Background(), oldMedia)
+		r.cleanupOrphanMedia(context.Background(), oldMedia)
 	}
 
 	return r.GetQuestionByID(ctx, id)
@@ -824,7 +824,7 @@ func (r *AssessmentRepository) DeleteQuestion(ctx context.Context, id string) er
 	}
 
 	if len(toCleanup) > 0 {
-		go r.cleanupOrphanMedia(context.Background(), toCleanup)
+		r.cleanupOrphanMedia(context.Background(), toCleanup)
 	}
 
 	return nil

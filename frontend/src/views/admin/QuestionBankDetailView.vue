@@ -78,6 +78,42 @@ const questionSearch = ref('')
 const selectedTypeFilter = ref('all') // 'all' | 'multiple_choice' | 'essay'
 const viewMode = ref('cards') // 'cards' | 'table'
 
+// Helper ekstraksi & pembersihan tag gambar Markdown ![alt](url) pada teks soal/opsi
+const MARKDOWN_IMAGE_REGEX = /!\[[^\]]*\]\(([^)]+)\)/g
+
+const splitTextAndMarkdownImages = (rawText) => {
+  if (!rawText || typeof rawText !== 'string') {
+    return { text: '', images: [] }
+  }
+  const images = []
+  const cleaned = rawText
+    .replace(MARKDOWN_IMAGE_REGEX, (_, url) => {
+      const cleanUrl = (url || '').trim()
+      if (cleanUrl) images.push(cleanUrl)
+      return ''
+    })
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  return { text: cleaned, images }
+}
+
+const stripMarkdownImages = (rawText) => splitTextAndMarkdownImages(rawText).text
+
+const hasQuestionImage = (q) => {
+  if (!q) return false
+  if (q.media_type === 'image' && q.media_url) return true
+  const p = q.prompt || ''
+  return /!\[[^\]]*\]\([^)]+\)|<img\s+[^>]*src=/i.test(p)
+}
+
+const appendMarkdownImages = (baseText, extraImages = []) => {
+  const cleanText = (baseText || '').trim()
+  const validExtra = (extraImages || []).map(u => (u || '').trim()).filter(Boolean)
+  if (validExtra.length === 0) return cleanText
+  const mdBlock = validExtra.map(url => `![](${url})`).join('\n\n')
+  return cleanText ? `${cleanText}\n\n${mdBlock}` : mdBlock
+}
+
 // Helper Mendapatkan Opsi Jawaban Benar untuk Ringkasan Tabel
 const getCorrectOption = (q) => {
   if (q.type !== 'multiple_choice' || !q.options) return null
@@ -91,6 +127,13 @@ const questionModalMode = ref('create') // 'create' | 'edit'
 const activeTab = ref('editor') // 'editor' | 'preview'
 const promptTextareaRef = ref(null)
 
+const createDefaultOptions = () => ([
+  { key: 'A', text: '', is_correct: true, image_url: '', images: [] },
+  { key: 'B', text: '', is_correct: false, image_url: '', images: [] },
+  { key: 'C', text: '', is_correct: false, image_url: '', images: [] },
+  { key: 'D', text: '', is_correct: false, image_url: '', images: [] }
+])
+
 // State Form Soal
 const questionForm = ref({
   id: '',
@@ -98,18 +141,16 @@ const questionForm = ref({
   prompt: '',
   media_type: 'none',
   media_url: '',
-  options: [
-    { key: 'A', text: '', is_correct: true, image_url: '' },
-    { key: 'B', text: '', is_correct: false, image_url: '' },
-    { key: 'C', text: '', is_correct: false, image_url: '' },
-    { key: 'D', text: '', is_correct: false, image_url: '' }
-  ],
+  stimulus_images: [],
+  options: createDefaultOptions(),
   explanation: ''
 })
 
-// Upload State
+// Upload State & Pelacak Upload Sesi Modal (untuk membersihkan berkas batal/terhapus sebelum simpan)
 const isUploadingMedia = ref(false)
+const isInsertingPromptImage = ref(false)
 const isUploadingOptionImage = ref(null)
+const sessionUploadedUrls = ref([])
 
 // State & Modal Rumus KaTeX
 const showMathHelperModal = ref(false)
@@ -235,7 +276,7 @@ const questionStats = computed(() => {
   const total = list.length
   const mcCount = list.filter(q => q.type === 'multiple_choice').length
   const essayCount = list.filter(q => q.type === 'essay').length
-  const mediaCount = list.filter(q => q.media_type && q.media_type !== 'none').length
+  const mediaCount = list.filter(q => hasQuestionImage(q) || (q.media_type && q.media_type !== 'none')).length
   return { total, mcCount, essayCount, mediaCount }
 })
 
@@ -291,6 +332,49 @@ const handleToggleStatus = async () => {
   }
 }
 
+const hydrateQuestionToForm = (q, { asDuplicate = false } = {}) => {
+  // Pertahankan posisi gambar Markdown ![...](...) di dalam prompt agar letaknya di awal/tengah/antar-paragraf tidak berubah saat edit/duplikasi
+  const stimulusImages = []
+  if (q.media_url && typeof q.media_url === 'string' && q.media_url.trim()) {
+    stimulusImages.push(q.media_url.trim())
+  }
+
+  let opts = []
+  if (q.options && q.options.length > 0) {
+    opts = JSON.parse(JSON.stringify(q.options)).map(opt => {
+      const parsedOpt = splitTextAndMarkdownImages(opt.text || '')
+      const optImages = []
+      if (opt.image_url && typeof opt.image_url === 'string' && opt.image_url.trim()) {
+        optImages.push(opt.image_url.trim())
+      }
+      for (const imgUrl of parsedOpt.images) {
+        if (!optImages.includes(imgUrl)) {
+          optImages.push(imgUrl)
+        }
+      }
+      return {
+        ...opt,
+        text: parsedOpt.text,
+        image_url: optImages[0] || '',
+        images: optImages
+      }
+    })
+  } else {
+    opts = createDefaultOptions()
+  }
+
+  return {
+    id: asDuplicate ? '' : q.id,
+    type: q.type,
+    prompt: q.prompt || '',
+    media_type: (q.media_type === 'image' && stimulusImages.length > 0) ? 'image' : 'none',
+    media_url: stimulusImages[0] || '',
+    stimulus_images: stimulusImages,
+    options: opts,
+    explanation: q.explanation || ''
+  }
+}
+
 // Buka Modal Tambah Soal
 const openCreateQuestionModal = () => {
   if (bankDetail.value?.is_locked) {
@@ -299,18 +383,15 @@ const openCreateQuestionModal = () => {
   }
   questionModalMode.value = 'create'
   activeTab.value = 'editor'
+  sessionUploadedUrls.value = []
   questionForm.value = {
     id: '',
     type: 'multiple_choice',
     prompt: '',
     media_type: 'none',
     media_url: '',
-    options: [
-      { key: 'A', text: '', is_correct: true, image_url: '' },
-      { key: 'B', text: '', is_correct: false, image_url: '' },
-      { key: 'C', text: '', is_correct: false, image_url: '' },
-      { key: 'D', text: '', is_correct: false, image_url: '' }
-    ],
+    stimulus_images: [],
+    options: createDefaultOptions(),
     explanation: ''
   }
   showQuestionModal.value = true
@@ -324,28 +405,8 @@ const openEditQuestionModal = (q) => {
   }
   questionModalMode.value = 'edit'
   activeTab.value = 'editor'
-
-  let opts = []
-  if (q.options && q.options.length > 0) {
-    opts = JSON.parse(JSON.stringify(q.options))
-  } else {
-    opts = [
-      { key: 'A', text: '', is_correct: true, image_url: '' },
-      { key: 'B', text: '', is_correct: false, image_url: '' },
-      { key: 'C', text: '', is_correct: false, image_url: '' },
-      { key: 'D', text: '', is_correct: false, image_url: '' }
-    ]
-  }
-
-  questionForm.value = {
-    id: q.id,
-    type: q.type,
-    prompt: q.prompt,
-    media_type: q.media_type === 'image' ? 'image' : 'none',
-    media_url: q.media_url || '',
-    options: opts,
-    explanation: q.explanation || ''
-  }
+  sessionUploadedUrls.value = []
+  questionForm.value = hydrateQuestionToForm(q, { asDuplicate: false })
   showQuestionModal.value = true
 }
 
@@ -357,20 +418,8 @@ const handleDuplicateQuestion = (q) => {
   }
   questionModalMode.value = 'create'
   activeTab.value = 'editor'
-  questionForm.value = {
-    id: '',
-    type: q.type,
-    prompt: q.prompt,
-    media_type: q.media_type || 'none',
-    media_url: q.media_url || '',
-    options: q.options ? JSON.parse(JSON.stringify(q.options)) : [
-      { key: 'A', text: '', is_correct: true, image_url: '' },
-      { key: 'B', text: '', is_correct: false, image_url: '' },
-      { key: 'C', text: '', is_correct: false, image_url: '' },
-      { key: 'D', text: '', is_correct: false, image_url: '' }
-    ],
-    explanation: q.explanation || ''
-  }
+  sessionUploadedUrls.value = []
+  questionForm.value = hydrateQuestionToForm(q, { asDuplicate: true })
   showQuestionModal.value = true
   toastStore.info('Soal Disalin', 'Data butir soal disalin ke formulir pembuatan baru.')
 }
@@ -383,7 +432,8 @@ const addOption = () => {
     key: nextKey,
     text: '',
     is_correct: false,
-    image_url: ''
+    image_url: '',
+    images: []
   })
 }
 
@@ -438,43 +488,188 @@ const insertMathFormula = (snippet) => {
   }, 50)
 }
 
-// Upload Media Stimulus Gambar
+// Upload Banyak Gambar ke Array Target secara Berurutan & catat ke sesi modal
+const uploadMultipleImages = async (files) => {
+  const uploadedUrls = []
+  let failedCount = 0
+  for (const file of files) {
+    try {
+      const res = await uploadApi.uploadImage(file, 'questions')
+      const url = res.data?.data?.url
+      if (url) {
+        uploadedUrls.push(url)
+        if (!sessionUploadedUrls.value.includes(url)) {
+          sessionUploadedUrls.value.push(url)
+        }
+      } else {
+        failedCount++
+      }
+    } catch {
+      failedCount++
+    }
+  }
+  return { uploadedUrls, failedCount }
+}
+
+// Hapus berkas baru yang batal dipakai pada sesi modal saat ini (tidak pernah menyentuh gambar soal lama / hasil duplikasi)
+const cleanupUnusedSessionUploads = async (usedUrlsSet = new Set()) => {
+  const candidates = sessionUploadedUrls.value.filter(url => url && !usedUrlsSet.has(url))
+  sessionUploadedUrls.value = []
+  if (candidates.length === 0) return
+  await Promise.allSettled(candidates.map(url => uploadApi.deleteFile(url)))
+}
+
+const closeQuestionModal = async () => {
+  showQuestionModal.value = false
+  await cleanupUnusedSessionUploads(new Set())
+}
+
+// Sisipkan 1 atau banyak gambar langsung di posisi kursor teks pertanyaan
+const handleInsertPromptImages = async (event) => {
+  const files = Array.from(event.target.files || [])
+  if (files.length === 0) return
+
+  const el = promptTextareaRef.value
+  const currentText = questionForm.value.prompt || ''
+  const start = el ? (el.selectionStart ?? currentText.length) : currentText.length
+  const end = el ? (el.selectionEnd ?? currentText.length) : currentText.length
+
+  isInsertingPromptImage.value = true
+  try {
+    const { uploadedUrls, failedCount } = await uploadMultipleImages(files)
+    if (uploadedUrls.length > 0) {
+      const snippet = uploadedUrls.map(url => `![](${url})`).join(' ')
+      const latestText = questionForm.value.prompt || ''
+      questionForm.value.prompt = latestText.slice(0, start) + snippet + latestText.slice(end)
+      toastStore.success('Gambar Disisipkan', `${uploadedUrls.length} gambar disisipkan ke posisi kursor teks soal.`)
+      setTimeout(() => {
+        if (el) {
+          el.focus()
+          const newPos = start + snippet.length
+          el.setSelectionRange(newPos, newPos)
+        }
+      }, 50)
+    }
+    if (failedCount > 0) {
+      toastStore.error('Sebagian Gagal', `${failedCount} berkas gambar gagal diunggah.`)
+    }
+  } finally {
+    isInsertingPromptImage.value = false
+    event.target.value = ''
+  }
+}
+
+const promptInlineImages = computed(() => {
+  return splitTextAndMarkdownImages(questionForm.value.prompt || '').images
+})
+
+const removePromptInlineImage = (targetIdx) => {
+  let currentIdx = 0
+  const updated = (questionForm.value.prompt || '').replace(MARKDOWN_IMAGE_REGEX, (match) => {
+    const shouldRemove = currentIdx === targetIdx
+    currentIdx++
+    return shouldRemove ? '' : match
+  })
+  questionForm.value.prompt = updated
+    .replace(/[ \t]{2,}/g, ' ')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+}
+
+// Upload Media Stimulus Gambar (Mendukung >1 Gambar)
 const handleUploadStimulusMedia = async (event) => {
-  const file = event.target.files?.[0]
-  if (!file) return
+  const files = Array.from(event.target.files || [])
+  if (files.length === 0) return
 
   isUploadingMedia.value = true
   try {
     if (questionForm.value.media_type === 'image') {
-      const res = await uploadApi.uploadImage(file, 'questions')
-      questionForm.value.media_url = res.data?.data?.url
-      toastStore.success('Unggah Berhasil', 'Gambar stimulus berhasil diunggah.')
+      const { uploadedUrls, failedCount } = await uploadMultipleImages(files)
+      if (uploadedUrls.length > 0) {
+        questionForm.value.stimulus_images.push(...uploadedUrls)
+        questionForm.value.media_url = questionForm.value.stimulus_images[0] || ''
+        toastStore.success('Unggah Berhasil', `${uploadedUrls.length} gambar stimulus berhasil diunggah.`)
+      }
+      if (failedCount > 0) {
+        toastStore.error('Sebagian Gagal', `${failedCount} berkas gambar stimulus gagal diunggah.`)
+      }
     }
-  } catch (err) {
-    toastStore.error('Gagal Mengunggah', 'Berkas gambar stimulus gagal diunggah.')
   } finally {
     isUploadingMedia.value = false
     event.target.value = ''
   }
 }
 
-// Upload Gambar untuk Opsi Jawaban
+const removeStimulusImage = (imgIdx) => {
+  questionForm.value.stimulus_images.splice(imgIdx, 1)
+  questionForm.value.media_url = questionForm.value.stimulus_images[0] || ''
+}
+
+const clearAllStimulusImages = () => {
+  questionForm.value.stimulus_images = []
+  questionForm.value.media_url = ''
+}
+
+// Upload Gambar untuk Opsi Jawaban (Mendukung >1 Gambar per Opsi)
 const handleUploadOptionImage = async (event, optIdx) => {
-  const file = event.target.files?.[0]
-  if (!file) return
+  const files = Array.from(event.target.files || [])
+  if (files.length === 0) return
 
   isUploadingOptionImage.value = optIdx
   try {
-    const res = await uploadApi.uploadImage(file, 'questions')
-    questionForm.value.options[optIdx].image_url = res.data?.data?.url
-    toastStore.success('Unggah Berhasil', `Gambar opsi ${questionForm.value.options[optIdx].key} berhasil diunggah.`)
-  } catch (err) {
-    toastStore.error('Gagal Mengunggah', 'Gambar opsi gagal diunggah.')
+    const { uploadedUrls, failedCount } = await uploadMultipleImages(files)
+    const targetOpt = questionForm.value.options[optIdx]
+    if (targetOpt && uploadedUrls.length > 0) {
+      if (!Array.isArray(targetOpt.images)) targetOpt.images = []
+      targetOpt.images.push(...uploadedUrls)
+      targetOpt.image_url = targetOpt.images[0] || ''
+      toastStore.success('Unggah Berhasil', `${uploadedUrls.length} gambar opsi ${targetOpt.key} berhasil diunggah.`)
+    }
+    if (failedCount > 0) {
+      toastStore.error('Sebagian Gagal', `${failedCount} gambar opsi gagal diunggah.`)
+    }
   } finally {
     isUploadingOptionImage.value = null
     event.target.value = ''
   }
 }
+
+const removeOptionImage = (optIdx, imgIdx) => {
+  const targetOpt = questionForm.value.options[optIdx]
+  if (!targetOpt || !Array.isArray(targetOpt.images)) return
+  targetOpt.images.splice(imgIdx, 1)
+  targetOpt.image_url = targetOpt.images[0] || ''
+}
+
+// Susun Payload Butir Soal (untuk Pratinjau Modal dan Simpan ke Server)
+const buildQuestionPayload = () => {
+  const activeStimulusImages = questionForm.value.media_type === 'image'
+    ? (questionForm.value.stimulus_images || []).map(u => (u || '').trim()).filter(Boolean)
+    : []
+
+  const serializedOptions = questionForm.value.type === 'multiple_choice'
+    ? questionForm.value.options.map(opt => {
+        const optImages = (opt.images || []).map(u => (u || '').trim()).filter(Boolean)
+        return {
+          key: opt.key,
+          text: appendMarkdownImages(opt.text, optImages.slice(1)),
+          image_url: optImages[0] || '',
+          is_correct: Boolean(opt.is_correct)
+        }
+      })
+    : []
+
+  return {
+    type: questionForm.value.type,
+    prompt: appendMarkdownImages(questionForm.value.prompt, activeStimulusImages.slice(1)),
+    media_type: activeStimulusImages.length > 0 ? 'image' : 'none',
+    media_url: activeStimulusImages[0] || null,
+    options: serializedOptions,
+    explanation: questionForm.value.explanation ? questionForm.value.explanation.trim() : null
+  }
+}
+
+const previewQuestionPayload = computed(() => buildQuestionPayload())
 
 // Simpan Butir Soal
 const handleSaveQuestion = async () => {
@@ -484,7 +679,9 @@ const handleSaveQuestion = async () => {
   }
 
   if (questionForm.value.type === 'multiple_choice') {
-    const hasEmptyOption = questionForm.value.options.some(o => !o.text.trim() && !o.image_url)
+    const hasEmptyOption = questionForm.value.options.some(
+      o => !o.text.trim() && (!o.images || o.images.length === 0)
+    )
     if (hasEmptyOption) {
       toastStore.error('Validasi Gagal', 'Seluruh opsi jawaban harus memiliki teks atau gambar.')
       return
@@ -498,14 +695,7 @@ const handleSaveQuestion = async () => {
 
   isSavingQuestion.value = true
   try {
-    const payload = {
-      type: questionForm.value.type,
-      prompt: questionForm.value.prompt.trim(),
-      media_type: questionForm.value.media_type,
-      media_url: questionForm.value.media_url || null,
-      options: questionForm.value.type === 'multiple_choice' ? questionForm.value.options : [],
-      explanation: questionForm.value.explanation ? questionForm.value.explanation.trim() : null
-    }
+    const payload = buildQuestionPayload()
 
     if (questionModalMode.value === 'create') {
       await assessmentApi.createQuestion(bankId.value, payload)
@@ -514,6 +704,20 @@ const handleSaveQuestion = async () => {
       await assessmentApi.updateQuestion(questionForm.value.id, payload)
       toastStore.success('Soal Diperbarui', 'Butir soal berhasil diperbarui.')
     }
+
+    // Bersihkan berkas yang baru diunggah di sesi ini tetapi sempat dihapus sebelum tombol Simpan ditekan
+    const usedUrls = new Set()
+    if (payload.media_url) usedUrls.add(payload.media_url)
+    for (const imgUrl of splitTextAndMarkdownImages(payload.prompt).images) {
+      usedUrls.add(imgUrl)
+    }
+    for (const opt of payload.options || []) {
+      if (opt.image_url) usedUrls.add(opt.image_url)
+      for (const imgUrl of splitTextAndMarkdownImages(opt.text).images) {
+        usedUrls.add(imgUrl)
+      }
+    }
+    await cleanupUnusedSessionUploads(usedUrls)
 
     showQuestionModal.value = false
     await fetchBankDetail()
@@ -998,7 +1202,7 @@ const handleExecuteImport = async () => {
                   </td>
                   <td class="p-3 whitespace-nowrap">
                     <span
-                      v-if="q.media_type === 'image'"
+                      v-if="hasQuestionImage(q)"
                       class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold border border-purple-200 inline-flex items-center gap-1"
                     >
                       <ImageIcon class="w-3 h-3 text-purple-600" />
@@ -1014,8 +1218,8 @@ const handleExecuteImport = async () => {
                       >
                         <Check class="w-3 h-3 text-emerald-700 shrink-0" />
                         <span>Kunci: {{ getCorrectOption(q).key }}</span>
-                        <span v-if="getCorrectOption(q).text" class="font-normal text-emerald-900 truncate max-w-[140px] text-[10px]">
-                          - {{ getCorrectOption(q).text }}
+                        <span v-if="stripMarkdownImages(getCorrectOption(q).text)" class="font-normal text-emerald-900 truncate max-w-[140px] text-[10px]">
+                          - {{ stripMarkdownImages(getCorrectOption(q).text) }}
                         </span>
                       </span>
                       <span v-else class="text-amber-700 text-[10px] font-semibold">Belum diset</span>
@@ -1074,9 +1278,9 @@ const handleExecuteImport = async () => {
                 <span class="px-2 py-0.5 rounded bg-brand-sand text-brand-dark font-semibold text-[10px] border border-brand-border">
                   {{ q.type === 'multiple_choice' ? 'Pilihan Ganda' : 'Esai' }}
                 </span>
-                <span v-if="q.media_type === 'image'" class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold border border-purple-200 inline-flex items-center gap-1">
+                <span v-if="hasQuestionImage(q)" class="px-2 py-0.5 rounded bg-purple-50 text-purple-700 text-[10px] font-semibold border border-purple-200 inline-flex items-center gap-1">
                   <ImageIcon class="w-3 h-3 text-purple-600" />
-                  <span>Stimulus Gambar</span>
+                  <span>Bergambar</span>
                 </span>
               </div>
 
@@ -1164,7 +1368,7 @@ const handleExecuteImport = async () => {
       :title="questionModalMode === 'create' ? 'Tambah Butir Soal Baru' : 'Ubah Butir Soal'"
       subtitle="Penyusunan stimulus bacaan, butir pertanyaan KaTeX, dan pilihan jawaban"
       maxWidth="max-w-6xl"
-      @close="showQuestionModal = false"
+      @close="closeQuestionModal"
     >
       <form id="questionFormModal" @submit.prevent="handleSaveQuestion" class="space-y-4 text-xs">
         <!-- Pilihan Tipe Soal -->
@@ -1222,10 +1426,26 @@ const handleExecuteImport = async () => {
 
           <!-- Tampilan Tab Editor -->
           <div v-if="activeTab === 'editor'" class="space-y-2">
-            <!-- Toolbar Asisten Format (Rumus Matematika, Aksara Arab, Aksara Jawa) -->
-            <div class="flex items-center justify-between p-2 bg-brand-cream/30 border border-brand-border rounded-md">
-              <span class="text-[11px] font-semibold text-brand-muted">Bantuan Format Khusus:</span>
+            <!-- Toolbar Asisten Format (Sisipkan Gambar, Rumus Matematika, Aksara Arab, Aksara Jawa) -->
+            <div class="flex items-center justify-between gap-2 p-2 bg-brand-cream/30 border border-brand-border rounded-md flex-wrap">
+              <span class="text-[11px] font-semibold text-brand-muted">Sisip Media &amp; Format Khusus:</span>
               <div class="flex items-center gap-1.5 flex-wrap">
+                <label
+                  class="inline-flex items-center gap-1.5 px-2.5 py-1 bg-purple-50 border border-purple-200 text-purple-900 rounded text-xs font-semibold hover:bg-purple-100 transition-colors cursor-pointer shadow-2xs"
+                  :class="isInsertingPromptImage ? 'opacity-60 pointer-events-none' : ''"
+                  title="Sisipkan 1 atau banyak gambar sekaligus di posisi kursor teks soal"
+                >
+                  <ImageIcon class="w-3.5 h-3.5 text-purple-600" />
+                  <span>{{ isInsertingPromptImage ? 'Mengunggah...' : 'Sisipkan Gambar' }}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    class="hidden"
+                    :disabled="isInsertingPromptImage"
+                    @change="handleInsertPromptImages"
+                  />
+                </label>
                 <button
                   type="button"
                   @click="showMathHelperModal = true"
@@ -1262,10 +1482,46 @@ const handleExecuteImport = async () => {
               rows="10"
               required
               dir="auto"
-              placeholder="Tuliskan stimulus bacaan atau butir pertanyaan di sini. Sisipkan formula matematika ($...$), aksara Arab, atau aksara Jawa..."
+              placeholder="Tuliskan stimulus bacaan atau butir pertanyaan di sini. Letakkan kursor di awal, tengah, atau antar-paragraf lalu klik 'Sisipkan Gambar' untuk menaruh gambar langsung di dalam teks..."
               class="w-full px-3 py-1.5 rounded-md border border-brand-border bg-white text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary text-xs sm:text-sm"
               style="font-family: 'Lexend', 'Plus Jakarta Sans', 'Noto Sans Javanese', 'Amiri', 'Traditional Arabic', sans-serif; line-height: 1.85;"
             ></textarea>
+
+            <!-- Daftar Thumbnail Gambar yang Tersisip di Dalam Teks Soal -->
+            <div v-if="promptInlineImages.length > 0" class="p-2.5 rounded-md border border-purple-200/80 bg-purple-50/40 space-y-2">
+              <div class="flex items-center justify-between text-[11px]">
+                <span class="font-semibold text-purple-900">
+                  Gambar di dalam teks soal ({{ promptInlineImages.length }}) — urutan &amp; letak mengikuti posisi pada teks
+                </span>
+                <button
+                  type="button"
+                  @click="activeTab = 'preview'"
+                  class="text-purple-700 font-semibold hover:underline cursor-pointer"
+                >
+                  Lihat di Tab Pratinjau &rarr;
+                </button>
+              </div>
+              <div class="flex flex-wrap gap-2">
+                <div
+                  v-for="(imgUrl, imgIdx) in promptInlineImages"
+                  :key="`${imgUrl}-${imgIdx}`"
+                  class="relative rounded border border-brand-border bg-white p-1 shadow-2xs"
+                >
+                  <span class="absolute top-1 left-1 px-1 py-0.5 rounded bg-slate-900/75 text-white text-[9px] font-bold">
+                    #{{ imgIdx + 1 }}
+                  </span>
+                  <button
+                    type="button"
+                    @click="removePromptInlineImage(imgIdx)"
+                    class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center hover:bg-red-700 cursor-pointer shadow-2xs"
+                    :title="`Hapus gambar #${imgIdx + 1} dari teks soal`"
+                  >
+                    <X class="w-2.5 h-2.5" />
+                  </button>
+                  <img :src="imgUrl" :alt="`Gambar Teks #${imgIdx + 1}`" class="h-16 w-auto max-w-[120px] rounded object-contain" />
+                </div>
+              </div>
+            </div>
           </div>
 
           <!-- Tampilan Tab Pratinjau Utuh Soal -->
@@ -1274,25 +1530,25 @@ const handleExecuteImport = async () => {
               <span class="px-2 py-0.5 rounded text-[10px] font-bold bg-brand-sand text-brand-dark">
                 {{ questionForm.type === 'multiple_choice' ? 'Pilihan Ganda' : 'Esai' }}
               </span>
-              <span v-if="questionForm.media_type !== 'none'" class="text-[11px] text-purple-700 font-medium">
-                Lampiran: {{ questionForm.media_type }}
+              <span v-if="previewQuestionPayload.media_type !== 'none' || promptInlineImages.length > 0" class="text-[11px] text-purple-700 font-medium">
+                Lampiran: {{ (previewQuestionPayload.media_type === 'image' ? questionForm.stimulus_images.length : 0) + promptInlineImages.length }} gambar
               </span>
             </div>
 
             <!-- Pratinjau Media -->
-            <div v-if="questionForm.media_url && questionForm.media_type === 'image'" class="p-2.5 bg-brand-cream/40 rounded border border-brand-border">
+            <div v-if="previewQuestionPayload.media_url && previewQuestionPayload.media_type === 'image'" class="p-2.5 bg-brand-cream/40 rounded border border-brand-border">
               <div>
-                <img :src="questionForm.media_url" alt="Stimulus" class="max-h-40 rounded object-contain mx-auto" />
+                <img :src="previewQuestionPayload.media_url" alt="Stimulus" class="max-h-40 rounded object-contain mx-auto" />
               </div>
             </div>
 
             <!-- Pratinjau Prompt -->
-            <div class="text-xs text-brand-dark leading-relaxed" dir="auto" v-html="renderMathAndText(questionForm.prompt || 'Belum ada teks pertanyaan...')"></div>
+            <div class="text-xs text-brand-dark leading-relaxed" dir="auto" v-html="renderMathAndText(previewQuestionPayload.prompt || 'Belum ada teks pertanyaan...')"></div>
 
             <!-- Pratinjau Opsi (Jika PG) -->
             <div v-if="questionForm.type === 'multiple_choice'" class="space-y-1.5 pt-1">
               <div
-                v-for="opt in questionForm.options"
+                v-for="opt in previewQuestionPayload.options"
                 :key="opt.key"
                 class="flex items-start gap-2 p-2 rounded border text-xs"
                 :class="opt.is_correct ? 'bg-emerald-50/70 border-emerald-300' : 'bg-brand-cream/20 border-brand-border'"
@@ -1302,7 +1558,7 @@ const handleExecuteImport = async () => {
                   {{ opt.key }}
                 </div>
                 <div class="flex-1 space-y-1">
-                  <div dir="auto" v-html="renderMathAndText(opt.text || '(Belum ada teks opsi)')"></div>
+                  <div v-if="opt.text || !opt.image_url" dir="auto" v-html="renderMathAndText(opt.text || '(Belum ada teks opsi)')"></div>
                   <img v-if="opt.image_url" :src="opt.image_url" alt="Opsi" class="max-h-16 rounded object-contain" />
                 </div>
                 <span v-if="opt.is_correct" class="text-[10px] font-bold text-emerald-800 bg-emerald-100 px-1.5 py-0.5 rounded shrink-0">
@@ -1319,7 +1575,7 @@ const handleExecuteImport = async () => {
           </div>
         </div>
 
-        <!-- Lampiran Media Stimulus (Hanya Gambar / Ilustrasi) -->
+        <!-- Lampiran Media Stimulus (Mendukung >1 Gambar / Ilustrasi) -->
         <div class="space-y-2.5 p-3 bg-brand-cream/40 rounded-md border border-brand-border">
           <div class="flex items-center justify-between">
             <label class="font-semibold text-brand-dark">Lampiran Media Stimulus</label>
@@ -1332,25 +1588,57 @@ const handleExecuteImport = async () => {
             </select>
           </div>
 
-          <!-- Unggah Gambar Stimulus -->
-          <div v-if="questionForm.media_type === 'image'" class="space-y-2">
-            <div class="flex items-center gap-2">
-              <label class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-brand-border rounded-md text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer">
-                <Upload class="w-3.5 h-3.5" />
-                <span>{{ isUploadingMedia ? 'Mengunggah...' : 'Pilih Berkas Gambar' }}</span>
-                <input type="file" accept="image/*" class="hidden" @change="handleUploadStimulusMedia" :disabled="isUploadingMedia" />
-              </label>
-              <button
-                v-if="questionForm.media_url"
-                type="button"
-                @click="questionForm.media_url = ''"
-                class="text-xs text-red-600 hover:underline cursor-pointer"
+          <!-- Unggah Multi-Gambar Stimulus -->
+          <div v-if="questionForm.media_type === 'image'" class="space-y-2.5">
+            <div class="flex flex-wrap items-center gap-2">
+              <label
+                class="inline-flex items-center gap-1.5 px-3 py-1.5 bg-white border border-brand-border rounded-md text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
+                :class="isUploadingMedia ? 'opacity-60 pointer-events-none' : ''"
               >
-                Hapus Gambar
+                <Upload class="w-3.5 h-3.5" />
+                <span>
+                  {{ isUploadingMedia ? 'Mengunggah...' : (questionForm.stimulus_images.length ? 'Tambah Gambar Lagi' : 'Pilih Berkas Gambar') }}
+                </span>
+                <input
+                  type="file"
+                  accept="image/*"
+                  multiple
+                  class="hidden"
+                  @change="handleUploadStimulusMedia"
+                  :disabled="isUploadingMedia"
+                />
+              </label>
+              <span class="text-[11px] text-brand-muted">
+                Dapat memilih lebih dari 1 gambar sekaligus.
+              </span>
+              <button
+                v-if="questionForm.stimulus_images.length > 0"
+                type="button"
+                @click="clearAllStimulusImages"
+                class="ml-auto text-xs text-red-600 hover:underline cursor-pointer"
+              >
+                Hapus Semua ({{ questionForm.stimulus_images.length }})
               </button>
             </div>
-            <div v-if="questionForm.media_url" class="mt-1">
-              <img :src="questionForm.media_url" alt="Pratinjau Stimulus" class="max-h-40 rounded border border-brand-border bg-white object-contain" />
+            <div v-if="questionForm.stimulus_images.length > 0" class="flex flex-wrap gap-2.5 pt-1">
+              <div
+                v-for="(imgUrl, imgIdx) in questionForm.stimulus_images"
+                :key="`${imgUrl}-${imgIdx}`"
+                class="relative group rounded-md border border-brand-border bg-white p-1.5 shadow-2xs"
+              >
+                <span class="absolute top-1 left-1 px-1.5 py-0.5 rounded bg-slate-900/75 text-white text-[10px] font-bold">
+                  #{{ imgIdx + 1 }}
+                </span>
+                <button
+                  type="button"
+                  @click="removeStimulusImage(imgIdx)"
+                  class="absolute -top-2 -right-2 w-5 h-5 rounded-full bg-red-600 text-white flex items-center justify-center hover:bg-red-700 shadow-xs cursor-pointer"
+                  :title="`Hapus gambar #${imgIdx + 1}`"
+                >
+                  <X class="w-3 h-3" />
+                </button>
+                <img :src="imgUrl" :alt="`Pratinjau Stimulus ${imgIdx + 1}`" class="h-28 w-auto max-w-[180px] rounded object-contain" />
+              </div>
             </div>
           </div>
         </div>
@@ -1403,10 +1691,21 @@ const handleExecuteImport = async () => {
                   class="flex-1 px-3 py-1.5 rounded-md border border-brand-border bg-white text-xs text-brand-dark focus:outline-none focus:ring-1 focus:ring-brand-primary"
                 />
 
-                <label class="p-1.5 text-brand-muted hover:text-brand-dark rounded hover:bg-white border border-brand-border cursor-pointer shrink-0"
-                       :title="opt.image_url ? 'Gambar terpasang' : 'Unggah gambar opsi'">
-                  <ImageIcon class="w-3.5 h-3.5" :class="opt.image_url ? 'text-emerald-600' : ''" />
-                  <input type="file" accept="image/*" class="hidden" @change="e => handleUploadOptionImage(e, idx)" />
+                <label
+                  class="p-1.5 text-brand-muted hover:text-brand-dark rounded hover:bg-white border border-brand-border cursor-pointer shrink-0 inline-flex items-center gap-1"
+                  :class="isUploadingOptionImage === idx ? 'opacity-50 pointer-events-none' : ''"
+                  :title="opt.images?.length ? `${opt.images.length} gambar terpasang (klik untuk tambah)` : 'Unggah gambar opsi (bisa lebih dari 1)'"
+                >
+                  <ImageIcon class="w-3.5 h-3.5" :class="opt.images?.length ? 'text-emerald-600' : ''" />
+                  <span v-if="opt.images?.length" class="text-[10px] font-bold text-emerald-700">{{ opt.images.length }}</span>
+                  <input
+                    type="file"
+                    accept="image/*"
+                    multiple
+                    class="hidden"
+                    :disabled="isUploadingOptionImage === idx"
+                    @change="e => handleUploadOptionImage(e, idx)"
+                  />
                 </label>
 
                 <button
@@ -1426,12 +1725,23 @@ const handleExecuteImport = async () => {
                 <span v-html="renderMathAndText(opt.text)"></span>
               </div>
 
-              <!-- Pratinjau Gambar Opsi jika diunggah -->
-              <div v-if="opt.image_url" class="ml-11 flex items-center gap-2">
-                <img :src="opt.image_url" alt="Gambar Opsi" class="max-h-16 rounded border border-brand-border bg-white object-contain" />
-                <button type="button" @click="opt.image_url = ''" class="text-[11px] text-red-600 hover:underline cursor-pointer">
-                  Hapus Gambar
-                </button>
+              <!-- Pratinjau Multi-Gambar Opsi jika diunggah -->
+              <div v-if="opt.images?.length" class="ml-11 flex flex-wrap items-center gap-2 pt-0.5">
+                <div
+                  v-for="(optImgUrl, optImgIdx) in opt.images"
+                  :key="`${optImgUrl}-${optImgIdx}`"
+                  class="relative rounded border border-brand-border bg-white p-1"
+                >
+                  <img :src="optImgUrl" :alt="`Gambar Opsi ${opt.key} #${optImgIdx + 1}`" class="max-h-16 rounded object-contain" />
+                  <button
+                    type="button"
+                    @click="removeOptionImage(idx, optImgIdx)"
+                    class="absolute -top-1.5 -right-1.5 w-4 h-4 rounded-full bg-red-600 text-white flex items-center justify-center hover:bg-red-700 cursor-pointer shadow-2xs"
+                    :title="`Hapus gambar ${opt.key} #${optImgIdx + 1}`"
+                  >
+                    <X class="w-2.5 h-2.5" />
+                  </button>
+                </div>
               </div>
             </div>
           </div>
@@ -1457,7 +1767,7 @@ const handleExecuteImport = async () => {
       <template #footer>
         <button
           type="button"
-          @click="showQuestionModal = false"
+          @click="closeQuestionModal"
           class="px-3.5 py-1.5 rounded-md border border-brand-border bg-white text-xs font-semibold text-brand-dark hover:bg-brand-cream transition-colors cursor-pointer"
         >
           Batal

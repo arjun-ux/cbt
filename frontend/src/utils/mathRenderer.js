@@ -127,8 +127,8 @@ export function renderMathAndText(text, options = {}) {
     return `___CODE_BLOCK_${codeBlocks.length - 1}___`
   })
 
-  // 4a. Ekstraksi gambar Markdown: ![alt](url)
-  const images = []
+  // 4a. Ekstraksi gambar Markdown: ![alt](url) dan 4b. gambar HTML: <img ... />
+  const imageItems = []
   const formatImgSrc = (url) => {
     if (!url) return ''
     let clean = url.trim().replace(/\\/g, '/')
@@ -141,50 +141,24 @@ export function renderMathAndText(text, options = {}) {
     return clean
   }
 
-  processed = processed.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (match, alt, url) => {
-    const safeUrl = formatImgSrc(url)
-    const cleanAlt = (alt || '').trim()
-    const safeAlt = cleanAlt.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-    
-    images.push(`
-      <figure class="my-4 text-center">
-        <div class="inline-block max-w-full overflow-hidden rounded-lg border border-brand-border bg-white shadow-xs p-1">
-          <img
-            src="${safeUrl}"
-            alt="${safeAlt}"
-            class="max-w-full max-h-[500px] h-auto object-contain mx-auto rounded"
-            loading="lazy"
-          />
-        </div>
-        ${cleanAlt ? `<figcaption class="mt-1.5 text-xs text-brand-muted font-medium italic">${safeAlt}</figcaption>` : ''}
-      </figure>
-    `)
-    return `___IMAGE_BLOCK_${images.length - 1}___`
+  const escapeAttr = (val) => (val || '').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+
+  const registerImageToken = (rawUrl, rawAlt) => {
+    const safeUrl = formatImgSrc(rawUrl)
+    const cleanAlt = (rawAlt || '').trim()
+    const safeAlt = escapeAttr(cleanAlt)
+    imageItems.push({ safeUrl, cleanAlt, safeAlt })
+    return `___IMAGE_TOKEN_${imageItems.length - 1}___`
+  }
+
+  processed = processed.replace(/!\[([^\]]*)\]\(([^)]+)\)/g, (_, alt, url) => {
+    return registerImageToken(url, alt)
   })
 
-  // 4b. Ekstraksi gambar HTML: <img ... />
-  processed = processed.replace(/<img\s+([^>]+)>/gi, (match, attrs) => {
+  processed = processed.replace(/<img\s+([^>]+)>/gi, (_, attrs) => {
     const srcMatch = attrs.match(/src=["']([^"']+)["']/i)
     const altMatch = attrs.match(/alt=["']([^"']*)["']/i)
-    const rawSrc = srcMatch ? srcMatch[1] : ''
-    const safeUrl = formatImgSrc(rawSrc)
-    const rawAlt = altMatch ? altMatch[1].trim() : ''
-    const safeAlt = rawAlt.replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
-
-    images.push(`
-      <figure class="my-3 text-center inline-block max-w-full">
-        <div class="inline-block max-w-full overflow-hidden rounded-lg border border-brand-border bg-white shadow-xs p-1">
-          <img
-            src="${safeUrl}"
-            alt="${safeAlt}"
-            class="max-w-full max-h-[500px] h-auto object-contain mx-auto rounded"
-            loading="lazy"
-          />
-        </div>
-        ${rawAlt ? `<figcaption class="mt-1 text-xs text-brand-muted font-medium italic">${safeAlt}</figcaption>` : ''}
-      </figure>
-    `)
-    return `___IMAGE_BLOCK_${images.length - 1}___`
+    return registerImageToken(srcMatch ? srcMatch[1] : '', altMatch ? altMatch[1] : '')
   })
 
   // 4c. Ekstraksi tabel Markdown: | col1 | col2 | ...
@@ -279,6 +253,87 @@ export function renderMathAndText(text, options = {}) {
   processed = processed.replace(/\n/g, '<br />')
   // Bersihkan tag <br /> di sekitar elemen blok tabel agar spasi vertikal proporsional
   processed = processed.replace(/(?:<br \/>\s*)*(___TABLE_BLOCK_\d+___)(?:\s*<br \/>)*/g, '$1')
+
+  // 8.2. Tata letak gambar:
+  // - Baris khusus gambar tunggal -> blok gambar rapi di bawah paragraf
+  // - Baris khusus multi-gambar berurutan -> grid/baris sejajar berdampingan
+  // - Gambar di tengah/awal/akhir kalimat sebaris teks -> inline sejajar teks
+  const images = []
+  if (imageItems.length > 0) {
+    const renderBlockFigure = (item, isGalleryItem = false) => {
+      const imgSizeClass = isGalleryItem
+        ? 'max-w-full max-h-64 h-auto object-contain rounded'
+        : 'max-w-full max-h-[420px] h-auto object-contain rounded'
+      const figureClass = isGalleryItem ? 'm-0 max-w-full' : 'my-3 max-w-full'
+      return `<figure class="${figureClass}"><div class="inline-block max-w-full overflow-hidden rounded-lg border border-brand-border bg-white shadow-xs p-1"><img src="${item.safeUrl}" alt="${item.safeAlt}" class="${imgSizeClass}" loading="lazy" /></div>${item.cleanAlt ? `<figcaption class="mt-1 text-xs text-brand-muted font-medium italic">${item.safeAlt}</figcaption>` : ''}</figure>`
+    }
+
+    const renderInlineImage = (item) => {
+      return `<span class="inline-block align-middle mx-1 my-0.5 max-w-full overflow-hidden rounded-md border border-brand-border bg-white shadow-2xs p-0.5"><img src="${item.safeUrl}" alt="${item.safeAlt}" class="inline-block max-h-40 w-auto max-w-full object-contain rounded" loading="lazy" /></span>`
+    }
+
+    const imageOnlyLineRegex = /^(?:\s*___IMAGE_TOKEN_\d+___\s*)+$/
+    const rawLines = processed.split('<br />')
+    const rebuiltParts = []
+
+    for (let i = 0; i < rawLines.length; i++) {
+      const line = rawLines[i]
+      if (imageOnlyLineRegex.test(line)) {
+        const groupIndices = []
+        const collectFromLine = (ln) => {
+          ln.replace(/___IMAGE_TOKEN_(\d+)___/g, (_, idx) => {
+            groupIndices.push(Number(idx))
+            return ''
+          })
+        }
+        collectFromLine(line)
+
+        // Gabungkan baris gambar berikutnya yang berurutan (termasuk bila dipisahkan maksimal 1 baris kosong)
+        while (i + 1 < rawLines.length) {
+          if (imageOnlyLineRegex.test(rawLines[i + 1])) {
+            i++
+            collectFromLine(rawLines[i])
+          } else if (rawLines[i + 1].trim() === '' && i + 2 < rawLines.length && imageOnlyLineRegex.test(rawLines[i + 2])) {
+            i += 2
+            collectFromLine(rawLines[i])
+          } else {
+            break
+          }
+        }
+
+        if (groupIndices.length > 1) {
+          const galleryHtml = `<div class="my-3 flex flex-wrap items-start gap-3">${groupIndices.map(idx => renderBlockFigure(imageItems[idx], true)).join('')}</div>`
+          images.push(galleryHtml)
+        } else {
+          images.push(renderBlockFigure(imageItems[groupIndices[0]], false))
+        }
+
+        // Hapus baris kosong tepat sebelum/sesudah blok gambar agar jarak vertikal tidak ganda
+        while (rebuiltParts.length > 0 && rebuiltParts[rebuiltParts.length - 1] === '') {
+          rebuiltParts.pop()
+        }
+        rebuiltParts.push(`___IMAGE_BLOCK_${images.length - 1}___`)
+        while (i + 1 < rawLines.length && rawLines[i + 1].trim() === '') {
+          i++
+        }
+      } else {
+        const withInlineImgs = line.replace(/___IMAGE_TOKEN_(\d+)___/g, (_, idx) => {
+          images.push(renderInlineImage(imageItems[Number(idx)]))
+          return `___IMAGE_BLOCK_${images.length - 1}___`
+        })
+        rebuiltParts.push(withInlineImgs)
+      }
+    }
+
+    processed = rebuiltParts.join('<br />')
+    processed = processed.replace(/(?:<br \/>\s*)*(___IMAGE_BLOCK_\d+___)(?:\s*<br \/>)*/g, (match, token) => {
+      // Pertahankan jeda baris untuk gambar inline di dalam baris teks; hanya blok <figure>/<div> yang tidak perlu <br /> pembungkus
+      const idx = Number(token.match(/\d+/)[0])
+      const html = images[idx] || ''
+      if (html.startsWith('<span ')) return match
+      return token
+    })
+  }
 
   // 8.5. Bungkus frasa aksara Arab jika enableArabic aktif
   if (enableArabic) {
