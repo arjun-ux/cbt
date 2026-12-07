@@ -4805,7 +4805,7 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 		}
 	}
 
-	// Restore jawaban tersimpan sebelumnya jika ada
+	// Restore jawaban tersimpan dan hitungan pelanggaran sebelumnya jika ada
 	resp.SavedAnswers = []models.StudentAnswerEntry{}
 	if len(rawAnswers) > 0 {
 		var rawMap map[string]interface{}
@@ -4813,6 +4813,9 @@ func (r *ExamCenterRepository) GetStudentExamSheet(ctx context.Context, attemptI
 			if ansRaw, ok := rawMap["answers"]; ok {
 				ansBytes, _ := json.Marshal(ansRaw)
 				_ = json.Unmarshal(ansBytes, &resp.SavedAnswers)
+			}
+			if vc, ok := rawMap["violation_count"].(float64); ok && vc > 0 {
+				resp.ViolationCount = int(vc)
 			}
 		}
 	}
@@ -5441,16 +5444,25 @@ func (r *ExamCenterRepository) ReportStudentViolationLock(ctx context.Context, a
 	if strings.TrimSpace(vReason) == "" {
 		vReason = "Terdeteksi pelanggaran disiplin ujian (berpindah tab / aplikasi)"
 	}
+	vCount := req.ViolationCount
+	if vCount < 1 {
+		vCount = 1
+	}
 	query := `
 		UPDATE student_exam_attempts
 		SET attempt_status = 'locked_disconnect',
+		    student_answers = json_set(
+		        CASE WHEN json_valid(student_answers) AND json_type(student_answers) = 'object' THEN student_answers ELSE '{}' END,
+		        '$.violation_count',
+		        MAX(CAST(COALESCE(json_extract(student_answers, '$.violation_count'), 0) AS INTEGER), $3)
+		    ),
 		    notes = CASE WHEN notes IS NULL OR notes = '' THEN $1 ELSE notes || '; ' || $1 END,
 		    updated_at = CURRENT_TIMESTAMP
 		WHERE id = $2
 	`
-	args := []interface{}{vReason, attemptID}
+	args := []interface{}{vReason, attemptID, vCount}
 	if studentID != "" {
-		query += " AND student_id = $3"
+		query += " AND student_id = $4"
 		args = append(args, studentID)
 	}
 	res, err := r.db.Pool.Exec(ctx, query, args...)

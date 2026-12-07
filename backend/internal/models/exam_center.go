@@ -511,6 +511,7 @@ type StudentExamSheetResponse struct {
 	DeadlineAt         string                    `json:"deadline_at"`
 	RemainingSeconds   int                       `json:"remaining_seconds"`
 	AttemptStatus      string                    `json:"attempt_status"`
+	ViolationCount     int                       `json:"violation_count"`
 	SyncVersion        int                       `json:"sync_version"`
 	Instructions       *string                   `json:"instructions"`
 	Questions          []StudentExamQuestionItem `json:"questions"`

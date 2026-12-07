@@ -79,6 +79,7 @@ let pendingLocalAnswers = {}
 const violationCount = ref(0)
 const showTabViolationModal = ref(false)
 const isFullscreen = ref(false)
+const isWindowUnfocused = ref(false)
 const isDisqualified = ref(false)
 const disqualificationReason = ref('')
 
@@ -88,6 +89,7 @@ const lockoutReason = ref('')
 const warningCountdown = ref(3)
 let warningCountdownTimer = null
 let heartbeatLockTimer = null
+let blurEscalationTimer = null
 
 // State Tampilan & Aksesibilitas
 const showPaletteDrawer = ref(false)
@@ -102,6 +104,7 @@ const isSubmittingFinish = ref(false)
 
 // Kunci Cache LocalStorage
 const storageKey = computed(() => `cbt_exam_answers_${attemptId.value}`)
+const violationStorageKey = computed(() => `cbt_exam_violations_${attemptId.value}`)
 
 // Soal yang sedang aktif
 const currentQuestion = computed(() => {
@@ -234,6 +237,22 @@ const loadExamSheet = async () => {
     minDurationMinutes.value = data.min_duration_minutes || 0
     syncVersion.value = data.sync_version || 1
     syncConflictRetries = 0
+
+    // Pulihkan hitungan pelanggaran agar refresh (F5) tidak me-reset toleransi peringatan ke-1
+    try {
+      if (data.attempt_status === 'not_started' && !(data.violation_count > 0)) {
+        localStorage.removeItem(violationStorageKey.value)
+        violationCount.value = 0
+      } else {
+        const storedViolations = parseInt(localStorage.getItem(violationStorageKey.value) || '0', 10) || 0
+        violationCount.value = Math.max(data.violation_count || 0, storedViolations)
+        if (violationCount.value > 0) {
+          localStorage.setItem(violationStorageKey.value, String(violationCount.value))
+        }
+      }
+    } catch {
+      violationCount.value = data.violation_count || 0
+    }
 
     if (data.started_at) {
       startedAtTime.value = new Date(data.started_at)
@@ -1019,6 +1038,7 @@ const finalizeClosedSession = async (message) => {
 
   try {
     localStorage.removeItem(storageKey.value)
+    localStorage.removeItem(violationStorageKey.value)
   } catch {}
   exitFullscreenSafely()
   toastStore.info('Ujian Telah Selesai', message)
@@ -1060,6 +1080,7 @@ const submitFinishExam = async () => {
     // Bersihkan cache lokal HANYA jika server berhasil memproses (200 OK)
     try {
       localStorage.removeItem(storageKey.value)
+      localStorage.removeItem(violationStorageKey.value)
     } catch {}
 
     exitFullscreenSafely()
@@ -1132,7 +1153,7 @@ const enterFullscreen = async () => {
     // Aktifkan Keyboard Lock API jika didukung oleh Chromium/ChromeOS
     if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
       try {
-        await navigator.keyboard.lock(['Escape', 'KeyN', 'KeyT', 'KeyW', 'KeyQ'])
+        await navigator.keyboard.lock(['Escape', 'F11', 'KeyN', 'KeyT', 'KeyW', 'KeyQ'])
       } catch (kbErr) {
         console.warn('Keyboard lock tidak diizinkan atau tidak didukung:', kbErr)
       }
@@ -1154,7 +1175,7 @@ const handleFullscreenChange = () => {
     isFullscreen.value = true
     if (navigator.keyboard && typeof navigator.keyboard.lock === 'function') {
       try {
-        navigator.keyboard.lock(['Escape', 'KeyN', 'KeyT', 'KeyW', 'KeyQ']).catch(() => {})
+        navigator.keyboard.lock(['Escape', 'F11', 'KeyN', 'KeyT', 'KeyW', 'KeyQ']).catch(() => {})
       } catch {}
     }
   }
@@ -1299,7 +1320,28 @@ const openWarningModal = () => {
 
 let lastViolationRecordedAt = 0
 
+const clearBlurEscalation = () => {
+  if (blurEscalationTimer) {
+    clearTimeout(blurEscalationTimer)
+    blurEscalationTimer = null
+  }
+}
+
+const saveViolationCountLocally = (count) => {
+  try {
+    localStorage.setItem(violationStorageKey.value, String(count))
+  } catch {}
+}
+
+const isViolationGuardActive = () => {
+  return !isHardLocked.value && !isDisqualified.value && !isLoadingSheet.value && remainingSeconds.value > 0 && !showFinishModal.value
+}
+
 const recordViolation = (reason) => {
+  if (!isViolationGuardActive()) {
+    return
+  }
+
   const now = Date.now()
   if (now - lastViolationRecordedAt < 1200) {
     // Hindari duplikasi penghitungan jika blur dan visibilitychange terpicu bersamaan
@@ -1307,79 +1349,135 @@ const recordViolation = (reason) => {
   }
   lastViolationRecordedAt = now
 
-  if (isHardLocked.value || remainingSeconds.value <= 0 || isDisqualified.value || showFinishModal.value) {
-    return
-  }
-
   violationCount.value++
+  saveViolationCountLocally(violationCount.value)
   if (violationCount.value === 1) {
     openWarningModal()
     triggerDebouncedSync()
   } else {
+    clearBlurEscalation()
     triggerHardLockout(reason || `Terdeteksi meninggalkan jendela ujian (berpindah tab / aplikasi) sebanyak ${violationCount.value} kali.`)
   }
 }
 
+// Kunci otomatis bila jendela lain tetap berada di depan layar ujian lebih dari 4 detik
+const scheduleSustainedBlurEscalation = (reason) => {
+  if (blurEscalationTimer || !isViolationGuardActive()) return
+  blurEscalationTimer = setTimeout(() => {
+    blurEscalationTimer = null
+    if (!isViolationGuardActive()) return
+    if (document.hidden || !document.hasFocus()) {
+      violationCount.value = Math.max(violationCount.value + 1, 2)
+      saveViolationCountLocally(violationCount.value)
+      triggerHardLockout(reason || 'Jendela ujian tertutup aplikasi/jendela lain terlalu lama.')
+    }
+  }, 4000)
+}
+
 const handleVisibilityChange = () => {
   if (document.hidden) {
-    recordViolation(`Terdeteksi meninggalkan jendela ujian (berpindah tab / aplikasi) sebanyak ${violationCount.value + 1} kali.`)
+    isWindowUnfocused.value = true
+    const reason = `Terdeteksi meninggalkan jendela ujian (berpindah tab / aplikasi) sebanyak ${violationCount.value + 1} kali.`
+    recordViolation(reason)
+    scheduleSustainedBlurEscalation(reason)
+  } else if (document.hasFocus()) {
+    isWindowUnfocused.value = false
+    clearBlurEscalation()
   }
 }
 
 const handleWindowBlur = () => {
-  recordViolation(`Terdeteksi kehilangan fokus jendela ujian (membuka jendela baru / tab lain / split screen) sebanyak ${violationCount.value + 1} kali.`)
+  isWindowUnfocused.value = true
+  const reason = `Terdeteksi kehilangan fokus jendela ujian (membuka jendela lain / split screen) sebanyak ${violationCount.value + 1} kali.`
+  recordViolation(reason)
+  scheduleSustainedBlurEscalation(reason)
+}
+
+const handleWindowFocus = () => {
+  isWindowUnfocused.value = false
+  clearBlurEscalation()
+}
+
+const blockShortcut = (e, reason, { record = true, warnMessage = null } = {}) => {
+  e.preventDefault()
+  e.stopPropagation()
+  if (isHardLocked.value) return false
+  if (record && reason) {
+    recordViolation(reason)
+  } else if (warnMessage) {
+    toastStore.warning(warnMessage.title, warnMessage.body)
+  }
+  return false
 }
 
 const handleKeyDown = (e) => {
-  if (isHardLocked.value) return false
+  const keyLower = (e.key || '').toLowerCase()
+  const code = e.code || ''
 
-  // 1. Blokir F12 (Developer Tools)
-  if (e.key === 'F12') {
-    e.preventDefault()
-    e.stopPropagation()
-    recordViolation('Terdeteksi mencoba mengakses Developer Tools (F12) selama ujian.')
-    return false
+  // 1. Blokir F12 (Developer Tools) dan F11 (keluar fullscreen via keyboard)
+  if (keyLower === 'f12' || code === 'F12') {
+    return blockShortcut(e, 'Terdeteksi mencoba mengakses Developer Tools (F12) selama ujian.')
+  }
+  if (keyLower === 'f11' || code === 'F11') {
+    return blockShortcut(e, 'Terdeteksi mencoba mengubah mode layar penuh (F11) selama ujian.')
   }
 
-  // 2. Blokir kombinasi Ctrl+Shift (ChromeOS & Browser Shortcuts)
-  // Ctrl+Shift+N (Jendela Incognito), Ctrl+Shift+T (Buka Tab Terakhir), Ctrl+Shift+W (Tutup Jendela),
-  // Ctrl+Shift+Q (Keluar Akun ChromeOS), Ctrl+Shift+I/J/C (Inspeksi Elemen)
+  // 2. Blokir PrintScreen
+  if (keyLower === 'printscreen' || code === 'PrintScreen') {
+    return blockShortcut(e, 'Terdeteksi mencoba mengambil tangkapan layar (PrintScreen) selama ujian.')
+  }
+
+  // 3. Blokir kombinasi tombol Super / Windows / Command (Meta+...)
+  if (e.metaKey && keyLower !== 'meta' && keyLower !== 'os') {
+    return blockShortcut(e, `Terdeteksi mencoba menekan kombinasi tombol sistem terlarang (Meta+${(e.key || code).toUpperCase()}).`)
+  }
+
+  // 4. Blokir kombinasi Ctrl+Shift (ChromeOS & Browser Shortcuts, termasuk Ctrl+Shift+R dan Ctrl+Shift+Tab)
   if (e.ctrlKey && e.shiftKey) {
-    const keyLower = e.key ? e.key.toLowerCase() : ''
-    if (['i', 'j', 'c', 'n', 't', 'w', 'q', 'm', 'b', 'o'].includes(keyLower)) {
-      e.preventDefault()
-      e.stopPropagation()
-      recordViolation(`Terdeteksi mencoba menekan kombinasi tombol terlarang (Ctrl+Shift+${e.key.toUpperCase()}).`)
-      return false
+    const blockedCtrlShift = ['i', 'j', 'c', 'n', 't', 'w', 'q', 'm', 'b', 'o', 'r', 's', 'k', 'e', 'delete', 'tab']
+    if (blockedCtrlShift.includes(keyLower) || code === 'Tab') {
+      return blockShortcut(e, `Terdeteksi mencoba menekan kombinasi tombol terlarang (Ctrl+Shift+${(e.key || code).toUpperCase()}).`)
     }
   }
 
-  // 3. Blokir kombinasi Ctrl biasa (tanpa Shift/Alt)
-  // Ctrl+N (Jendela Baru), Ctrl+T (Tab Baru), Ctrl+W (Tutup Tab), Ctrl+U (Source Code), Ctrl+Q (Keluar), Ctrl+O (Buka Berkas)
+  // 5. Blokir kombinasi Ctrl biasa (tanpa Shift/Alt): tab, cetak, simpan, address bar, cari, pindah tab 1-9
   if (e.ctrlKey && !e.shiftKey && !e.altKey) {
-    const keyLower = e.key ? e.key.toLowerCase() : ''
-    if (['n', 't', 'w', 'u', 'q', 'o', 'h', 'j'].includes(keyLower)) {
-      e.preventDefault()
-      e.stopPropagation()
-      recordViolation(`Terdeteksi mencoba menekan shortcut browser terlarang (Ctrl+${e.key.toUpperCase()}).`)
-      return false
+    const blockedCtrl = ['n', 't', 'w', 'u', 'q', 'o', 'h', 'j', 'p', 's', 'l', 'k', 'e', 'f', 'g', 'tab', 'pageup', 'pagedown']
+    const isTabNumber = /^[1-9]$/.test(keyLower) || /^Digit[1-9]$/.test(code)
+    if (blockedCtrl.includes(keyLower) || code === 'Tab' || isTabNumber) {
+      return blockShortcut(e, `Terdeteksi mencoba menekan shortcut browser terlarang (Ctrl+${(e.key || code).toUpperCase()}).`)
     }
   }
 
-  // 4. Blokir Alt+Tab / Alt+F4 / Pengalih Jendela
-  if (e.altKey && (e.key === 'Tab' || e.key === 'F4')) {
-    e.preventDefault()
-    e.stopPropagation()
-    recordViolation('Terdeteksi mencoba beralih jendela aplikasi.')
-    return false
+  // 6. Blokir Alt+Tab / Alt+F4 / Alt+D / Alt+Panah Navigasi
+  if (e.altKey) {
+    if (keyLower === 'tab' || code === 'Tab' || keyLower === 'f4' || code === 'F4' || keyLower === 'd') {
+      return blockShortcut(e, `Terdeteksi mencoba beralih jendela atau address bar (Alt+${(e.key || code).toUpperCase()}).`)
+    }
+    if (['arrowleft', 'arrowright', 'home'].includes(keyLower)) {
+      return blockShortcut(e, null, {
+        record: false,
+        warnMessage: { title: 'Navigasi Dicegah', body: 'Tombol navigasi browser dinonaktifkan selama ujian.' }
+      })
+    }
   }
 
-  // 5. Cegah F5 / Ctrl+R (Pemuatan Ulang Tidak Sengaja)
-  if (e.key === 'F5' || (e.ctrlKey && (e.key === 'r' || e.key === 'R'))) {
-    e.preventDefault()
-    e.stopPropagation()
-    toastStore.warning('Pemuatan Ulang Dicegah', 'Jangan memuat ulang halaman saat sesi ujian berlangsung.')
-    return false
+  // 7. Cegah F5 / Ctrl+R biasa (Pemuatan Ulang Tidak Sengaja)
+  if (keyLower === 'f5' || code === 'F5' || (e.ctrlKey && !e.shiftKey && keyLower === 'r')) {
+    return blockShortcut(e, null, {
+      record: false,
+      warnMessage: { title: 'Pemuatan Ulang Dicegah', body: 'Jangan memuat ulang halaman saat sesi ujian berlangsung.' }
+    })
+  }
+}
+
+const handleKeyUp = (e) => {
+  const keyLower = (e.key || '').toLowerCase()
+  if (keyLower === 'printscreen' || e.code === 'PrintScreen') {
+    blockShortcut(e, 'Terdeteksi mencoba mengambil tangkapan layar (PrintScreen) selama ujian.')
+    if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+      navigator.clipboard.writeText('').catch(() => {})
+    }
   }
 }
 
@@ -1391,6 +1489,11 @@ const handleCopy = (e) => {
   if (!['TEXTAREA', 'INPUT'].includes(e.target?.tagName)) {
     e.preventDefault()
   }
+}
+
+const handlePaste = (e) => {
+  e.preventDefault()
+  toastStore.warning('Tempel Teks Dicegah', 'Menempel teks dari clipboard dilarang selama ujian berlangsung.')
 }
 
 const clearOfflineGrace = () => {
@@ -1465,9 +1568,12 @@ onMounted(() => {
 
   document.addEventListener('fullscreenchange', handleFullscreenChange)
   window.addEventListener('keydown', handleKeyDown, { capture: true })
+  window.addEventListener('keyup', handleKeyUp, { capture: true })
   window.addEventListener('blur', handleWindowBlur)
+  window.addEventListener('focus', handleWindowFocus)
   document.addEventListener('contextmenu', handleContextMenu)
   document.addEventListener('copy', handleCopy)
+  document.addEventListener('paste', handlePaste)
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
   window.addEventListener('beforeunload', handleBeforeUnload)
@@ -1489,12 +1595,16 @@ onUnmounted(() => {
   if (debounceSyncTimer.value) clearTimeout(debounceSyncTimer.value)
   if (periodicSyncTimer.value) clearInterval(periodicSyncTimer.value)
   if (syncRetryTimer) clearTimeout(syncRetryTimer)
+  clearBlurEscalation()
   clearOfflineGrace()
   document.removeEventListener('fullscreenchange', handleFullscreenChange)
   window.removeEventListener('keydown', handleKeyDown, { capture: true })
+  window.removeEventListener('keyup', handleKeyUp, { capture: true })
   window.removeEventListener('blur', handleWindowBlur)
+  window.removeEventListener('focus', handleWindowFocus)
   document.removeEventListener('contextmenu', handleContextMenu)
   document.removeEventListener('copy', handleCopy)
+  document.removeEventListener('paste', handlePaste)
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
   window.removeEventListener('beforeunload', handleBeforeUnload)
@@ -2156,9 +2266,25 @@ onUnmounted(() => {
       </template>
     </BaseModal>
 
+    <!-- LAYAR PELINDUNG SAAT JENDELA KEHILANGAN FOKUS / PERINGATAN AKTIF -->
+    <div
+      v-if="!isHardLocked && !isDisqualified && sheetData && (isWindowUnfocused || showTabViolationModal)"
+      class="fixed inset-0 z-[44] bg-slate-950/95 backdrop-blur-md flex items-center justify-center p-4 select-none"
+    >
+      <div class="max-w-md w-full bg-slate-900 border border-amber-500/50 rounded-2xl p-6 text-center text-white space-y-3 shadow-2xl">
+        <ShieldAlert class="w-10 h-10 text-amber-400 mx-auto" />
+        <h3 class="text-base font-bold text-white">Soal Disembunyikan Sementara</h3>
+        <p class="text-xs text-slate-300 leading-relaxed">
+          Jendela ujian kehilangan fokus. Kembalikan fokus ke halaman ujian segera sebelum sesi terkunci otomatis.
+        </p>
+      </div>
+    </div>
+
     <!-- 7. MODAL PERINGATAN DISIPLIN UJIAN (PERINGATAN PERTAMA) -->
     <BaseModal
       :show="showTabViolationModal && !isHardLocked"
+      :closeOnEsc="false"
+      :showCloseButton="false"
       @close="warningCountdown === 0 ? (showTabViolationModal = false) : null"
       maxWidth="max-w-md"
       title="Peringatan Disiplin Ujian (1 dari 2)"
