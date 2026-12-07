@@ -3608,8 +3608,8 @@ func extractMCAnswers(rawJSON []byte) map[string]models.StudentAnswerEntry {
 }
 
 // buildStudentMCQuestions menyusun butir PG untuk lembar jawaban guru.
-// Urutan butir selalu mengikuti urutan asli pada bank soal agar konsisten antar siswa,
-// sedangkan kunci/pilihan tetap dievaluasi dalam ruang opsi milik attempt siswa terkait.
+// Urutan butir dan huruf opsi (A/B/C/...) selalu dipetakan ke bank soal agar konsisten
+// saat guru membandingkan dengan bank soal, meskipun opsi diacak di layar siswa.
 func (r *ExamCenterRepository) buildStudentMCQuestions(
 	ctx context.Context, bankID, attemptID string, rawAnswers []byte,
 	randomizeOptions bool,
@@ -3653,24 +3653,27 @@ func (r *ExamCenterRepository) buildStudentMCQuestions(
 		if len(rq.Options) > 0 {
 			_ = json.Unmarshal(rq.Options, &opts)
 		}
-		var correctKey string
-		if randomizeOptions {
-			_, correctKey = shuffleOptionsDeterministically(attemptID, rq.ID, opts)
-		} else {
-			_, correctKey = getStandardOptions(opts)
-		}
+
+		_, bankCorrectKey := getStandardOptions(opts)
+		studentToBank := mapShuffledOptionsToBankKeys(attemptID, rq.ID, opts, randomizeOptions)
 
 		item := models.StudentMCQuestionItem{
 			Number:     i + 1,
 			QuestionID: rq.ID,
 			Prompt:     rq.Prompt,
-			CorrectKey: correctKey,
+			CorrectKey: bankCorrectKey,
 		}
 		if ans, ok := answers[rq.ID]; ok {
-			item.SelectedKey = ans.SelectedKey
+			selected := strings.ToUpper(strings.TrimSpace(ans.SelectedKey))
+			if selected != "" {
+				if mappedKey, okMap := studentToBank[selected]; okMap {
+					selected = mappedKey
+				}
+			}
+			item.SelectedKey = selected
 			item.AnsweredAt = ans.AnsweredAt
-			item.IsCorrect = correctKey != "" &&
-				strings.EqualFold(strings.TrimSpace(ans.SelectedKey), strings.TrimSpace(correctKey))
+			item.IsCorrect = bankCorrectKey != "" &&
+				strings.EqualFold(selected, strings.TrimSpace(bankCorrectKey))
 		}
 		items = append(items, item)
 	}
@@ -4484,8 +4487,12 @@ func (r *ExamCenterRepository) GetEventMonitoring(ctx context.Context, eventID, 
 
 var standardOptionKeys = []string{"A", "B", "C", "D", "E", "F", "G", "H", "I", "J"}
 
-func shuffleOptionsDeterministically(attemptID, questionID string, opts []models.QuestionOption) ([]models.StudentExamOptionItem, string) {
-	// Filter opsi kosong tanpa teks dan tanpa gambar agar tidak teracak atau muncul ke peserta
+type indexedQuestionOption struct {
+	bankKey string
+	opt     models.QuestionOption
+}
+
+func filterValidOptions(opts []models.QuestionOption) []models.QuestionOption {
 	var cleanOpts []models.QuestionOption
 	for _, o := range opts {
 		if strings.TrimSpace(o.Text) != "" || strings.TrimSpace(o.ImageURL) != "" {
@@ -4493,35 +4500,72 @@ func shuffleOptionsDeterministically(attemptID, questionID string, opts []models
 		}
 	}
 	if len(cleanOpts) == 0 {
-		cleanOpts = opts
+		return opts
 	}
+	return cleanOpts
+}
 
-	if len(cleanOpts) <= 1 {
-		return getStandardOptions(cleanOpts)
+func optionKeyForIndex(idx int, fallback string) string {
+	if idx < len(standardOptionKeys) {
+		return standardOptionKeys[idx]
+	}
+	return fallback
+}
+
+func shuffleIndexedOptions(attemptID, questionID string, opts []models.QuestionOption) []indexedQuestionOption {
+	cleanOpts := filterValidOptions(opts)
+	indexed := make([]indexedQuestionOption, len(cleanOpts))
+	for i, o := range cleanOpts {
+		indexed[i] = indexedQuestionOption{
+			bankKey: optionKeyForIndex(i, o.Key),
+			opt:     o,
+		}
+	}
+	if len(indexed) <= 1 {
+		return indexed
 	}
 
 	seed := crc32.ChecksumIEEE([]byte(attemptID + ":" + questionID))
 	rnd := rand.New(rand.NewSource(int64(seed)))
-
-	shuffled := make([]models.QuestionOption, len(cleanOpts))
-	copy(shuffled, cleanOpts)
-	rnd.Shuffle(len(shuffled), func(i, j int) {
-		shuffled[i], shuffled[j] = shuffled[j], shuffled[i]
+	rnd.Shuffle(len(indexed), func(i, j int) {
+		indexed[i], indexed[j] = indexed[j], indexed[i]
 	})
+	return indexed
+}
+
+// mapShuffledOptionsToBankKeys maps student-facing option keys (A/B/C/...) back to Bank Soal's original option letters.
+func mapShuffledOptionsToBankKeys(attemptID, questionID string, opts []models.QuestionOption, randomizeOptions bool) map[string]string {
+	mapping := make(map[string]string)
+	if !randomizeOptions {
+		cleanOpts := filterValidOptions(opts)
+		for k, o := range cleanOpts {
+			key := optionKeyForIndex(k, o.Key)
+			mapping[strings.ToUpper(strings.TrimSpace(key))] = key
+		}
+		return mapping
+	}
+
+	shuffled := shuffleIndexedOptions(attemptID, questionID, opts)
+	for k, entry := range shuffled {
+		studentKey := optionKeyForIndex(k, entry.opt.Key)
+		mapping[strings.ToUpper(strings.TrimSpace(studentKey))] = entry.bankKey
+	}
+	return mapping
+}
+
+func shuffleOptionsDeterministically(attemptID, questionID string, opts []models.QuestionOption) ([]models.StudentExamOptionItem, string) {
+	shuffled := shuffleIndexedOptions(attemptID, questionID, opts)
 
 	var result []models.StudentExamOptionItem
 	var correctKey string
-	for k, o := range shuffled {
-		assignedKey := o.Key
-		if k < len(standardOptionKeys) {
-			assignedKey = standardOptionKeys[k]
-		}
+	for k, entry := range shuffled {
+		assignedKey := optionKeyForIndex(k, entry.opt.Key)
 		result = append(result, models.StudentExamOptionItem{
 			Key:      assignedKey,
-			Text:     strings.TrimSpace(o.Text),
-			ImageURL: o.ImageURL,
+			Text:     strings.TrimSpace(entry.opt.Text),
+			ImageURL: entry.opt.ImageURL,
 		})
-		if o.IsCorrect && correctKey == "" {
+		if entry.opt.IsCorrect && correctKey == "" {
 			correctKey = assignedKey
 		}
 	}
@@ -4530,24 +4574,12 @@ func shuffleOptionsDeterministically(attemptID, questionID string, opts []models
 }
 
 func getStandardOptions(opts []models.QuestionOption) ([]models.StudentExamOptionItem, string) {
-	// Filter opsi kosong tanpa teks dan tanpa gambar
-	var cleanOpts []models.QuestionOption
-	for _, o := range opts {
-		if strings.TrimSpace(o.Text) != "" || strings.TrimSpace(o.ImageURL) != "" {
-			cleanOpts = append(cleanOpts, o)
-		}
-	}
-	if len(cleanOpts) == 0 {
-		cleanOpts = opts
-	}
+	cleanOpts := filterValidOptions(opts)
 
 	var result []models.StudentExamOptionItem
 	var correctKey string
 	for k, o := range cleanOpts {
-		assignedKey := o.Key
-		if k < len(standardOptionKeys) {
-			assignedKey = standardOptionKeys[k]
-		}
+		assignedKey := optionKeyForIndex(k, o.Key)
 		result = append(result, models.StudentExamOptionItem{
 			Key:      assignedKey,
 			Text:     strings.TrimSpace(o.Text),

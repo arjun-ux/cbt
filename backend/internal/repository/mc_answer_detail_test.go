@@ -24,23 +24,28 @@ func TestStudentMCAnswerDetailMatchesAutoGrading(t *testing.T) {
 	mustExec(`INSERT INTO class_students (class_id, student_id) VALUES (?, ?)`, "cls1", "sp-1")
 	mustExec(`UPDATE exam_schedules SET randomize_questions = 1, randomize_options = 1 WHERE id = ?`, "sch1")
 
-	// Kunci benar dalam ruang kunci siswa setelah pengacakan opsi.
+	// Kunci benar dan salah dalam ruang kunci siswa setelah pengacakan opsi.
 	optsQ1 := `[{"key":"A","text":"Benar","is_correct":true},{"key":"B","text":"Salah","is_correct":false}]`
-	var q1Opts []models.QuestionOption
+	optsQ2 := `[{"key":"A","text":"Salah","is_correct":false},{"key":"B","text":"Benar","is_correct":true}]`
+	var q1Opts, q2Opts []models.QuestionOption
 	if err := json.Unmarshal([]byte(optsQ1), &q1Opts); err != nil {
-		t.Fatalf("parse opsi soal: %v", err)
+		t.Fatalf("parse opsi soal 1: %v", err)
+	}
+	if err := json.Unmarshal([]byte(optsQ2), &q2Opts); err != nil {
+		t.Fatalf("parse opsi soal 2: %v", err)
 	}
 	_, correctQ1 := shuffleOptionsDeterministically(attemptID, "q1", q1Opts)
-	wrongKey := "A"
-	if correctQ1 == "A" {
-		wrongKey = "B"
+	_, correctQ2 := shuffleOptionsDeterministically(attemptID, "q2", q2Opts)
+	wrongQ2 := "A"
+	if correctQ2 == "A" {
+		wrongQ2 = "B"
 	}
 
 	repo := NewExamCenterRepository(db)
 	finish, err := repo.FinishStudentExam(ctx, attemptID, "sp-1", models.FinishStudentExamRequest{
 		Answers: []models.StudentAnswerEntry{
 			{QuestionID: "q1", QuestionType: "multiple_choice", SelectedKey: correctQ1},
-			{QuestionID: "q2", QuestionType: "multiple_choice", SelectedKey: wrongKey},
+			{QuestionID: "q2", QuestionType: "multiple_choice", SelectedKey: wrongQ2},
 		},
 	})
 	if err != nil {
@@ -74,10 +79,11 @@ func TestStudentMCAnswerDetailMatchesAutoGrading(t *testing.T) {
 	if correctInDetail != finish.MCCorrectCount {
 		t.Fatalf("benar pada lembar guru = %d, koreksi otomatis = %d", correctInDetail, finish.MCCorrectCount)
 	}
-	if !detail.MCQuestions[0].IsCorrect || detail.MCQuestions[0].SelectedKey != correctQ1 {
-		t.Fatalf("butir 1 seharusnya benar dengan kunci siswa %q: %+v", correctQ1, detail.MCQuestions[0])
+	// Huruf jawaban siswa & kunci benar di lembar guru dipetakan ke huruf asli bank soal.
+	if !detail.MCQuestions[0].IsCorrect || detail.MCQuestions[0].SelectedKey != "A" || detail.MCQuestions[0].CorrectKey != "A" {
+		t.Fatalf("butir 1 seharusnya memakai huruf bank soal A/A dan benar: %+v", detail.MCQuestions[0])
 	}
-	if detail.MCQuestions[1].IsCorrect {
-		t.Fatalf("butir 2 seharusnya salah: %+v", detail.MCQuestions[1])
+	if detail.MCQuestions[1].IsCorrect || detail.MCQuestions[1].SelectedKey != "A" || detail.MCQuestions[1].CorrectKey != "B" {
+		t.Fatalf("butir 2 seharusnya memakai huruf bank soal A (salah) dan kunci B: %+v", detail.MCQuestions[1])
 	}
 }
