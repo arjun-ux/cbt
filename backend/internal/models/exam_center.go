@@ -718,10 +718,11 @@ type StudentEssayQuestionItem struct {
 	Feedback      string  `json:"feedback"`
 }
 
-// Butir PG pada lembar jawaban guru. Nomor mengikuti penomoran yang dilihat siswa.
+// Butir PG pada lembar jawaban guru. Diurutkan sesuai urutan soal di bank soal.
 type StudentMCQuestionItem struct {
 	Number      int    `json:"number"`
 	QuestionID  string `json:"question_id"`
+	Prompt      string `json:"prompt"`
 	SelectedKey string `json:"selected_key"`
 	CorrectKey  string `json:"correct_key"`
 	IsCorrect   bool   `json:"is_correct"`

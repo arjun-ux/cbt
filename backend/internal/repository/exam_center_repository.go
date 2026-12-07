@@ -3542,10 +3542,11 @@ func extractMCAnswers(rawJSON []byte) map[string]models.StudentAnswerEntry {
 }
 
 // buildStudentMCQuestions menyusun butir PG untuk lembar jawaban guru.
-// Penomoran dan urutan opsi sengaja mengikuti lembar siswa, termasuk pengacakan soal/opsi.
+// Urutan butir selalu mengikuti urutan asli pada bank soal agar konsisten antar siswa,
+// sedangkan kunci/pilihan tetap dievaluasi dalam ruang opsi milik attempt siswa terkait.
 func (r *ExamCenterRepository) buildStudentMCQuestions(
 	ctx context.Context, bankID, attemptID string, rawAnswers []byte,
-	randomizeQuestions, randomizeOptions bool,
+	randomizeOptions bool,
 ) ([]models.StudentMCQuestionItem, error) {
 	items := []models.StudentMCQuestionItem{}
 	if bankID == "" {
@@ -3553,9 +3554,9 @@ func (r *ExamCenterRepository) buildStudentMCQuestions(
 	}
 
 	rows, err := r.db.Pool.Query(ctx, `
-		SELECT id, type, options
+		SELECT id, prompt, options
 		FROM questions
-		WHERE bank_id = $1
+		WHERE bank_id = $1 AND type != 'essay'
 		ORDER BY created_at ASC, id ASC
 	`, bankID)
 	if err != nil {
@@ -3565,46 +3566,23 @@ func (r *ExamCenterRepository) buildStudentMCQuestions(
 
 	type rawQ struct {
 		ID      string
-		Type    string
+		Prompt  string
 		Options []byte
 	}
-	var mcRows, essayRows []rawQ
+	var mcRows []rawQ
 	for rows.Next() {
 		var rq rawQ
-		if err := rows.Scan(&rq.ID, &rq.Type, &rq.Options); err != nil {
+		if err := rows.Scan(&rq.ID, &rq.Prompt, &rq.Options); err != nil {
 			return nil, fmt.Errorf("scan butir soal PG: %w", err)
 		}
-		if rq.Type == "essay" {
-			essayRows = append(essayRows, rq)
-		} else {
-			mcRows = append(mcRows, rq)
-		}
+		mcRows = append(mcRows, rq)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("baca butir soal PG: %w", err)
 	}
 
-	if randomizeQuestions {
-		if len(mcRows) > 1 {
-			seed := crc32.ChecksumIEEE([]byte(attemptID + ":mc"))
-			rnd := rand.New(rand.NewSource(int64(seed)))
-			rnd.Shuffle(len(mcRows), func(i, j int) { mcRows[i], mcRows[j] = mcRows[j], mcRows[i] })
-		}
-		if len(essayRows) > 1 {
-			seed := crc32.ChecksumIEEE([]byte(attemptID + ":essay"))
-			rnd := rand.New(rand.NewSource(int64(seed)))
-			rnd.Shuffle(len(essayRows), func(i, j int) { essayRows[i], essayRows[j] = essayRows[j], essayRows[i] })
-		}
-	}
-
 	answers := extractMCAnswers(rawAnswers)
-	number := 0
-	for _, rq := range append(mcRows, essayRows...) {
-		number++
-		if rq.Type == "essay" {
-			continue
-		}
-
+	for i, rq := range mcRows {
 		var opts []models.QuestionOption
 		if len(rq.Options) > 0 {
 			_ = json.Unmarshal(rq.Options, &opts)
@@ -3617,8 +3595,9 @@ func (r *ExamCenterRepository) buildStudentMCQuestions(
 		}
 
 		item := models.StudentMCQuestionItem{
-			Number:     number,
+			Number:     i + 1,
 			QuestionID: rq.ID,
+			Prompt:     rq.Prompt,
 			CorrectKey: correctKey,
 		}
 		if ans, ok := answers[rq.ID]; ok {
@@ -3937,7 +3916,7 @@ func (r *ExamCenterRepository) GetStudentEssayDetail(ctx context.Context, attemp
 		}
 	}
 
-	res.MCQuestions, err = r.buildStudentMCQuestions(ctx, *bankSoalID, attemptID, rawAnswers, randomizeQuestions, randomizeOptions)
+	res.MCQuestions, err = r.buildStudentMCQuestions(ctx, *bankSoalID, attemptID, rawAnswers, randomizeOptions)
 	if err != nil {
 		return nil, err
 	}

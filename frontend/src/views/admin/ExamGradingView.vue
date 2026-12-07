@@ -580,6 +580,17 @@ const closeMCAnswerModal = () => {
   mcAnswers.value = []
 }
 
+const formatMCQuestionSnippet = (prompt) => {
+  if (!prompt || typeof prompt !== 'string') return ''
+  return prompt
+    .replace(/!\[[^\]]*\]\([^)]+\)/g, '[Gambar]')
+    .replace(/<img\s+[^>]*>/gi, '[Gambar]')
+    .replace(/\$\$([\s\S]+?)\$\$/g, (_, formula) => `$${formula.trim()}$`)
+    .replace(/^#{1,3}\s+/gm, '')
+    .replace(/\s*\n+\s*/g, ' ')
+    .trim()
+}
+
 // Hitung Rata-Rata Skor Esai Draft
 const liveAverageEssayScore = computed(() => {
   if (!essayScoresDraft.value.length) return 0
@@ -1523,7 +1534,7 @@ onMounted(async () => {
         :subtitle="(activeMCStudent?.subject_name || currentSchedule?.subject_name || '') +
           ' - ' + (activeMCStudent?.class_name || selectedClassName || '-') +
           (activeMCStudent?.seat_number ? ` • Meja #${activeMCStudent.seat_number}` : '')"
-        maxWidth="max-w-3xl"
+        maxWidth="max-w-5xl"
         @close="closeMCAnswerModal"
       >
         <div class="space-y-4">
@@ -1531,7 +1542,7 @@ onMounted(async () => {
             <Eye class="w-4 h-4 shrink-0 mt-0.5 text-blue-700" />
             <p>
               Penilaian pilihan ganda dilakukan otomatis saat siswa mengumpulkan ujian.
-              Lembar ini hanya untuk memeriksa nomor butir yang benar, salah, atau belum dijawab.
+              Daftar butir diurutkan sesuai urutan bank soal untuk memudahkan pemeriksaan cuplikan soal, jawaban siswa, dan kunci jawaban.
             </p>
           </div>
 
@@ -1565,14 +1576,15 @@ onMounted(async () => {
               </div>
             </div>
 
-            <div class="overflow-hidden rounded-xl border border-brand-border">
+            <div class="overflow-x-auto rounded-xl border border-brand-border">
               <table class="w-full text-left text-xs border-collapse">
                 <thead class="bg-brand-cream/70 text-brand-muted text-[11px] font-bold">
                   <tr>
-                    <th class="p-2.5 w-16 text-center">No</th>
-                    <th class="p-2.5 text-center">Jawaban Siswa</th>
-                    <th class="p-2.5 text-center">Kunci Benar</th>
-                    <th class="p-2.5 text-center">Status</th>
+                    <th class="p-2.5 w-14 text-center">No</th>
+                    <th class="p-2.5 min-w-[240px]">Soal</th>
+                    <th class="p-2.5 w-28 text-center">Jawaban Siswa</th>
+                    <th class="p-2.5 w-28 text-center">Kunci Benar</th>
+                    <th class="p-2.5 w-32 text-center">Status</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-brand-border">
@@ -1581,14 +1593,23 @@ onMounted(async () => {
                     :key="q.question_id"
                     class="hover:bg-brand-cream/30 transition-colors"
                   >
-                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark">{{ q.number }}</td>
-                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark">
+                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark align-top">{{ q.number }}</td>
+                    <td class="p-2.5 text-brand-dark align-top">
+                      <div
+                        v-if="formatMCQuestionSnippet(q.prompt)"
+                        class="line-clamp-3 leading-relaxed text-xs text-brand-dark"
+                        dir="auto"
+                        v-html="renderMathAndText(formatMCQuestionSnippet(q.prompt))"
+                      ></div>
+                      <span v-else class="text-brand-muted italic">-</span>
+                    </td>
+                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark align-top">
                       {{ q.selected_key || '-' }}
                     </td>
-                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark">
+                    <td class="p-2.5 text-center font-mono font-bold text-brand-dark align-top">
                       {{ q.correct_key || '-' }}
                     </td>
-                    <td class="p-2.5 text-center">
+                    <td class="p-2.5 text-center align-top">
                       <span
                         v-if="!q.selected_key"
                         class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold bg-amber-50 text-amber-800 border border-amber-200"

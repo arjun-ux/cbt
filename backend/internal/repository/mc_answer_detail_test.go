@@ -55,6 +55,13 @@ func TestStudentMCAnswerDetailMatchesAutoGrading(t *testing.T) {
 		t.Fatalf("jumlah butir PG = %d, ingin 2", len(detail.MCQuestions))
 	}
 
+	if detail.MCQuestions[0].QuestionID != "q1" || detail.MCQuestions[0].Number != 1 || detail.MCQuestions[0].Prompt != "Soal 1" {
+		t.Fatalf("urutan butir 1 tidak sesuai bank soal: %+v", detail.MCQuestions[0])
+	}
+	if detail.MCQuestions[1].QuestionID != "q2" || detail.MCQuestions[1].Number != 2 || detail.MCQuestions[1].Prompt != "Soal 2" {
+		t.Fatalf("urutan butir 2 tidak sesuai bank soal: %+v", detail.MCQuestions[1])
+	}
+
 	correctInDetail := 0
 	for _, q := range detail.MCQuestions {
 		if q.IsCorrect {
