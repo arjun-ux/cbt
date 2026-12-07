@@ -1547,17 +1547,6 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 			  )
 		`, scheduleID)
 
-		// Hapus ruangan yang tidak lagi memiliki peserta untuk jadwal ini
-		_, _ = r.db.Pool.Exec(ctx, `
-			DELETE FROM exam_schedule_rooms
-			WHERE schedule_id = $1
-			  AND (room_id, session_id) NOT IN (
-				SELECT DISTINCT room_id, session_id
-				FROM student_exam_attempts
-				WHERE schedule_id = $1
-			  )
-		`, scheduleID)
-
 		// Sinkronisasi ulang ruangan & pengerjaan siswa untuk jadwal ini
 		syncRoomsQuery := `
 			INSERT INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, room_token)
@@ -1587,9 +1576,32 @@ func (r *ExamCenterRepository) UpdateSchedule(ctx context.Context, scheduleID st
 			WHERE eea.event_id = $4
 			  AND cs.class_id IN (SELECT class_id FROM exam_schedule_classes WHERE schedule_id = $1)
 			ON CONFLICT (schedule_id, student_id) DO UPDATE
-			SET total_questions = EXCLUDED.total_questions
+			SET total_questions = EXCLUDED.total_questions,
+			    room_id = CASE WHEN student_exam_attempts.attempt_status = 'not_started' THEN EXCLUDED.room_id ELSE student_exam_attempts.room_id END,
+			    session_id = CASE WHEN student_exam_attempts.attempt_status = 'not_started' THEN EXCLUDED.session_id ELSE student_exam_attempts.session_id END
 		`
 		_, _ = r.db.Pool.Exec(ctx, syncAttemptsQuery, scheduleID, req.DurationMinutes*60, totalQ, eventID)
+
+		// Hapus ruangan standby kosong yang tidak lagi memiliki peserta untuk jadwal ini
+		_, _ = r.db.Pool.Exec(ctx, `
+			DELETE FROM exam_schedule_rooms
+			WHERE schedule_id = $1
+			  AND room_status = 'standby'
+			  AND is_token_released = false
+			  AND proctor_teacher_id IS NULL
+			  AND (room_id, session_id) NOT IN (
+				SELECT DISTINCT room_id, session_id
+				FROM student_exam_attempts
+				WHERE schedule_id = $1
+			  )
+			  AND (room_id, session_id) NOT IN (
+				SELECT DISTINCT eea.room_id, eea.session_id
+				FROM exam_event_allocations eea
+				JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
+				JOIN exam_schedule_classes esc ON cs.class_id = esc.class_id
+				WHERE esc.schedule_id = $1
+			  )
+		`, scheduleID)
 	}
 
 	// Sinkronisasi total_questions pada seluruh entri attempt jadwal ini
@@ -2856,6 +2868,9 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 			return nil, fmt.Errorf("scan active exam card: %w", err)
 		}
 
+		normStartTime := normalizeSessionClockHHMM(c.StartTime)
+		normEndTime := normalizeSessionClockHHMM(c.EndTime)
+
 		// Validasi kelayakan waktu berbasis status sesi ruangan, jadwal, dan rilis token
 		if c.AttemptStatus == "submitted" {
 			c.IsEligibleNow = false
@@ -2868,7 +2883,7 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 			c.EligibilityReason = "Sesi ujian telah selesai dan resmi ditutup oleh pengawas/admin"
 		} else if c.AttemptStatus == "in_progress" {
 			// Siswa sedang aktif pengerjaan (bisa melanjutkan)
-			if currentTime > c.EndTime {
+			if normEndTime != "" && currentTime > normEndTime {
 				c.IsEligibleNow = false
 				c.EligibilityReason = fmt.Sprintf("Waktu sesi telah berakhir (%s WIB)", c.EndTime)
 			} else {
@@ -2881,10 +2896,10 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 		} else if c.ExamDate < today && c.AttemptStatus == "not_started" {
 			c.IsEligibleNow = false
 			c.EligibilityReason = "Jadwal pelaksanaan ujian telah terlewat"
-		} else if currentTime < c.StartTime {
+		} else if normStartTime != "" && currentTime < normStartTime {
 			c.IsEligibleNow = false
 			c.EligibilityReason = fmt.Sprintf("Sesi belum dimulai hari ini (Jadwal Sesi: %s WIB)", c.StartTime)
-		} else if currentTime > c.EndTime && c.AttemptStatus == "not_started" {
+		} else if normEndTime != "" && currentTime > normEndTime && c.AttemptStatus == "not_started" {
 			c.IsEligibleNow = false
 			c.EligibilityReason = fmt.Sprintf("Waktu sesi telah berakhir (%s WIB)", c.EndTime)
 		} else if !isTokenReleased {
@@ -2900,7 +2915,58 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 	return cards, nil
 }
 
+// normalizeSessionClockHHMM normalizes "8:00" or "08:00:00" to 5-char "HH:MM" for safe lexicographic comparison.
+func normalizeSessionClockHHMM(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if trimmed == "" {
+		return ""
+	}
+	if len(trimmed) >= 4 && trimmed[1] == ':' {
+		trimmed = "0" + trimmed
+	}
+	if len(trimmed) > 5 {
+		trimmed = trimmed[:5]
+	}
+	return trimmed
+}
+
 func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, studentID, scheduleID, roomToken string) (*models.StudentStartExamResponse, error) {
+	// Pastikan room_id & session_id pada attempt yang belum mulai selalu sinkron dengan alokasi terbaru siswa
+	_, _ = r.db.Pool.Exec(ctx, `
+		INSERT INTO exam_schedule_rooms (id, schedule_id, room_id, session_id, room_token)
+		SELECT lower(hex(randomblob(16))), es.id, eea.room_id, eea.session_id, upper(substr(hex(randomblob(4)), 1, 6))
+		FROM exam_event_allocations eea
+		JOIN exam_schedules es ON eea.event_id = es.event_id
+		JOIN class_students cs ON eea.student_id = cs.student_id AND cs.academic_status = 'active'
+		JOIN exam_schedule_classes esc ON es.id = esc.schedule_id AND cs.class_id = esc.class_id
+		WHERE es.id = $1 AND eea.student_id = $2
+		ON CONFLICT (schedule_id, room_id, session_id) DO NOTHING
+	`, scheduleID, studentID)
+
+	_, _ = r.db.Pool.Exec(ctx, `
+		UPDATE student_exam_attempts
+		SET room_id = (
+		        SELECT eea.room_id FROM exam_event_allocations eea
+		        JOIN exam_schedules es ON es.event_id = eea.event_id
+		        WHERE es.id = $1 AND eea.student_id = $2
+		    ),
+		    session_id = (
+		        SELECT eea.session_id FROM exam_event_allocations eea
+		        JOIN exam_schedules es ON es.event_id = eea.event_id
+		        WHERE es.id = $1 AND eea.student_id = $2
+		    ),
+		    updated_at = CURRENT_TIMESTAMP
+		WHERE schedule_id = $1
+		  AND student_id = $2
+		  AND attempt_status = 'not_started'
+		  AND EXISTS (
+		      SELECT 1 FROM exam_event_allocations eea
+		      JOIN exam_schedules es ON es.event_id = eea.event_id
+		      WHERE es.id = $1 AND eea.student_id = $2
+		        AND (eea.room_id != student_exam_attempts.room_id OR eea.session_id != student_exam_attempts.session_id)
+		  )
+	`, scheduleID, studentID)
+
 	// 1. Ambil alokasi ruangan dan sesi siswa untuk ujian ini beserta jam sesi dan durasi jadwal
 	query := `
 		SELECT sea.id, sea.remaining_seconds, sea.total_questions,

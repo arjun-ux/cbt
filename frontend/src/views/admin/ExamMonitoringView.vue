@@ -236,16 +236,34 @@ const isReadOnly = computed(() => {
   return activeSchedule.value?.status === 'completed'
 })
 
-// Ruangan pertama / utama untuk tampilan token
+// Ruangan/sesi terfilter dan pemilihan ruangan utama untuk tampilan token
+const selectedMonitorRoomKey = ref('')
+
+const getMonitorRoomKey = (room) => {
+  if (!room) return ''
+  return room.schedule_room_id || room.id || `${room.room_id}_${room.session_id}`
+}
+
+const filteredScheduleRooms = computed(() => {
+  return scheduleRoomsList.value.filter(r => {
+    if (selectedRoomId.value && r.room_id !== selectedRoomId.value) return false
+    if (selectedSessionId.value && r.session_id !== selectedSessionId.value) return false
+    return true
+  })
+})
+
 const primaryRoom = computed(() => {
-  if (scheduleRoomsList.value.length > 0) {
-    if (selectedRoomId.value) {
-      const match = scheduleRoomsList.value.find(r => r.room_id === selectedRoomId.value)
-      if (match) return match
-    }
-    return scheduleRoomsList.value[0]
+  const pool = filteredScheduleRooms.value.length > 0 ? filteredScheduleRooms.value : scheduleRoomsList.value
+  if (pool.length === 0) return null
+
+  if (selectedMonitorRoomKey.value) {
+    const manual = pool.find(r => getMonitorRoomKey(r) === selectedMonitorRoomKey.value)
+    if (manual) return manual
   }
-  return null
+
+  // Prioritaskan sesi/ruangan yang masih terbuka (belum completed) agar sesi berikutnya tetap bisa dipantau/dirilis tokennya
+  const activeRoom = pool.find(r => r.room_status !== 'completed')
+  return activeRoom || pool[0]
 })
 
 // Filter Siswa Sisi Klien Berdasarkan Pencarian Nama
@@ -685,6 +703,14 @@ onUnmounted(() => {
 
             <span class="text-stone-300 hidden sm:inline">&bull;</span>
 
+            <!-- Info Ruangan & Sesi Aktif yang Ditampilkan -->
+            <span
+              v-if="primaryRoom"
+              class="px-2 py-0.5 rounded text-[11px] font-semibold bg-white text-brand-dark border border-brand-border"
+            >
+              {{ primaryRoom.room_name || '-' }} &bull; {{ primaryRoom.session_name || '-' }}
+            </span>
+
             <!-- Nama Pengawas -->
             <div class="flex items-center gap-1.5 text-brand-dark">
               <span class="text-brand-muted text-xs">Pengawas:</span>
@@ -748,6 +774,34 @@ onUnmounted(() => {
             </div>
           </div>
 
+        </div>
+
+        <!-- Pemilih Slot Ruangan & Sesi (jika terdapat lebih dari 1 ruangan/sesi pada jadwal) -->
+        <div
+          v-if="filteredScheduleRooms.length > 1"
+          class="px-3 py-2 border-b border-brand-border bg-white flex flex-wrap items-center gap-1.5 text-[11px]"
+        >
+          <span class="font-semibold text-brand-muted mr-1">Slot Ruangan/Sesi:</span>
+          <button
+            v-for="rm in filteredScheduleRooms"
+            :key="getMonitorRoomKey(rm)"
+            type="button"
+            @click="selectedMonitorRoomKey = getMonitorRoomKey(rm)"
+            class="px-2 py-1 rounded border font-semibold transition-colors cursor-pointer inline-flex items-center gap-1.5"
+            :class="getMonitorRoomKey(primaryRoom) === getMonitorRoomKey(rm)
+              ? 'bg-brand-primary text-white border-brand-primary'
+              : 'bg-brand-cream/40 text-brand-dark border-brand-border hover:bg-brand-cream'"
+          >
+            <span>{{ rm.room_name }} &bull; {{ rm.session_name }}</span>
+            <span
+              class="px-1.5 py-0.2 rounded text-[9px] font-bold"
+              :class="rm.room_status === 'completed'
+                ? 'bg-slate-200 text-slate-700'
+                : (rm.is_token_released ? 'bg-emerald-100 text-emerald-800' : 'bg-amber-100 text-amber-800')"
+            >
+              {{ rm.room_status === 'completed' ? 'Ditutup' : (rm.is_token_released ? 'Aktif' : 'Siap') }}
+            </span>
+          </button>
         </div>
 
         <!-- Banner Mode Read-Only Saat Jadwal Selesai -->
