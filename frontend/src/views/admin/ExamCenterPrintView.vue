@@ -11,7 +11,9 @@ import {
   Printer,
   RefreshCw,
   FileText,
-  CalendarCheck
+  CalendarCheck,
+  Search,
+  X
 } from 'lucide-vue-next'
 
 const route = useRoute()
@@ -73,6 +75,9 @@ const roomFilter = ref(route.query.room || 'all')
 const sessionFilter = ref(route.query.session || 'all')
 const selectedScheduleId = ref(route.query.schedule_id || null)
 const proctorDateFilter = ref('all')
+const cardStudentSearch = ref('')
+const selectedCardStudentId = ref('')
+const isCardSearchDropdownOpen = ref(false)
 
 // Print Data Records
 const printDataCards = ref([])
@@ -265,6 +270,9 @@ watch(selectedEventId, async (newVal, oldVal) => {
   roomFilter.value = 'all'
   sessionFilter.value = 'all'
   proctorDateFilter.value = 'all'
+  cardStudentSearch.value = ''
+  selectedCardStudentId.value = ''
+  isCardSearchDropdownOpen.value = false
   printDataCards.value = []
   printDataLabels.value = []
   printDataAttendance.value = []
@@ -287,7 +295,7 @@ watch(selectedScheduleId, async (newVal) => {
 })
 
 // Filtered Lists
-const filteredCards = computed(() => {
+const baseFilteredCards = computed(() => {
   let list = printDataCards.value || []
   if (classFilter.value !== 'all') {
     list = list.filter(c => (c.class_name || c.student_class || '').trim().toLowerCase() === classFilter.value.trim().toLowerCase())
@@ -297,6 +305,62 @@ const filteredCards = computed(() => {
   }
   if (sessionFilter.value !== 'all') {
     list = list.filter(c => (c.session_name || '').trim().toLowerCase() === sessionFilter.value.trim().toLowerCase())
+  }
+  return list
+})
+
+const matchesCardSearch = (card, query) => {
+  const q = query.trim().toLowerCase()
+  if (!q) return true
+  const name = String(card.student_name || '').toLowerCase()
+  const nisn = String(card.student_nisn || '').toLowerCase()
+  const username = String(card.student_username || '').toLowerCase()
+  return name.includes(q) || nisn.includes(q) || username.includes(q)
+}
+
+const cardSearchSuggestions = computed(() => {
+  const q = cardStudentSearch.value.trim()
+  if (!q || selectedCardStudentId.value) return []
+  return baseFilteredCards.value.filter(c => matchesCardSearch(c, q)).slice(0, 8)
+})
+
+const selectSingleCardStudent = (card) => {
+  selectedCardStudentId.value = card.student_id
+  cardStudentSearch.value = card.student_name || ''
+  isCardSearchDropdownOpen.value = false
+}
+
+const clearCardStudentSearch = () => {
+  selectedCardStudentId.value = ''
+  cardStudentSearch.value = ''
+  isCardSearchDropdownOpen.value = false
+}
+
+const handleCardSearchInput = () => {
+  selectedCardStudentId.value = ''
+  isCardSearchDropdownOpen.value = true
+}
+
+const handleCardSearchEnter = () => {
+  if (cardSearchSuggestions.value.length > 0) {
+    selectSingleCardStudent(cardSearchSuggestions.value[0])
+  }
+}
+
+watch([classFilter, roomFilter, sessionFilter], () => {
+  if (selectedCardStudentId.value && !baseFilteredCards.value.some(c => c.student_id === selectedCardStudentId.value)) {
+    selectedCardStudentId.value = ''
+  }
+})
+
+const filteredCards = computed(() => {
+  const list = baseFilteredCards.value
+  if (selectedCardStudentId.value) {
+    return list.filter(c => c.student_id === selectedCardStudentId.value)
+  }
+  const q = cardStudentSearch.value.trim()
+  if (q) {
+    return list.filter(c => matchesCardSearch(c, q))
   }
   return list
 })
@@ -806,10 +870,62 @@ onMounted(() => {
                 </select>
               </div>
 
+              <!-- Pencarian Nama Siswa (Khusus Kartu Peserta: Cetak 1 Kartu) -->
+              <div v-if="activeDocumentType === 'cards'" class="relative flex items-center gap-1.5 text-brand-muted">
+                <span class="text-[11px] font-medium shrink-0">Cari Siswa:</span>
+                <div class="relative w-52 sm:w-60">
+                  <Search class="w-3.5 h-3.5 text-brand-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <input
+                    v-model="cardStudentSearch"
+                    type="text"
+                    placeholder="Ketik nama siswa..."
+                    @input="handleCardSearchInput"
+                    @focus="isCardSearchDropdownOpen = true"
+                    @blur="isCardSearchDropdownOpen = false"
+                    @keydown.enter.prevent="handleCardSearchEnter"
+                    class="w-full pl-8 pr-7 py-1 rounded border border-brand-border bg-white text-brand-dark text-xs font-medium focus:ring-1 focus:ring-brand-primary focus:outline-none placeholder:text-brand-muted/70"
+                  />
+                  <button
+                    v-if="cardStudentSearch || selectedCardStudentId"
+                    type="button"
+                    @mousedown.prevent="clearCardStudentSearch"
+                    class="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 rounded hover:bg-brand-cream text-brand-muted hover:text-brand-dark cursor-pointer"
+                    title="Hapus pencarian siswa"
+                  >
+                    <X class="w-3 h-3" />
+                  </button>
+
+                  <!-- Dropdown Pilih 1 Siswa Spesifik -->
+                  <div
+                    v-if="isCardSearchDropdownOpen && !selectedCardStudentId && cardStudentSearch.trim()"
+                    class="absolute left-0 right-0 mt-1 bg-white border border-brand-border rounded-md shadow-lg z-30 max-h-56 overflow-y-auto divide-y divide-brand-border/60"
+                  >
+                    <button
+                      v-for="item in cardSearchSuggestions"
+                      :key="item.student_id"
+                      type="button"
+                      @mousedown.prevent="selectSingleCardStudent(item)"
+                      class="w-full text-left px-2.5 py-1.5 hover:bg-brand-cream transition-colors cursor-pointer"
+                    >
+                      <div class="font-semibold text-brand-dark text-xs truncate">{{ item.student_name }}</div>
+                      <div class="text-[10px] text-brand-muted truncate">
+                        Kelas {{ item.class_name || '-' }} &bull; {{ item.room_name || '-' }} ({{ item.session_name || '-' }})
+                      </div>
+                    </button>
+                    <div
+                      v-if="cardSearchSuggestions.length === 0"
+                      class="px-2.5 py-2 text-[11px] text-brand-muted italic"
+                    >
+                      Siswa tidak ditemukan pada filter saat ini.
+                    </div>
+                  </div>
+                </div>
+              </div>
+
               <!-- Tombol Reset Filter -->
               <button
-                v-if="(classFilter !== 'all' && activeDocumentType !== 'proctors') || roomFilter !== 'all' || sessionFilter !== 'all' || (proctorDateFilter !== 'all' && activeDocumentType === 'proctors')"
-                @click="classFilter = 'all'; roomFilter = 'all'; sessionFilter = 'all'; proctorDateFilter = 'all'"
+                v-if="(classFilter !== 'all' && activeDocumentType !== 'proctors') || roomFilter !== 'all' || sessionFilter !== 'all' || (proctorDateFilter !== 'all' && activeDocumentType === 'proctors') || (activeDocumentType === 'cards' && (cardStudentSearch.trim() || selectedCardStudentId))"
+                @click="classFilter = 'all'; roomFilter = 'all'; sessionFilter = 'all'; proctorDateFilter = 'all'; clearCardStudentSearch()"
                 class="px-2 py-1 text-xs text-brand-muted hover:text-brand-dark rounded border border-brand-border bg-white hover:bg-brand-cream cursor-pointer transition-colors"
                 title="Reset seluruh filter"
               >
@@ -955,7 +1071,7 @@ onMounted(() => {
               </div>
             </div>
             <div v-else class="py-24 text-center text-brand-muted bg-white rounded-lg border border-brand-border">
-              Tidak ada data kartu peserta yang sesuai dengan filter Kelas dan Ruangan yang dipilih.
+              Tidak ada data kartu peserta yang sesuai dengan filter atau nama siswa yang dicari.
             </div>
           </div>
 
