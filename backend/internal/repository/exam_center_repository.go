@@ -2878,6 +2878,12 @@ func (r *ExamCenterRepository) GetStudentActiveExams(ctx context.Context, studen
 		} else if c.AttemptStatus == "disqualified" {
 			c.IsEligibleNow = false
 			c.EligibilityReason = "Ujian Anda telah dihentikan karena diskualifikasi"
+		} else if c.AttemptStatus == "terminated" {
+			c.IsEligibleNow = false
+			c.EligibilityReason = "Sesi ujian Anda telah dihentikan oleh pengawas"
+		} else if c.AttemptStatus == "locked_disconnect" {
+			c.IsEligibleNow = false
+			c.EligibilityReason = "Sesi ujian Anda terkunci karena pelanggaran/keluar halaman. Hubungi pengawas untuk membuka kunci"
 		} else if c.ScheduleStatus == "completed" || c.RoomStatus == "completed" {
 			c.IsEligibleNow = false
 			c.EligibilityReason = "Sesi ujian telah selesai dan resmi ditutup oleh pengawas/admin"
@@ -3043,8 +3049,11 @@ func (r *ExamCenterRepository) VerifyStudentEntranceToken(ctx context.Context, s
 	if attemptStatus == "submitted" {
 		return nil, errors.New("Anda sudah menyelesaikan ujian ini")
 	}
-	if attemptStatus == "disqualified" {
+	if attemptStatus == "disqualified" || attemptStatus == "terminated" {
 		return nil, errors.New("Akses pengerjaan Anda ditutup oleh pengawas")
+	}
+	if attemptStatus == "locked_disconnect" {
+		return nil, errors.New("Sesi ujian Anda sedang terkunci karena pelanggaran/keluar halaman. Hubungi pengawas ruangan untuk membuka kunci")
 	}
 
 	if schedStatus == "completed" || roomStatus == "completed" {

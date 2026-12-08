@@ -96,8 +96,11 @@ const getAttemptStatusBadgeClass = (exam) => {
   if (exam.attempt_status === 'submitted') {
     return 'bg-blue-100 text-blue-800 border border-blue-200'
   }
-  if (exam.attempt_status === 'disqualified') {
+  if (exam.attempt_status === 'disqualified' || exam.attempt_status === 'terminated') {
     return 'bg-red-100 text-red-800 border border-red-200'
+  }
+  if (exam.attempt_status === 'locked_disconnect') {
+    return 'bg-red-100 text-red-800 border border-red-300'
   }
   if (exam.schedule_status === 'completed' || exam.room_status === 'completed') {
     return 'bg-slate-100 text-slate-700 border border-slate-300'
@@ -115,8 +118,11 @@ const getAttemptStatusLabel = (exam) => {
   if (exam.attempt_status === 'submitted') {
     return 'Selesai Dikumpulkan'
   }
-  if (exam.attempt_status === 'disqualified') {
+  if (exam.attempt_status === 'disqualified' || exam.attempt_status === 'terminated') {
     return 'Didiskualifikasi'
+  }
+  if (exam.attempt_status === 'locked_disconnect') {
+    return 'Terkunci'
   }
   if (exam.schedule_status === 'completed' || exam.room_status === 'completed') {
     return 'Selesai / Ditutup Pengawas'
@@ -130,11 +136,60 @@ const getAttemptStatusLabel = (exam) => {
   return 'Belum Mulai'
 }
 
+const enforceUnexpectedWorkspaceExitLocks = async (exams) => {
+  for (const exam of exams) {
+    if (!exam.attempt_id) continue
+    const markerKey = `cbt_exam_workspace_open_${exam.attempt_id}`
+    let hasActiveMarker = false
+    try {
+      hasActiveMarker = !!localStorage.getItem(markerKey)
+    } catch {}
+    if (!hasActiveMarker) continue
+
+    const isClosed = exam.schedule_status === 'completed' || exam.room_status === 'completed'
+    if (exam.attempt_status === 'in_progress' && !isClosed) {
+      let nextViolations = 2
+      try {
+        const stored = parseInt(localStorage.getItem(`cbt_exam_violations_${exam.attempt_id}`) || '0', 10) || 0
+        nextViolations = Math.max(stored + 1, 2)
+        localStorage.setItem(`cbt_exam_violations_${exam.attempt_id}`, String(nextViolations))
+      } catch {}
+
+      try {
+        await examCenterApi.reportExamViolationLock(exam.attempt_id, {
+          violation_count: nextViolations,
+          reason: 'Terdeteksi meninggalkan halaman ujian dan membuka halaman dashboard/tab lain saat ujian berlangsung.',
+          remaining_seconds: 0
+        })
+        exam.attempt_status = 'locked_disconnect'
+        exam.is_eligible_now = false
+        exam.eligibility_reason = 'Sesi ujian Anda terkunci karena keluar dari halaman ujian. Hubungi pengawas untuk membuka kunci'
+        try {
+          localStorage.removeItem(markerKey)
+        } catch {}
+        toastStore.error(
+          'Sesi Ujian Terkunci',
+          `Ujian ${exam.subject_name} dikunci otomatis karena keluar dari halaman ujian. Hubungi pengawas ruangan untuk membuka kunci.`
+        )
+      } catch (err) {
+        console.warn('Gagal mengunci sesi yang ditinggalkan dari dashboard:', err)
+      }
+    } else {
+      // Sudah terkunci/selesai di server: bersihkan penanda agar setelah pengawas membuka kunci bisa lanjut normal
+      try {
+        localStorage.removeItem(markerKey)
+      } catch {}
+    }
+  }
+}
+
 const fetchActiveExams = async () => {
   isLoading.value = true
   try {
     const res = await examCenterApi.getStudentActiveExams()
-    activeExams.value = res.data?.data || []
+    const list = res.data?.data || []
+    await enforceUnexpectedWorkspaceExitLocks(list)
+    activeExams.value = list
   } catch (err) {
     console.error('Gagal mengambil jadwal ujian aktif:', err)
   } finally {
@@ -149,6 +204,10 @@ const openTokenModal = (exam) => {
 }
 
 const handleStartOrResumeExam = async (exam) => {
+  if (exam.attempt_status === 'locked_disconnect' && exam.attempt_id) {
+    router.replace({ name: 'student-exam-workspace', params: { attemptId: exam.attempt_id } })
+    return
+  }
   if (exam.attempt_status === 'in_progress' && exam.attempt_id) {
     if (!document.fullscreenElement) {
       try {
@@ -157,7 +216,7 @@ const handleStartOrResumeExam = async (exam) => {
         console.warn('Pemicuan fullscreen dilewati/gagal:', err)
       }
     }
-    router.push({ name: 'student-exam-workspace', params: { attemptId: exam.attempt_id } })
+    router.replace({ name: 'student-exam-workspace', params: { attemptId: exam.attempt_id } })
     return
   }
   openTokenModal(exam)
@@ -190,7 +249,7 @@ const handleVerifyAndEnterExam = async () => {
       `Sesi pengerjaan aktif (Sisa waktu: ${Math.round(attempt.remaining_seconds / 60)} menit). Selamat mengerjakan!`
     )
     showTokenModal.value = false
-    router.push({ name: 'student-exam-workspace', params: { attemptId: attempt.attempt_id } })
+    router.replace({ name: 'student-exam-workspace', params: { attemptId: attempt.attempt_id } })
   } catch (err) {
     console.error('Gagal verifikasi token ujian:', err)
     toastStore.error('Verifikasi Gagal', err.response?.data?.message || 'Token ruangan tidak cocok atau waktu sesi belum dibuka.')
@@ -285,6 +344,8 @@ onMounted(() => {
         class="bg-brand-surface rounded-xl border p-4 sm:p-5 shadow-xs transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-4"
         :class="exam.attempt_status === 'submitted'
           ? 'border-blue-200 bg-blue-50/15'
+          : exam.attempt_status === 'locked_disconnect'
+          ? 'border-red-300 bg-red-50/25'
           : (exam.schedule_status === 'completed' || exam.room_status === 'completed')
           ? 'border-stone-200 bg-stone-50/40 opacity-80'
           : (exam.is_eligible_now || exam.attempt_status === 'in_progress')
@@ -348,6 +409,19 @@ onMounted(() => {
               <Lock class="w-3.5 h-3.5" />
               <span>Sesi Ditutup</span>
             </div>
+          </div>
+
+          <!-- Kondisi 2b: Sesi Terkunci Pelanggaran / Keluar Paksa -->
+          <div v-else-if="exam.attempt_status === 'locked_disconnect'" class="flex items-center gap-2">
+            <span class="text-[11px] text-red-700 font-medium hidden sm:inline">Hubungi pengawas</span>
+            <button
+              @click="handleStartOrResumeExam(exam)"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg bg-red-600 hover:bg-red-700 text-white transition-colors cursor-pointer shadow-xs shrink-0"
+              title="Buka layar status kunci untuk menunggu pembukaan dari pengawas"
+            >
+              <Lock class="w-3.5 h-3.5" />
+              <span>Terkunci</span>
+            </button>
           </div>
 
           <!-- Kondisi 3: Di Luar Jadwal / Belum Eligible -->

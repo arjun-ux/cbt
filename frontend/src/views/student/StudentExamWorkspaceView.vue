@@ -1,6 +1,6 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute, useRouter, onBeforeRouteLeave } from 'vue-router'
 import { examCenterApi } from '@/api/examCenter'
 import { useToastStore } from '@/stores/toast'
 import { renderMathAndText } from '@/utils/mathRenderer'
@@ -105,6 +105,20 @@ const isSubmittingFinish = ref(false)
 // Kunci Cache LocalStorage
 const storageKey = computed(() => `cbt_exam_answers_${attemptId.value}`)
 const violationStorageKey = computed(() => `cbt_exam_violations_${attemptId.value}`)
+const activeWorkspaceKey = computed(() => `cbt_exam_workspace_open_${attemptId.value}`)
+
+let allowRouteLeave = false
+
+const leaveWorkspaceOfficially = () => {
+  allowRouteLeave = true
+  clearBlurEscalation()
+  clearOfflineGrace()
+  try {
+    localStorage.removeItem(activeWorkspaceKey.value)
+  } catch {}
+  exitFullscreenSafely()
+  router.replace({ name: 'student-dashboard' })
+}
 
 // Soal yang sedang aktif
 const currentQuestion = computed(() => {
@@ -328,11 +342,18 @@ const loadExamSheet = async () => {
     initZeroWriteMathTimer()
     initMinDurationTracker()
     startPeriodicSync()
+
+    // Tandai workspace sedang aktif agar akses dashboard/tab baru saat masih in_progress terdeteksi
+    if (remainingSeconds.value > 0 && !isDisqualified.value) {
+      try {
+        localStorage.setItem(activeWorkspaceKey.value, String(Date.now()))
+      } catch {}
+    }
   } catch (err) {
     console.error('Gagal memuat lembar ujian:', err)
     const msg = err.response?.data?.message || 'Gagal memuat lembar soal ujian'
     toastStore.error('Akses Ujian Ditolak', msg)
-    router.push({ name: 'student-dashboard' })
+    leaveWorkspaceOfficially()
   } finally {
     isLoadingSheet.value = false
   }
@@ -1040,9 +1061,8 @@ const finalizeClosedSession = async (message) => {
     localStorage.removeItem(storageKey.value)
     localStorage.removeItem(violationStorageKey.value)
   } catch {}
-  exitFullscreenSafely()
   toastStore.info('Ujian Telah Selesai', message)
-  router.push({ name: 'student-dashboard' })
+  leaveWorkspaceOfficially()
 }
 
 const submitFinishExam = async () => {
@@ -1083,10 +1103,9 @@ const submitFinishExam = async () => {
       localStorage.removeItem(violationStorageKey.value)
     } catch {}
 
-    exitFullscreenSafely()
     toastStore.success('Ujian Selesai', result?.message || 'Lembar jawaban berhasil dikirimkan.')
     showFinishModal.value = false
-    router.push({ name: 'student-dashboard' })
+    leaveWorkspaceOfficially()
   } catch (err) {
     console.error('Gagal menyelesaikan ujian:', err)
     const msg = err.response?.data?.message || 'Terjadi kendala saat mengirimkan lembar ujian'
@@ -1117,14 +1136,13 @@ const handleTimeUpAutoSubmit = async () => {
     })
     try {
       localStorage.removeItem(storageKey.value)
+      localStorage.removeItem(violationStorageKey.value)
     } catch {}
-    exitFullscreenSafely()
-    router.push({ name: 'student-dashboard' })
+    leaveWorkspaceOfficially()
   } catch (err) {
     console.error('Auto submit error:', err)
     toastStore.error('Penyerahan Waktu Habis Terkendala', 'Jawaban tetap tersimpan di perangkat lokal. Mengarahkan ke portal...')
-    exitFullscreenSafely()
-    router.push({ name: 'student-dashboard' })
+    leaveWorkspaceOfficially()
   }
 }
 
@@ -1542,11 +1560,56 @@ const handleOffline = () => {
 }
 
 const handleBeforeUnload = (e) => {
-  if (sheetData.value && remainingSeconds.value > 0) {
+  if (!allowRouteLeave && sheetData.value && remainingSeconds.value > 0 && !isDisqualified.value) {
     e.preventDefault()
     e.returnValue = ''
   }
 }
+
+// Opsi A: Jika siswa memaksa tutup tab / reload / mengetik URL lain di address bar,
+// kirim sinyal kunci sesi ke server dengan keepalive agar tidak bisa keluar-masuk bebas.
+const handlePageHide = () => {
+  if (allowRouteLeave || isDisqualified.value || isLoadingSheet.value || !sheetData.value || remainingSeconds.value <= 0) {
+    return
+  }
+  if (isHardLocked.value && lockReportedToServer) {
+    return
+  }
+
+  const nextViolations = Math.max(violationCount.value + 1, 2)
+  saveViolationCountLocally(nextViolations)
+  try {
+    const token = localStorage.getItem('cbt_token')
+    const headers = { 'Content-Type': 'application/json' }
+    if (token) {
+      headers.Authorization = `Bearer ${token}`
+    }
+    fetch(`/api/v1/exam-center/student/attempts/${attemptId.value}/lock-violation`, {
+      method: 'POST',
+      headers,
+      body: JSON.stringify({
+        violation_count: nextViolations,
+        reason: 'Terdeteksi menutup tab atau keluar paksa dari halaman ujian.',
+        remaining_seconds: remainingSeconds.value
+      }),
+      keepalive: true
+    }).catch(() => {})
+  } catch {}
+}
+
+// Blokir tombol Back / Previous Page (SPA Vue Router) selama ujian masih aktif
+onBeforeRouteLeave(() => {
+  if (allowRouteLeave || isDisqualified.value || isLoadingSheet.value || !sheetData.value || remainingSeconds.value <= 0) {
+    return true
+  }
+  if (isHardLocked.value) {
+    toastStore.error('Ujian Terkunci', 'Halaman ujian terkunci dan tidak dapat ditinggalkan sebelum pengawas membuka kunci.')
+    return false
+  }
+  recordViolation('Terdeteksi mencoba keluar dari halaman ujian melalui tombol Back / navigasi browser.')
+  toastStore.warning('Navigasi Diblokir', 'Anda tidak diperbolehkan kembali ke halaman sebelumnya selama ujian berlangsung.')
+  return false
+})
 
 onMounted(() => {
   loadExamSheet()
@@ -1577,6 +1640,7 @@ onMounted(() => {
   window.addEventListener('online', handleOnline)
   window.addEventListener('offline', handleOffline)
   window.addEventListener('beforeunload', handleBeforeUnload)
+  window.addEventListener('pagehide', handlePageHide)
   document.addEventListener('visibilitychange', handleVisibilityChange)
 })
 
@@ -1608,6 +1672,7 @@ onUnmounted(() => {
   window.removeEventListener('online', handleOnline)
   window.removeEventListener('offline', handleOffline)
   window.removeEventListener('beforeunload', handleBeforeUnload)
+  window.removeEventListener('pagehide', handlePageHide)
   document.removeEventListener('visibilitychange', handleVisibilityChange)
 })
 </script>
@@ -2465,7 +2530,7 @@ onUnmounted(() => {
         </p>
         <div class="pt-3">
           <button
-            @click="router.push({ name: 'student-dashboard' })"
+            @click="leaveWorkspaceOfficially"
             class="px-5 py-2.5 rounded-xl text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white transition-colors cursor-pointer border border-slate-700"
           >
             Kembali ke Portal Siswa
